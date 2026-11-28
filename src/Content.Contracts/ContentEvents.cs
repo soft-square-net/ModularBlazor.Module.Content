@@ -26,6 +26,14 @@ public static class ContentEventTypes
     /// <summary><see cref="PostUnitChanged"/>.</summary>
     public const string PostUnitChanged = "content.post-unit-changed.v1";
 
+    // What readers get (additive; the events above are unchanged). Only published data.
+    /// <summary><see cref="PostPublication"/>: a post that had no live version has one now.</summary>
+    public const string PostPublished = "content.post-published.v1";
+    /// <summary><see cref="PostPublication"/>: the live version changed (see <see cref="PostPublication.Change"/>).</summary>
+    public const string PostUpdated = "content.post-updated.v1";
+    /// <summary><see cref="PostUnpublished"/>: the live version was taken down; every address it had is gone.</summary>
+    public const string PostUnpublished = "content.post-unpublished.v1";
+
     // Contents of the shared library.
     /// <summary><see cref="ContentFeedEvent"/> of feed type <c>content.created</c>.</summary>
     public const string ContentCreated = "content.content-created.v1";
@@ -74,7 +82,7 @@ public static class ContentEventTypes
     [
         PostCreated, PostChanged, PostStateChanged, ContentAttached, ContentDetached, PostCategoriesChanged, PostUnitChanged,
         ContentCreated, ContentChanged, ContentStateChanged, ContentAssigned, ContentArchived, ContentDeleted, ValidationFailed,
-        WorkItemAssigned, WorkItemStateChanged, WorkItemRemoved
+        WorkItemAssigned, WorkItemStateChanged, WorkItemRemoved, PostPublished, PostUpdated, PostUnpublished
     ];
 
     /// <summary><c>post:{postId}</c>.</summary>
@@ -104,6 +112,64 @@ public sealed record PostUnitChanged(int PostId, string PublicId, int Version, s
 /// </summary>
 public sealed record ContentFeedEvent(string FeedType, int? PostId, Guid? ContentId, int Version, int? Revision, string? Stage,
     string? PostState, string By, DateTimeOffset At, string? Detail);
+
+/// <summary>A public address of a post: <c>/{prefix}/{slug}</c> in one culture; no culture for a post without slugs.</summary>
+public sealed record PostAddressRef(string? Culture, string Path);
+
+/// <summary>What <see cref="PostPublication.Change"/> says.</summary>
+public static class PostPublicationChanges
+{
+    /// <summary>It went live (<c>content.post-published.v1</c>).</summary>
+    public const string Published = "published";
+    /// <summary>A new version replaced the live one.</summary>
+    public const string Republished = "republished";
+    /// <summary>A translation of the live version changed.</summary>
+    public const string Translations = "translations";
+    /// <summary>The categories or the unit changed.</summary>
+    public const string Filing = "filing";
+}
+
+/// <summary>
+/// Data of <c>content.post-published.v1</c> and <c>content.post-updated.v1</c>: the live version as it is after the change.
+/// Read its text with <c>GET /public/{publicId}?culture=</c>; nothing of a draft is in here.
+/// </summary>
+/// <param name="Version">The post's version after the change; it only grows, so an older event can be dropped.</param>
+/// <param name="Title">The published title.</param>
+/// <param name="Permalink">The canonical path, <c>/{urlPrefix}/{slug}</c>; null when the post has no URL prefix.</param>
+/// <param name="PublicPath">The permanent API path, <c>/api/content/public/{publicId}</c>.</param>
+/// <param name="Addresses">Every address of the live version, one per culture it has a slug in.</param>
+/// <param name="RedirectsFrom">Earlier addresses that answer with a redirect to this post now. One that another post has
+/// since taken is not listed; when another post takes one later, that post's own event lists it in
+/// <see cref="Addresses"/>, which wins.</param>
+/// <param name="Languages">The languages the live version is translated into (its own language is not among them).</param>
+/// <param name="Categories">The categories, the primary one first. <see cref="UnitId"/> is its Organization unit (its section).</param>
+/// <param name="OwnerId">Authors are user ids, for services to resolve; they must not reach readers as they are.</param>
+/// <param name="WriterIds">Who made the contents of the live version, and who wrote the revisions it shows.</param>
+public sealed record PostPublication(int PostId, string PublicId, int Version, string Change, string PostKind, string Title,
+    string PressId, string PrimaryCategoryId, IReadOnlyList<string> Categories, Guid? UnitId, string? UnitPath,
+    string PublicPath, string? Permalink, string? UrlPrefix, IReadOnlyList<PostAddressRef> Addresses,
+    IReadOnlyList<PostAddressRef> RedirectsFrom, IReadOnlyList<string> Languages, string OwnerId, IReadOnlyList<string> WriterIds,
+    DateTimeOffset PublishedAt, DateTimeOffset UpdatedAt, string By);
+
+/// <summary>Data of <c>content.post-unpublished.v1</c>.</summary>
+/// <param name="Reason"><see cref="PostRemovalReason"/>.</param>
+/// <param name="Permalink">The canonical path it had.</param>
+/// <param name="Addresses">Every address that answers "gone" now: the ones it had live and its earlier ones, without those
+/// another post holds.</param>
+/// <param name="Languages">The languages the removed version was translated into.</param>
+public sealed record PostUnpublished(int PostId, string PublicId, int Version, string Reason, string PostKind, string PressId,
+    string PrimaryCategoryId, IReadOnlyList<string> Categories, Guid? UnitId, string? UnitPath, string PublicPath, string? Permalink,
+    IReadOnlyList<PostAddressRef> Addresses, IReadOnlyList<string> Languages, string OwnerId, IReadOnlyList<string> WriterIds,
+    DateTimeOffset At, string By);
+
+/// <summary>Why a post stopped being published.</summary>
+public static class PostRemovalReason
+{
+    public const string Unpublished = "unpublished";
+    public const string Takedown = "takedown";
+    /// <summary>Reserved: nothing deletes a post today.</summary>
+    public const string Deleted = "deleted";
+}
 
 /// <summary>One problem DynamicFields found: a JSON Pointer into what was checked, its message, and the node it is in.</summary>
 public sealed record ContentProblem(string Path, string Message, string? NodeId);

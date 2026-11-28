@@ -30,6 +30,8 @@ public sealed class ContentRoutes : ICarterModule
         // Compatibility routes: the same handlers, left out of the OpenAPI document so generated clients only use /posts.
         MapPosts(content.MapGroup("/articles").ExcludeFromDescription(), "articles", documented: false);
         MapPosts(content.MapGroup("/works").ExcludeFromDescription(), "works", documented: false);
+        Posts.ListPublished.Map(content);
+        Posts.Resolve.Map(content);
         Posts.GetPublished.Map(content);
 
         Contents.List.Map(content);
@@ -62,6 +64,7 @@ public sealed class ContentRoutes : ICarterModule
         Post<Posts.Schedule>(posts, segment, documented);
         Post<Posts.Unschedule>(posts, segment, documented);
         Post<Posts.Publish>(posts, segment, documented);
+        Post<Posts.Unpublish>(posts, segment, documented);
         Post<Posts.PublishDue>(posts, segment, documented);
         Post<Posts.Translate>(posts, segment, documented);
         Post<Posts.RemoveTranslation>(posts, segment, documented);

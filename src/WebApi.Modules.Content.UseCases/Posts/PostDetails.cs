@@ -53,7 +53,8 @@ public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<Co
             Translate: (await translators.MayTranslateAsync(post, ct)).IsSuccess,
             // CreateContentHandler's checks for a content made for this post (in its primary category, with no first assignee).
             AddContent: edit && await access.HasAsync(ContentPermissions.Author,
-                [AccessScope.Press(post.PressId), AccessScope.Category(post.PrimaryCategoryId)], ct));
+                [AccessScope.Press(post.PressId), AccessScope.Category(post.PrimaryCategoryId)], ct),
+            Unpublish: post.CanBeUnpublished && await access.HasAsync(ContentPermissions.Publish, post.Scopes, ct));
     }
 
     /// <summary>Whether the caller may see the post (for its feed).</summary>

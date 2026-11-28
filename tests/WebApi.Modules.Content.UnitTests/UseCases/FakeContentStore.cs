@@ -63,6 +63,14 @@ public sealed class FakeContentStore : IContentStore
     public Task<int?> SlugOwnerAsync(string culture, string slug, int exceptPostId, CancellationToken ct) =>
         Task.FromResult(Posts.Where(p => p.Id != exceptPostId && p.Slugs.Any(s => s.Culture == culture && s.Slug == slug)).Select(p => (int?)p.Id).FirstOrDefault());
 
+    public Task<IReadOnlyList<PostAddress>> AddressesWithSlugsAsync(IReadOnlyCollection<string> slugs, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<PostAddress>>(Posts.SelectMany(p => p.Addresses).Where(a => slugs.Contains(a.Slug)).ToList());
+
+    public Task<IReadOnlyList<string>> WritersAsync(IReadOnlyList<PublishedPin> pins, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<string>>(Contents.Where(c => pins.Any(p => p.ContentId == c.Id))
+            .SelectMany(c => c.Revisions.Where(r => pins.Any(p => p.ContentId == c.Id && p.Revision == r.Revision)).Select(r => r.By).Prepend(c.CreatedBy))
+            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList());
+
     public Task<IReadOnlyList<FeedEntry>> FeedAsync(long after, DateTimeOffset notAfter, int take, int? postId, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<FeedEntry>>(Feed.Take(take).ToList());
 

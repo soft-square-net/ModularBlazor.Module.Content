@@ -50,13 +50,38 @@ public sealed class PostConfiguration : IEntityTypeConfiguration<Post>
         post.HasMany(a => a.ContentLinks).WithOne().HasForeignKey(c => c.PostId).OnDelete(DeleteBehavior.Cascade);
         post.Navigation(a => a.ContentLinks).UsePropertyAccessMode(PropertyAccessMode.Field).HasField("_contents");
         post.HasMany(a => a.Slugs).WithOne().HasForeignKey(s => s.PostId).OnDelete(DeleteBehavior.Cascade);
-        post.Navigation(a => a.Slugs).UsePropertyAccessMode(PropertyAccessMode.Field);
+        // Always loaded, like the addresses: a publication takes its addresses from them.
+        post.Navigation(a => a.Slugs).UsePropertyAccessMode(PropertyAccessMode.Field).AutoInclude();
+        post.HasMany(a => a.Addresses).WithOne().HasForeignKey(a => a.PostId).OnDelete(DeleteBehavior.Cascade);
+        post.Navigation(a => a.Addresses).UsePropertyAccessMode(PropertyAccessMode.Field).HasField("_addresses").AutoInclude();
+        post.Property(a => a.PublishedPinsJson);
+        post.Ignore(a => a.PublishedPins);
+        post.Ignore(a => a.CanBeUnpublished);
+        post.HasIndex(a => a.PublishedUrlPrefix);
         // Always loaded: the post's scopes (every rights check) need its categories.
         post.HasMany(a => a.CategoryLinks).WithOne().HasForeignKey(c => c.PostId).OnDelete(DeleteBehavior.Cascade);
         post.Navigation(a => a.CategoryLinks).UsePropertyAccessMode(PropertyAccessMode.Field).HasField("_categories").AutoInclude();
         post.Ignore(a => a.Contents);
         post.Ignore(a => a.Root);
         // Rows that predate the split get false from the migration (the backfill then splits them); new rows are written true.
+    }
+}
+
+/// <summary>
+/// A post's public addresses, the live and the earlier ones. Not unique across posts: an address a post gave up may be
+/// taken by another, and both keep their row (<see cref="PostAddress.Holder"/> says whose it is).
+/// </summary>
+public sealed class PostAddressConfiguration : IEntityTypeConfiguration<PostAddress>
+{
+    public void Configure(EntityTypeBuilder<PostAddress> address)
+    {
+        address.ToTable("post_addresses");
+        address.Property(a => a.Culture).HasMaxLength(35);
+        address.Property(a => a.Prefix).HasMaxLength(UrlPrefixes.MaxLength);
+        address.Property(a => a.Slug).HasMaxLength(PostSlug.MaxLength);
+        address.Ignore(a => a.Path);
+        address.HasIndex(a => new { a.PostId, a.Culture, a.Prefix, a.Slug }).IsUnique();
+        address.HasIndex(a => new { a.Slug, a.Prefix });
     }
 }
 

@@ -11,7 +11,10 @@ using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data;
 
 /// <summary>
-/// The data step of the <c>SharedContents</c> migration, per tenant, after the schema migrations (registered after them, so
+/// The data steps of two migrations. That of <c>PostAddresses</c>: posts published before addresses were kept get the ones
+/// their live version has (<see cref="Post.RecordLiveAddresses"/>), so they resolve by address. Their earlier slugs and
+/// prefixes were never kept, so those get no redirect.
+/// <para>That of the <c>SharedContents</c> migration, per tenant, after the schema migrations (registered after them, so
 /// it runs after them): the posts not split yet get their contents (<see cref="PostSplit"/>), a batch per save. Idempotent:
 /// it only reads rows still flagged unsplit, and one replica at a time does it (the tenant database's advisory lock).
 /// Done in C#, not SQL, since splitting JSON documents in four SQL dialects would be fragile.
@@ -26,12 +29,39 @@ public sealed class ContentBackfill(IServiceProvider services, TenantDatabases d
     {
         await using var scope = services.CreateTenantScope(tenant);
         var db = scope.ServiceProvider.GetRequiredService<ContentDbContext>();
+        if (await Unaddressed(db).AnyAsync(ct))
+        {
+            await using (await databases.LockAsync(tenant, "content:post-addresses", ct))
+            {
+                var recorded = await RecordAddressesAsync(db, ct);
+                if (recorded > 0) log.LogInformation("Recorded the addresses of {Count} published posts for tenant {Tenant}", recorded, tenant.Id);
+            }
+        }
         if (!await db.Posts.AnyAsync(p => !p.ContentsSplit, ct)) return;
 
         await using (await databases.LockAsync(tenant, "content:split-posts", ct))
         {
             var count = await SplitAsync(db, clock.GetUtcNow(), ct);
             if (count > 0) log.LogInformation("Split {Count} posts into shared contents for tenant {Tenant}", count, tenant.Id);
+        }
+    }
+
+    private static IQueryable<Post> Unaddressed(ContentDbContext db) =>
+        db.Posts.Where(p => p.PublishedAt != null && p.PublishedUrlPrefix != null && !p.Addresses.Any());
+
+    /// <summary>Records the live addresses of the context's tenant's published posts that have none; returns how many.</summary>
+    public static async Task<int> RecordAddressesAsync(ContentDbContext db, CancellationToken ct)
+    {
+        var total = 0;
+        var after = 0;
+        while (true)
+        {
+            var posts = await Unaddressed(db).Where(p => p.Id > after).OrderBy(p => p.Id).Take(Batch).ToListAsync(ct);
+            if (posts.Count == 0) return total;
+            after = posts[^1].Id;
+            total += posts.Count(p => p.RecordLiveAddresses());
+            await db.SaveChangesAsync(ct);
+            db.ChangeTracker.Clear();
         }
     }
 

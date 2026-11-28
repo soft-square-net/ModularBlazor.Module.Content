@@ -5,7 +5,7 @@
 
 @*
   One post (GET /api/content/posts/{id}): edit it, move it through the workflow (submit, accept, assign, approve,
-  return, schedule, unschedule, publish), open its content items, add one ("New content") and read its history. Every step and every edit is
+  return, schedule, unschedule, publish, unpublish), open its content items, add one ("New content") and read its history. Every step and every edit is
   offered when the post's "actions" say you can (the API's own checks: the state, your content permissions and your
   shift). The API checks every step again, and every step sends the version you see (409 if it changed).
 *@
@@ -81,8 +81,35 @@
         {
           <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="UnscheduleAsync" disabled="@Busy">@L["Unschedule"]</button>
         }
+        @if (Actions.Unpublish && !_unpublishing)
+        {
+          <button type="button" class="mud-button-root mud-button-outlined mud-button-error mud-button-medium" @onclick="() => _unpublishing = true" disabled="@Busy">@L["Unpublish…"]</button>
+        }
       </div>
 
+      @if (Actions.Unpublish && _unpublishing)
+      {
+        <form class="ct-inline-form" @onsubmit="UnpublishAsync" @onsubmit:preventDefault>
+          <p class="mud-typography mud-typography-body2 ct-wide" role="note">
+            @L["Readers will no longer get this post: its public addresses answer \"gone\", and a schedule is cancelled. Nothing is deleted; the desk can publish it again."]
+          </p>
+          <div class="mud-input-control ct-inline">
+            <label class="mud-input-label" for="ct-removal">@L["Why it comes down"]</label>
+            <div class="mud-input-wrapper mud-input-wrapper--select">
+              <select id="ct-removal" class="mud-input-slot" @bind="_removalReason">
+                <option value="unpublished">@L["Unpublish"]</option>
+                <option value="takedown">@L["Takedown (legal or editorial)"]</option>
+              </select>
+            </div>
+          </div>
+          <div class="mud-input-control ct-inline ct-grow">
+            <label class="mud-input-label" for="ct-removal-note">@L["Note for the history (optional)"]</label>
+            <div class="mud-input-wrapper"><input id="ct-removal-note" class="mud-input-slot" maxlength="500" @bind="_removalNote" /></div>
+          </div>
+          <button type="submit" class="mud-button-root mud-button-filled mud-button-error mud-button-medium" disabled="@Busy">@L["Take it offline"]</button>
+          <button type="button" class="mud-button-root mud-button-text mud-button-surface mud-button-medium" @onclick="CloseUnpublish">@L["Cancel"]</button>
+        </form>
+      }
       @if (Actions.Assign)
       {
         <form class="ct-inline-form" @onsubmit="AssignAsync" @onsubmit:preventDefault>
@@ -388,6 +415,7 @@
   protected override async Task OnParametersSetAsync()
   {
     CloseNewContent();
+    CloseUnpublish();
     await LoadAsync();
   }
 
@@ -502,7 +530,7 @@
   private PostActions Actions => _post?.Actions ?? new PostActions();
 
   private bool HasWorkflowStep => Actions.Submit || Actions.Accept || Actions.Assign || Actions.Approve || Actions.Publish
-    || Actions.Schedule || Actions.Unschedule || Actions.Return;
+    || Actions.Schedule || Actions.Unschedule || Actions.Return || Actions.Unpublish;
 
   private bool IsLegacy => _post?.Document.SchemaId == "legacy.basic";
 
@@ -604,6 +632,29 @@
   private Task PublishAsync() => StepAsync((c, v) => c.PublishPostAsync(Id, new VersionRequest { Version = v }), "Published.");
 
   private Task UnscheduleAsync() => StepAsync((c, v) => c.UnschedulePostAsync(Id, new VersionRequest { Version = v }), "Unscheduled.");
+
+  private bool _unpublishing;
+  private string _removalReason = "unpublished";
+  private string? _removalNote;
+
+  private void CloseUnpublish()
+  {
+    _unpublishing = false;
+    _removalReason = "unpublished";
+    _removalNote = null;
+  }
+
+  /// <summary>Takes the live version down (POST /posts/{id}/unpublish).</summary>
+  private async Task UnpublishAsync()
+  {
+    await StepAsync((c, v) => c.UnpublishPostAsync(Id, new UnpublishRequest
+    {
+      Version = v,
+      Reason = _removalReason,
+      Note = string.IsNullOrWhiteSpace(_removalNote) ? null : _removalNote.Trim(),
+    }), "Unpublished.");
+    if (!Actions.Unpublish) CloseUnpublish(); // done; after a refusal the form stays, with why
+  }
 
   private const string TranslateDialog = "Module.DynamicFields/translate-content";
   private string? _language = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ar" ? "en" : "ar";

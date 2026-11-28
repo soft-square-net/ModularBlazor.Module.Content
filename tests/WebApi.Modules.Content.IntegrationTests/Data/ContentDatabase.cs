@@ -10,6 +10,7 @@ using soft.square.net.WebApi.Contracts.Messaging;
 using soft.square.net.WebApi.Data;
 using soft.square.net.WebApi.Data.Messaging;
 using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
+using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases.Events;
 using soft.square.net.WebApi.Modules.Content.Core.FeedAggregate;
 using soft.square.net.WebApi.Modules.Content.Infrastructure.Data;
@@ -52,6 +53,7 @@ public sealed class ContentDatabase : IDisposable
         services.AddScoped<IDomainEventHandler<ContentWorkItemRemoved>, WorkItemRemovalsToOutbox>();
         services.AddScoped<IIntegrationEvents>(_ => new OutboxRows(context!));
         services.AddScoped<ContentEventPublisher>();
+        services.AddScoped<IDomainEventHandler<PostLiveChanged>, LiveVersionToOutbox>();
         services.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);
         services.AddScoped<IFeedCommitObserver, LivePostPublisher>();
         if (live is not null) services.AddSingleton(live);

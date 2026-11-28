@@ -16,6 +16,7 @@ using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate.Specifications;
 using soft.square.net.WebApi.Modules.Content.Core.PressAggregate;
 using soft.square.net.WebApi.Modules.Content.Infrastructure.Data;
+using soft.square.net.WebApi.Modules.Content.UseCases.Posts.ListPublished;
 
 namespace soft.square.net.WebApi.Modules.Content.MigrationTests;
 
@@ -231,6 +232,9 @@ public abstract class MigrationHarness
         // 5c. The newsroom cutover: its queries on this engine, a create key written once, and the clock's lock.
         await CutoverAsync(connection);
 
+        // 5d. The public addresses: their queries translate on this engine, and the backfill records them.
+        await AddressesAsync(connection);
+
         // 6. Every Down, then every Up again.
         await using (var context = Context(connection))
         {
@@ -239,6 +243,44 @@ public abstract class MigrationHarness
             await context.Database.MigrateAsync(Ct);
             (await context.Database.GetPendingMigrationsAsync(Ct)).ShouldBeEmpty();
         }
+    }
+
+    private async Task AddressesAsync(string connection)
+    {
+        int id;
+        await using (var context = Context(connection))
+        {
+            var category = await context.Categories.SingleAsync(c => c.Id == "politics", Ct);
+            var post = Post.Create("owner-1", category, "Addressed", "A body", Now);
+            post.Edit(PostEditor.Owner, "owner-1", Now, TimeSpan.Zero,
+                new PostChange(Slugs: new Dictionary<string, string> { ["ar"] = "الميزانية", ["en"] = "budget" }));
+            post.Submit("owner-1", Now);
+            post.Assign("manager-1", "reviewer-1", Now);
+            post.Approve("reviewer-1", Now);
+            context.Add(post);
+            await context.SaveChangesAsync(Ct);
+            post.Publish("desk-1", Now, urlPrefix: "ar/news");
+            await context.SaveChangesAsync(Ct);
+            id = post.Id;
+        }
+        await using (var context = Context(connection))
+        {
+            var store = new ContentStore(context);
+            (await store.AddressesWithSlugsAsync(["الميزانية", "budget"], Ct)).Select(a => a.Path).Order(StringComparer.Ordinal)
+                .ShouldBe(["/ar/news/budget", "/ar/news/الميزانية"]);
+            (await store.SlugOwnerAsync("ar", "الميزانية", exceptPostId: 0, Ct)).ShouldBe(id);
+            (await store.WritersAsync([new PublishedPin(Guid.NewGuid(), 1)], Ct)).ShouldBeEmpty();
+            var posts = new EfRepository<Post>(context);
+            (await posts.CountAsync(new PublishedCountSpec("ar/news"), Ct)).ShouldBe(1);
+            var page = await posts.ListAsync(new PublishedPageSpec("ar/news", 0, 10), Ct);
+            page.ShouldHaveSingleItem().CanonicalPath(["en"]).ShouldBe("/ar/news/budget");
+        }
+        await using (var context = Context(connection))
+            await context.PostAddresses.ExecuteDeleteAsync(Ct);
+        await using (var context = Context(connection))
+            (await ContentBackfill.RecordAddressesAsync(context, Ct)).ShouldBe(1);
+        await using (var context = Context(connection))
+            (await Count(context, "post_addresses")).ShouldBe(2);
     }
 
     private async Task CutoverAsync(string connection)

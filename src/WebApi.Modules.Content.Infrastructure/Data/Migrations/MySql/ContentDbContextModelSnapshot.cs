@@ -488,12 +488,18 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                     b.Property<string>("PublishedDocumentJson")
                         .HasColumnType("longtext");
 
+                    b.Property<string>("PublishedPinsJson")
+                        .HasColumnType("longtext");
+
                     b.Property<string>("PublishedTitle")
                         .HasMaxLength(300)
                         .HasColumnType("varchar(300)");
 
                     b.Property<string>("PublishedTranslationsJson")
                         .HasColumnType("longtext");
+
+                    b.Property<DateTime?>("PublishedUpdatedAt")
+                        .HasColumnType("datetime(6)");
 
                     b.Property<string>("PublishedUrlPrefix")
                         .HasMaxLength(200)
@@ -589,6 +595,8 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                     b.HasIndex("PublicId")
                         .IsUnique();
 
+                    b.HasIndex("PublishedUrlPrefix");
+
                     b.HasIndex("TenantId");
 
                     b.HasIndex("UnitId");
@@ -596,6 +604,49 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                     b.HasIndex("State", "PrimaryCategoryId");
 
                     b.ToTable("content_articles", (string)null);
+                });
+
+            modelBuilder.Entity("soft.square.net.WebApi.Modules.Content.Core.PostAggregate.PostAddress", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    b.Property<string>("Culture")
+                        .IsRequired()
+                        .HasMaxLength(35)
+                        .HasColumnType("varchar(35)");
+
+                    b.Property<bool>("IsLive")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int>("PostId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Prefix")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<DateTime?>("RetiredAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime>("Since")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Slug", "Prefix");
+
+                    b.HasIndex("PostId", "Culture", "Prefix", "Slug")
+                        .IsUnique();
+
+                    b.ToTable("content_post_addresses", (string)null);
                 });
 
             modelBuilder.Entity("soft.square.net.WebApi.Modules.Content.Core.PostAggregate.PostCategory", b =>
@@ -800,6 +851,15 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("soft.square.net.WebApi.Modules.Content.Core.PostAggregate.PostAddress", b =>
+                {
+                    b.HasOne("soft.square.net.WebApi.Modules.Content.Core.PostAggregate.Post", null)
+                        .WithMany("Addresses")
+                        .HasForeignKey("PostId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("soft.square.net.WebApi.Modules.Content.Core.PostAggregate.PostCategory", b =>
                 {
                     b.HasOne("soft.square.net.WebApi.Modules.Content.Core.PostAggregate.Post", null)
@@ -853,6 +913,8 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
 
             modelBuilder.Entity("soft.square.net.WebApi.Modules.Content.Core.PostAggregate.Post", b =>
                 {
+                    b.Navigation("Addresses");
+
                     b.Navigation("CategoryLinks");
 
                     b.Navigation("ContentLinks");
