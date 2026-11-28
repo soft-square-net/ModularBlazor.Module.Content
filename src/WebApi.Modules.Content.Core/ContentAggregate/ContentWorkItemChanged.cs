@@ -13,6 +13,12 @@ public enum ContentWorkItemChange { Assigned, StateChanged }
 public sealed record ContentWorkItemChanged(ContentWorkItemChange Change, Guid ContentId, string Title, string Stage, string PreviousStage,
     string? AssigneeId, string? PreviousAssigneeId, Guid? UnitId, string? UnitPath) : IDomainEvent;
 
+/// <summary>
+/// Raised by <see cref="ContentItem"/> when it is archived or deleted: it leaves the work, and a handler adds
+/// <c>content.work-item-removed.v1</c> to the outbox of the same save.
+/// </summary>
+public sealed record ContentWorkItemRemoved(Guid ContentId, string Reason, string? UnitPath) : IDomainEvent;
+
 /// <summary>A content's title for lists, from its values.</summary>
 public static class ContentTitles
 {

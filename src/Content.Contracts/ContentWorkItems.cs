@@ -20,6 +20,9 @@ public static class ContentWorkItems
     /// <summary><c>content.work-item-state-changed.v1</c>.</summary>
     public const string StateChangedEvent = ContentEventTypes.WorkItemStateChanged;
 
+    /// <summary><c>content.work-item-removed.v1</c>.</summary>
+    public const string RemovedEvent = ContentEventTypes.WorkItemRemoved;
+
     /// <summary><c>content:content:{id}</c>.</summary>
     public static string RefOf(Guid contentId) => $"{Module}:{Content}:{contentId:D}";
 

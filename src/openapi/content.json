@@ -1897,7 +1897,9 @@
           "actions",
           "canEdit",
           "unitId",
-          "unitPath"
+          "unitPath",
+          "canAssign",
+          "title"
         ],
         "type": "object",
         "properties": {
@@ -2020,6 +2022,12 @@
               "null",
               "string"
             ]
+          },
+          "canAssign": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -2173,7 +2181,8 @@
           "version",
           "updatedAt",
           "archived",
-          "unitId"
+          "unitId",
+          "title"
         ],
         "type": "object",
         "properties": {
@@ -2246,6 +2255,9 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -2630,7 +2642,13 @@
           "assign",
           "return",
           "saveCategories",
-          "editValues"
+          "editValues",
+          "submit",
+          "approve",
+          "publish",
+          "schedule",
+          "unschedule",
+          "translate"
         ],
         "type": "object",
         "properties": {
@@ -2647,6 +2665,24 @@
             "type": "boolean"
           },
           "editValues": {
+            "type": "boolean"
+          },
+          "submit": {
+            "type": "boolean"
+          },
+          "approve": {
+            "type": "boolean"
+          },
+          "publish": {
+            "type": "boolean"
+          },
+          "schedule": {
+            "type": "boolean"
+          },
+          "unschedule": {
+            "type": "boolean"
+          },
+          "translate": {
             "type": "boolean"
           }
         }
@@ -2722,7 +2758,8 @@
           "version",
           "archived",
           "drift",
-          "unitId"
+          "unitId",
+          "title"
         ],
         "type": "object",
         "properties": {
@@ -2802,6 +2839,9 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },

@@ -5,7 +5,8 @@ using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate.Specification
 namespace soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 
 /// <summary>Reads one content as the caller may see it, with the actions the caller may take now.</summary>
-public sealed class ContentDetails(IReadRepository<ContentItem> reader, ContentAccess access, ContentPipelines pipelines)
+public sealed class ContentDetails(IReadRepository<ContentItem> reader, ContentAccess access, ContentPipelines pipelines,
+    ContentAssignmentRights assignment)
 {
     public async Task<Result<ContentDetail>> GetAsync(Guid id, CancellationToken ct)
     {
@@ -17,13 +18,14 @@ public sealed class ContentDetails(IReadRepository<ContentItem> reader, ContentA
             foreach (var action in pipeline.Actions.Where(a => a.From.Contains(content.Stage)))
                 if (await access.MatchesAsync(content, action.Who, ct)) actions.Add(action.Key);
         var canEdit = !content.IsArchived && await access.MatchesAsync(content, ContentPipelines.StageOf(pipeline, content).Editors, ct);
+        var canAssign = !content.IsArchived && (await assignment.RequireAsync(content, ct)).IsSuccess;
         return new ContentDetail(content.Id, content.NodeId, content.FieldKey, content.FieldVersion, content.PostKind, content.Node,
             content.PressId, content.CategoryId, content.OriginPostId, content.SectionId, content.AssigneeId, content.CreatedBy,
             content.CreatedAt, content.UpdatedAt, content.Stage, content.Revision, content.AcceptedRevision, content.ReviewNote,
             content.ArchivedAt, content.Version,
             content.Revisions.OrderBy(r => r.Revision).Select(r => new ContentRevisionInfo(r.Revision, r.FieldKey, r.FieldVersion, r.By, r.At)).ToList(),
             content.History.OrderBy(h => h.At).ThenBy(h => h.Id).Select(h => new ContentHistoryDto(h.At, h.Actor, h.Action, h.Stage, h.Detail)).ToList(),
-            actions, canEdit, content.UnitId, content.UnitPath);
+            actions, canEdit, content.UnitId, content.UnitPath, canAssign, content.Title);
     }
 
     public static Result<ContentDetail> NotFound(Guid id) => Result<ContentDetail>.NotFound($"Content {id} was not found.");

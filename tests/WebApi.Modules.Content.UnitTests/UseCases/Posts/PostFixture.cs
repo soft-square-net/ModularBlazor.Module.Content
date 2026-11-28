@@ -8,6 +8,7 @@ using soft.square.net.WebApi.Modules.Content.UseCases.Posts;
 using soft.square.net.WebApi.Contracts.Messaging;
 using soft.square.net.WebApi.Modules.Content.UseCases.Events;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Kinds;
+using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Translate;
 using soft.square.net.WebApi.Modules.Content.UseCases.Validation;
 
 namespace soft.square.net.WebApi.Modules.Content.UnitTests.UseCases.Posts;
@@ -55,7 +56,8 @@ public sealed class PostFixture
         Kinds = new PostKindRules(KindCatalog, Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
         Editors = new PostEditors(PostAccess, Options);
         // Reads the settings when it is asked, so a test may switch the workflow's ownership on.
-        Details = new PostDetails(Reader, ContentReader, PostAccess, Options, Kinds, new AssignmentRights(PostAccess, Options), Editors);
+        Details = new PostDetails(Reader, ContentReader, PostAccess, Options, Kinds, new AssignmentRights(PostAccess, Options), Editors,
+            new PostTranslators(PostAccess, Options));
         Changes = new PostChanges(Posts, Details);
         ReviewShifts = new ReviewShifts(Grants, Clock);
         Pipelines = new ContentPipelines(Store);
@@ -64,7 +66,8 @@ public sealed class PostFixture
         Split = new PostDocumentSplit(Store, PostContents, Pipelines);
         Desk = new DeskPublishing(PostContents, Pipelines, ContentAccess);
         Editing = new PostContentEditing(Store, PostContents, Editors, ContentAccess);
-        ContentDetails = new ContentDetails(ContentReader, ContentAccess, Pipelines);
+        ContentDetails = new ContentDetails(ContentReader, ContentAccess, Pipelines,
+            AssignContentRights(new AssignmentRights(PostAccess, Options)));
         ContentChanges = new ContentChanges(Store, ContentAccess, ContentDetails);
         Publisher = new ContentEventPublisher(Events);
         Store.Publisher = Publisher;
@@ -76,6 +79,9 @@ public sealed class PostFixture
         ContentReader.FirstOrDefaultAsync(Arg.Any<ISpecification<ContentItem>>(), Arg.Any<CancellationToken>())
             .Returns(call => call.Arg<ISpecification<ContentItem>>().Evaluate(Store.Contents).FirstOrDefault());
     }
+
+    /// <summary>Who may assign a content, under these assignment rules.</summary>
+    public ContentAssignmentRights AssignContentRights(AssignmentRights rights) => new(ContentAccess, rights, Store);
 
     /// <summary>Every single-Post read (by id, and the detail read after a change) returns this Post.</summary>
     public void Stored(Post post)

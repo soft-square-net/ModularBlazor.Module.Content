@@ -248,10 +248,15 @@ public sealed class ContentItem : AggregateRoot<Guid>, ITenantOwned
         RequireActive("archive");
         Change(actor, "archived", now, null, () => ArchivedAt = now);
         Emit(FeedEventTypes.ContentArchived, actor, now);
+        Raise(new ContentWorkItemRemoved(Id, "archived", UnitPath));
     }
 
     /// <summary>Records the removal in the feed; the caller has checked that no post references it, then removes it.</summary>
-    public void Delete(string actor, DateTimeOffset now) => Emit(FeedEventTypes.ContentDeleted, actor, now);
+    public void Delete(string actor, DateTimeOffset now)
+    {
+        Emit(FeedEventTypes.ContentDeleted, actor, now);
+        Raise(new ContentWorkItemRemoved(Id, "deleted", UnitPath));
+    }
 
     /// <summary>Who may act or edit: the assignee (the creator while none), the creator, or a permission checked by the caller.</summary>
     public bool Matches(string token, string user) => token switch

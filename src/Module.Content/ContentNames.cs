@@ -27,6 +27,35 @@ public static class ContentNames
         return string.IsNullOrWhiteSpace(title) ? kind ?? "" : title;
     }
 
+    /// <summary>
+    /// The English label of a stage of the built-in content pipeline; a stage of the tenant's own pipeline shows its key.
+    /// </summary>
+    public static string Stage(string? key, Func<string, string> translate) => Known(key, key switch
+    {
+        "assigned" => "Assigned",
+        "in-progress" => "In progress",
+        "submitted" => "Submitted",
+        "in-review" => "In review",
+        "accepted" => "Accepted",
+        "returned" => "Returned",
+        _ => null
+    }, translate);
+
+    /// <summary>The button of an action of the built-in content pipeline; another action shows its key.</summary>
+    public static string Action(string? key, Func<string, string> translate) => Known(key, key switch
+    {
+        "start" => "Start work",
+        "submit" => "Submit for review",
+        "review" => "Start review",
+        "accept" => "Accept",
+        "return" => "Return to author",
+        "reopen" => "Reopen",
+        _ => null
+    }, translate);
+
+    private static string Known(string? key, string? english, Func<string, string> translate) =>
+        english is null ? key ?? "" : translate(english);
+
     /// <summary>A unit's name in the UI language; the start of its id while Organization does not name it.</summary>
     public static string Unit(Guid id, string? nameEn, string? nameAr, string culture)
     {

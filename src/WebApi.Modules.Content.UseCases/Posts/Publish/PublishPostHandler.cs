@@ -19,7 +19,7 @@ public sealed class PublishPostHandler(PostChanges changes, PostAccess access, D
             if (!publisher.IsSuccess) return publisher;
             var kind = await kinds.ForPublishingAsync(post, ct); // D3: no published root field, no URL, no publication
             if (!kind.IsSuccess) return kind.AsResult();
-            if (DeskPublishing.MayPublish(post)) // otherwise the aggregate refuses the state (409) before anything is checked
+            if (post.CanBePublished) // otherwise the aggregate refuses the state (409) before anything is checked
             {
                 var valid = await validation.CheckPostAsync(post, "publish", ct);
                 if (!valid.IsSuccess) return valid;

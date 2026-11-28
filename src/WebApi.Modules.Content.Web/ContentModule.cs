@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using soft.square.net.Content.Contracts;
 using soft.square.net.WebApi.Contracts;
 using soft.square.net.WebApi.Modules.Content.UseCases;
 using soft.square.net.WebApi.Modules.Content.UseCases.Live;
@@ -31,6 +32,12 @@ public sealed class ContentModule : IRuntimeModule
             ["Content:Newsroom:WorkflowOwnsAssignment"] = "false", ["Content:Newsroom:ReviewHandoverGrace"] = "00:10:00",
             ["Content:ClockInterval"] = "00:00:15" },
         Permissions = ContentPermissions.All,
+        // For lists such as the platform's "My work": a content's page in the client, and when it needs no more work. The
+        // states are the built-in pipeline's keys; a tenant's own pipeline with other keys has no closed state here.
+        WorkItemTypes =
+        [
+            new(ContentWorkItems.Content) { PagePattern = "contents/items/{id}", ClosedStates = [ContentWorkItems.States.Accepted] }
+        ],
         // content:post:{id}: a nudge for every new row of the post's feed (see PostLive).
         LiveTopics = [PostLive.Topic],
         // Integration events it follows: a Shifts section that moved to Organization, Organization's unit changes, and

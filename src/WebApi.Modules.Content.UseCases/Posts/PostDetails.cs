@@ -6,12 +6,13 @@ using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate.Specification
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate.Specifications;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Kinds;
+using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Translate;
 
 namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts;
 
 /// <summary>Reads one Post as the caller may see it, and maps it to <see cref="PostDetail"/>.</summary>
 public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<ContentItem> contents, PostAccess access, IOptions<ContentOptions> options,
-    PostKindRules kinds, AssignmentRights rights, PostEditors editors)
+    PostKindRules kinds, AssignmentRights rights, PostEditors editors, PostTranslators translators)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -32,12 +33,24 @@ public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<Co
     /// What the caller may do with the Post now: the checks the use cases make, and the aggregate's state rules. A hint for
     /// user interfaces; each step checks again when it is taken.
     /// </summary>
-    private async Task<PostActions> ActionsAsync(Post post, CancellationToken ct) => new(
-        post.CanBeAccepted && (await rights.RequireAcceptAsync(post, ct)).IsSuccess,
-        post.CanBeAssigned && (await rights.RequireAssignAsync(post, ct)).IsSuccess,
-        post.CanBeReturned && (await rights.RequireReturnAsync(post, ct)).IsSuccess,
-        (await editors.RequireCategoryChangeAsync(post, ct)).IsSuccess,
-        (await editors.RequireEditAsync(post, ct)).IsSuccess);
+    private async Task<PostActions> ActionsAsync(Post post, CancellationToken ct)
+    {
+        // Publishing and scheduling ask the same of the same states.
+        var publish = post.CanBePublished && (await access.RequirePublisherAsync(post, ct)).IsSuccess;
+        return new PostActions(
+            Accept: post.CanBeAccepted && (await rights.RequireAcceptAsync(post, ct)).IsSuccess,
+            Assign: post.CanBeAssigned && (await rights.RequireAssignAsync(post, ct)).IsSuccess,
+            Return: post.CanBeReturned && (await rights.RequireReturnAsync(post, ct)).IsSuccess,
+            SaveCategories: (await editors.RequireCategoryChangeAsync(post, ct)).IsSuccess,
+            EditValues: (await editors.RequireEditAsync(post, ct)).IsSuccess,
+            Submit: post.CanBeSubmitted && post.OwnerId == access.Me,
+            Approve: post.CanBeApprovedBy(access.Me) && await access.HasAsync(ContentPermissions.Review, post.Scopes, ct),
+            Publish: publish,
+            Schedule: publish,
+            // Stopping a publication needs no second pair of eyes (UnschedulePostHandler).
+            Unschedule: post.CanBeUnscheduled && await access.HasAsync(ContentPermissions.Publish, post.Scopes, ct),
+            Translate: (await translators.MayTranslateAsync(post, ct)).IsSuccess);
+    }
 
     /// <summary>Whether the caller may see the post (for its feed).</summary>
     public async Task<bool> SeesAsync(int id, CancellationToken ct) =>
@@ -57,10 +70,10 @@ public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<Co
             : JsonSerializer.Deserialize<PostDocument>(json, Json) ?? throw new InvalidOperationException(invalidMessage);
 
     private static PostContentDto ToDto(PostContent link, ContentItem? c) => c is null
-        ? new(link.ContentId, link.Order, link.Required, link.PinnedRevision, "", "", 0, "", null, null, 0, null, null, 0, true, false, null)
+        ? new(link.ContentId, link.Order, link.Required, link.PinnedRevision, "", "", 0, "", null, null, 0, null, null, 0, true, false, null, "")
         : new(link.ContentId, link.Order, link.Required, link.PinnedRevision, c.NodeId, c.FieldKey, c.FieldVersion, c.Stage, c.SectionId,
             c.AssigneeId, c.Revision, c.AcceptedRevision, c.ReviewNote, c.Version, c.IsArchived,
-            link.PinnedRevision is { } pinned && c.AcceptedRevision is { } accepted && accepted > pinned, c.UnitId);
+            link.PinnedRevision is { } pinned && c.AcceptedRevision is { } accepted && accepted > pinned, c.UnitId, c.Title);
 
     private PostDetail ToDetail(Post a, IReadOnlyDictionary<Guid, ContentItem> items, string? urlPrefix, PostActions actions) => new(a.Id, a.PostKind, a.PressId, a.PrimaryCategoryId, a.Title, a.Body, a.OwnerId, a.State, a.Version,
         a.CreatedAt, a.UpdatedAt, a.SubmittedAt, a.OwnerMayEdit(access.Now, options.Value.OwnerEditWindow), a.AcceptedBy,

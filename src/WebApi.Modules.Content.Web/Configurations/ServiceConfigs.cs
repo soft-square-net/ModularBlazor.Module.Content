@@ -45,6 +45,7 @@ public static class ServiceConfigs
         // Shared contents, the pipeline and the change feed.
         services.AddScoped<ContentPipelines>();
         services.AddScoped<ContentAccess>();
+        services.AddScoped<ContentAssignmentRights>();
         services.AddScoped<ContentDetails>();
         services.AddScoped<ContentChanges>();
         services.AddScoped<PostContents>();
@@ -54,6 +55,7 @@ public static class ServiceConfigs
         services.AddScoped<IDomainEventHandler<FeedEvent>, FeedEventsToOutbox>(); // the same row as an integration event
         services.AddScoped<IDomainEventHandler<FeedEvent>, RecomposePostsOnContentChange>();
         services.AddScoped<IDomainEventHandler<ContentWorkItemChanged>, WorkItemsToOutbox>(); // content.work-item-*.v1
+        services.AddScoped<IDomainEventHandler<ContentWorkItemRemoved>, WorkItemRemovalsToOutbox>(); // ... and the removal
         services.AddScoped<ContentValidation>(); // DynamicFields' checks before review, acceptance and publication
 
         // Live: a nudge on content:post:{id} once feed rows are committed, and the post's scopes for the hub's check.

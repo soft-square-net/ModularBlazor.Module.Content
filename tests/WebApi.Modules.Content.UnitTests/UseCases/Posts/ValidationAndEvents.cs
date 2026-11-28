@@ -147,6 +147,38 @@ public class ValidationAndEvents
         published.ShouldContain(p => p.Type == ContentEventTypes.ContentStateChanged);
     }
 
+    [Theory]
+    [InlineData("archived")]
+    [InlineData("deleted")]
+    public void AnArchivedOrDeletedContentLeavesTheWorkItemLists(string reason)
+    {
+        var unit = Guid.NewGuid();
+        var id = Guid.NewGuid();
+
+        _fixture.Publisher.WorkItemRemoved(new ContentWorkItemRemoved(id, reason, "/root/" + unit.ToString("N")));
+
+        var published = Published().ShouldHaveSingleItem();
+        published.Type.ShouldBe(ContentEventTypes.WorkItemRemoved);
+        published.Type.ShouldBe(WorkItemEvents.Removed(ContentWorkItems.Module));
+        var removed = published.Data.ShouldBeOfType<WorkItemRemoved>();
+        removed.Ref.ToString().ShouldBe(ContentWorkItems.RefOf(id));
+        removed.Reason.ShouldBe(reason);
+        _fixture.Events.Received(1).Publish(ContentEventTypes.WorkItemRemoved, Arg.Any<object>(), ContentWorkItems.RefOf(id),
+            "/root/" + unit.ToString("N"), null);
+    }
+
+    [Fact]
+    public void TheWorkItemTypeIsDeclaredWithTheItemsPage()
+    {
+        var type = new soft.square.net.WebApi.Modules.Content.Web.ContentModule().Manifest.WorkItemTypes.ShouldHaveSingleItem();
+
+        type.Type.ShouldBe(ContentWorkItems.Content);
+        type.PagePattern.ShouldNotBeNull();
+        soft.square.net.WebApi.Contracts.WorkItems.WorkItemTypeDefinition.IsValidPagePattern(type.PagePattern).ShouldBeTrue();
+        type.PageOf("abc").ShouldBe("contents/items/abc");
+        type.ClosedStates.ShouldBe([ContentWorkItems.States.Accepted]);
+    }
+
     [Fact]
     public void TheWorkItemEventsCarryTheSnapshot()
     {

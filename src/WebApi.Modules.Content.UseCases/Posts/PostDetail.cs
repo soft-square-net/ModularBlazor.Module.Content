@@ -30,9 +30,13 @@ public sealed record PostDetail(int Id, string PostKind, string PressId, string 
 /// <summary>
 /// What the caller may do with a Post now (<see cref="PostDetail.Actions"/>): its state allows the step and they hold the
 /// right for it. A hint for user interfaces; each step is checked again when it is taken, and may still be refused (a
-/// reviewer who cannot review, a category the caller may not file in, a change made meanwhile).
+/// reviewer who cannot review, a category the caller may not file in, a kind without a URL prefix, values DynamicFields
+/// finds invalid, a required content not accepted yet, a change made meanwhile).
+/// <para><see cref="EditValues"/> covers every edit of the document (the kind's values, the title and body, the contents it
+/// uses); <see cref="Translate"/> adding, changing and removing translations.</para>
 /// </summary>
-public sealed record PostActions(bool Accept, bool Assign, bool Return, bool SaveCategories, bool EditValues);
+public sealed record PostActions(bool Accept, bool Assign, bool Return, bool SaveCategories, bool EditValues, bool Submit,
+    bool Approve, bool Publish, bool Schedule, bool Unschedule, bool Translate);
 
 /// <summary>One entry of <see cref="PostDetail.History"/>.</summary>
 public sealed record PostEventDto(DateTimeOffset At, string Actor, string Action, PostState State, string? Detail);

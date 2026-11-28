@@ -1,4 +1,9 @@
+using System.Globalization;
+using System.Net.Http.Json;
+using System.Security.Claims;
+using System.Text.Json;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.WebAssembly.Authentication;
 using Microsoft.Extensions.Localization;
 using soft.square.net.ModularBlazor.Abstractions;
@@ -17,6 +22,8 @@ public abstract class ContentPageBase : ComponentBase
     [Inject] protected MudTailRuntime MudTail { get; set; } = default!;
     [Inject] protected NavigationManager Nav { get; set; } = default!;
     [Inject] protected IStringLocalizerFactory Texts { get; set; } = default!;
+    [Inject] protected IModuleDialogs ModuleDialogs { get; set; } = default!;
+    [CascadingParameter] private Task<AuthenticationState>? Authentication { get; set; }
 
     private IStringLocalizer? _l;
 
@@ -69,6 +76,8 @@ public abstract class ContentPageBase : ComponentBase
 
     protected string Describe(Exception ex) => ex switch
     {
+        // 422 and 503 come typed: the generated client keeps the problem in Result, not in Response.
+        ContentApiException<ProblemDetails> { Result: { } problem } api => $"{api.StatusCode}: {Describe(problem)}",
         ContentApiException { StatusCode: 400 } api when Mentions(api, "tenant") =>
             L["400: no tenant. Contents belong to a tenant: sign in to one (your organisation) to manage its contents."],
         ContentApiException { StatusCode: 401 } => L["401: the gateway did not accept the access token. Sign in again."],
@@ -80,6 +89,21 @@ public abstract class ContentPageBase : ComponentBase
         HttpRequestException http => L["The gateway is not reachable ({0}).", http.Message],
         _ => ex.Message,
     };
+
+    /// <summary>The problem's detail or title, with the first of the values DynamicFields refused (<c>problems</c>).</summary>
+    private static string Describe(ProblemDetails problem)
+    {
+        var text = problem.Detail ?? problem.Title ?? "";
+        if (!problem.AdditionalProperties.TryGetValue("problems", out var found)
+            || found is not JsonElement { ValueKind: JsonValueKind.Array } list) return text;
+        var lines = list.EnumerateArray().Take(5)
+            .Select(p => $"{Text(p, "path")} {Text(p, "message")}".Trim()).Where(line => line.Length > 0);
+        return string.Join(" · ", lines.Prepend(text).Where(line => line.Length > 0));
+
+        static string Text(JsonElement item, string name) =>
+            item.ValueKind == JsonValueKind.Object && item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+                ? value.GetString()! : "";
+    }
 
     /// <summary>The "detail" (else "title") of a problem-details response body, if it is one.</summary>
     private static string? ProblemDetail(ContentApiException api)
@@ -101,6 +125,100 @@ public abstract class ContentPageBase : ComponentBase
 
     private static string? FirstLine(string? text)
         => string.IsNullOrWhiteSpace(text) ? null : text.Split('\n', 2)[0].Trim();
+
+    /// <summary>The signed-in user's id, as the API knows it (the token's subject); null while unknown.</summary>
+    protected async Task<string?> UserIdAsync()
+    {
+        if (Authentication is null) return null;
+        var user = (await Authentication).User;
+        return user.FindFirst("sub")?.Value ?? user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+    }
+
+    // ------------------------------------------------------------ units
+
+    /// <summary>Organization's names of a unit (its local directory).</summary>
+    private sealed record UnitNames(string? NameEn, string? NameAr);
+
+    private (Guid Id, UnitNames Names)? _unit;
+
+    protected string UnitName(Guid id)
+    {
+        var names = _unit is { } known && known.Id == id ? known.Names : null;
+        return ContentNames.Unit(id, names?.NameEn, names?.NameAr, CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
+    }
+
+    /// <summary>
+    /// Reads a unit's names. Organization is optional: when it is not installed, cannot be reached or refuses the caller,
+    /// <see cref="UnitName"/> shows the start of the unit's id.
+    /// </summary>
+    protected async Task LoadUnitNameAsync(Guid? unitId)
+    {
+        if (unitId is not { } id || _unit?.Id == id) return;
+        try
+        {
+            var http = HttpClients.CreateClient(HttpClientNames.WebApi);
+            if (await http.GetFromJsonAsync<UnitNames>($"api/organization/local/units/{id:D}") is { } names) _unit = (id, names);
+        }
+        catch (AccessTokenNotAvailableException ex) { ex.Redirect(); }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or NotSupportedException or TaskCanceledException) { }
+        StateHasChanged();
+    }
+
+    // ------------------------------------------------------------ DynamicFields' edit-content dialog
+
+    private const string ValuesDialog = "Module.DynamicFields/edit-content";
+
+    protected bool HasValuesDialog => ModuleDialogs.IsAvailable(ValuesDialog);
+
+    /// <summary>What the edit-content dialog is opened with.</summary>
+    protected sealed record ValuesParameters(string Field, int Version, object Content, object Style, string? NodeId = null);
+
+    /// <summary>What the edit-content dialog returns (the parts Content keeps).</summary>
+    protected sealed record EditedValues(int Version, JsonElement Content, JsonElement Style);
+
+    /// <summary>
+    /// Opens the dialog and saves what it returns. The dialog closes before Content is asked to save, so a refused save
+    /// opens it again with what was typed and the error in its title; only the user's cancel drops the values.
+    /// </summary>
+    /// <param name="save">Saves the values; a refusal is left in <see cref="Error"/>.</param>
+    /// <param name="changedMeanwhile">Reads the subject again after a refusal, so the next try sends the version it has
+    /// now; true when its values are no longer the ones the user started from.</param>
+    protected async Task EditInDialogAsync(ValuesParameters parameters, Func<EditedValues, Task> save, Func<Task<bool>> changedMeanwhile)
+    {
+        DialogOptions? options = null;
+        while (true)
+        {
+            var result = await ModuleDialogs.ShowAsync(ValuesDialog, parameters, options);
+            if (result.Canceled || result.As<EditedValues>() is not { } values) return;
+            await save(values);
+            if (Error is not { } refusal) return;
+            parameters = parameters with { Version = values.Version, Content = values.Content, Style = values.Style };
+            var changed = await changedMeanwhile();
+            options = new DialogOptions
+            {
+                Title = changed
+                    ? L["Not saved: {0} Someone else changed these values meanwhile: saving again replaces theirs.", refusal]
+                    : L["Not saved: {0}", refusal],
+                CloseOnOverlayClick = false, // a stray click must not drop the typed values
+            };
+        }
+    }
+
+    /// <summary>
+    /// Runs <paramref name="read"/> after a refused save and keeps showing the refusal. True when it could be read.
+    /// </summary>
+    protected async Task<bool> ReadAfterRefusalAsync(Func<Task> read)
+    {
+        var refusal = Error;
+        var done = await RunAsync(read, toast: false);
+        Error = refusal;
+        StateHasChanged();
+        return done;
+    }
+
+    protected string StageName(string? stage) => ContentNames.Stage(stage, text => L[text]);
+
+    protected string ActionName(string? action) => ContentNames.Action(action, text => L[text]);
 
     protected static string When(DateTimeOffset? at) => at?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "";
 

@@ -19,7 +19,7 @@ public sealed class SchedulePostHandler(PostChanges changes, PostAccess access, 
             if (!publisher.IsSuccess) return publisher;
             var kind = await kinds.ForPublishingAsync(post, ct); // D3: refused now rather than when it falls due
             if (!kind.IsSuccess) return kind.AsResult();
-            if (DeskPublishing.MayPublish(post)) // otherwise the aggregate refuses the state (409) before anything is checked
+            if (post.CanBePublished) // otherwise the aggregate refuses the state (409) before anything is checked
             {
                 var valid = await validation.CheckPostAsync(post, "schedule", ct);
                 if (!valid.IsSuccess) return valid;

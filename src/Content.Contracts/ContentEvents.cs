@@ -47,6 +47,8 @@ public static class ContentEventTypes
     public const string WorkItemAssigned = "content.work-item-assigned.v1";
     /// <summary>The platform's <c>WorkItemStateChanged</c>: a content moved to another stage (state = stage key).</summary>
     public const string WorkItemStateChanged = "content.work-item-state-changed.v1";
+    /// <summary>The platform's <c>WorkItemRemoved</c>: a content was archived or deleted (its reason says which).</summary>
+    public const string WorkItemRemoved = "content.work-item-removed.v1";
 
     /// <summary>
     /// The integration type of each feed type (<c>GET /events</c>' <c>type</c>): the feed rows are mapped one to one onto the
@@ -72,7 +74,7 @@ public static class ContentEventTypes
     [
         PostCreated, PostChanged, PostStateChanged, ContentAttached, ContentDetached, PostCategoriesChanged, PostUnitChanged,
         ContentCreated, ContentChanged, ContentStateChanged, ContentAssigned, ContentArchived, ContentDeleted, ValidationFailed,
-        WorkItemAssigned, WorkItemStateChanged
+        WorkItemAssigned, WorkItemStateChanged, WorkItemRemoved
     ];
 
     /// <summary><c>post:{postId}</c>.</summary>

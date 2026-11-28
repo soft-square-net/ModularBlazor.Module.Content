@@ -2,8 +2,9 @@
 @inherits ContentPageBase
 
 @*
-  Contents Management: the tenant's posts in one of the workflow views (GET /api/content/posts?view=...), and a new post
-  form (POST /api/content/posts). A row opens the post. Presses and categories are on the Taxonomy page.
+  Contents Management: the tenant's posts in one of the workflow views (GET /api/content/posts?view=...), a new post
+  form (POST /api/content/posts), and the content items the user works on or may see (GET /api/content/contents). A row
+  opens the post or the item. Presses and categories are on the Taxonomy page.
 *@
 
 <PageHeader Title="@L["Contents Management"]" />
@@ -128,6 +129,23 @@
   <section class="mud-paper mud-elevation-1 ct-card">
     <MudTailDataTable @ref="_table" Columns="Columns" OnRowClick="OpenPost" EmptyText="@L["No posts in this view."]" />
   </section>
+
+  <section class="mud-paper mud-elevation-1 ct-card">
+    <div class="ct-card-head">
+      <h2 class="mud-typography mud-typography-h6">@L["Content items"]</h2>
+      <div class="mud-input-control ct-inline">
+        <label class="mud-input-label" for="ct-items">@L["Show"]</label>
+        <div class="mud-input-wrapper mud-input-wrapper--select mud-input-wrapper--dense">
+          <select id="ct-items" class="mud-input-slot" value="@(_onlyMine ? "mine" : "all")" @onchange="ItemsChangedAsync">
+            <option value="mine">@L["Assigned to me"]</option>
+            <option value="all">@L["All I can see"]</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <p class="mud-typography mud-typography-body2 ct-muted">@L["The parts posts are made of. Open one to write, submit or review it; the newest 200 are listed."]</p>
+    <MudTailDataTable @ref="_itemTable" Columns="ItemColumns" OnRowClick="OpenItem" EmptyText="@L["No content items here."]" />
+  </section>
 </div>
 
 @code {
@@ -154,7 +172,19 @@
   /// <summary>The kinds the form offers: the tenant's published ones; the starter library's while they cannot be read.</summary>
   private List<string> PickerKinds => Kinds?.Select(k => k.Key).ToList() ?? ContentNames.StarterKinds.Select(k => k.Key).ToList();
 
+  private IReadOnlyList<object> ItemColumns =>
+  [
+    new { key = "title", title = L["Title"].Value },
+    new { key = "field", title = L["Field"].Value },
+    new { key = "category", title = L["Category"].Value },
+    new { key = "stage", title = L["Stage"].Value },
+    new { key = "assignee", title = L["Assignee"].Value },
+    new { key = "updated", title = L["Updated"].Value },
+  ];
+
   private MudTailDataTable? _table;
+  private MudTailDataTable? _itemTable;
+  private bool _onlyMine = true;
   private PostView _view = PostView.Mine;
   private List<PostSummary> _posts = [];
   private List<PressDto> _presses = [];
@@ -176,8 +206,35 @@
       _categories = (await client.ListCategoriesAsync()).ToList();
       _posts = (await client.ListPostsAsync(_view)).OrderByDescending(p => p.UpdatedAt).ToList();
       if (_table is not null) await _table.SetDataAsync(_posts.Select(ToRow).ToList());
+      await LoadItemsAsync();
     });
   }
+
+  private async Task LoadItemsAsync()
+  {
+    var me = _onlyMine ? await UserIdAsync() : null;
+    var items = await Content.ListContentsAsync(assigneeId: me, take: 200);
+    if (_itemTable is not null) await _itemTable.SetDataAsync(items.Select(ToItemRow).ToList());
+  }
+
+  private object ToItemRow(ContentSummary c) => new
+  {
+    id = c.Id.ToString("D"),
+    title = c.Title,
+    field = c.FieldKey,
+    category = $"{PressName(c.PressId)} / {CategoryLabel(c.CategoryId)}",
+    stage = StageName(c.Stage),
+    assignee = c.AssigneeId ?? "",
+    updated = When(c.UpdatedAt),
+  };
+
+  private async Task ItemsChangedAsync(ChangeEventArgs e)
+  {
+    _onlyMine = e.Value?.ToString() != "all";
+    await RunAsync(LoadItemsAsync);
+  }
+
+  private void OpenItem(string id) => Nav.NavigateTo($"contents/items/{Uri.EscapeDataString(id)}");
 
   private object ToRow(PostSummary p) => new
   {
