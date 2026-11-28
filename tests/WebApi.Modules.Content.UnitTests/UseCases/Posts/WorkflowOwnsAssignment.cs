@@ -80,7 +80,7 @@ public class WorkflowOwnsAssignment
                 _fixture.Store.Posts.Add(draft);
             }
             var before = content.Version;
-            var assigned = await new AssignContentHandler(_fixture.ContentChanges, _fixture.ContentAccess, rights, _fixture.Store)
+            var assigned = await new AssignContentHandler(_fixture.ContentChanges, _fixture.ContentAccess, _fixture.AssignContentRights(rights))
                 .Handle(new AssignContentCommand(content.Id, before, null, "writer-2"), Ct);
             return (assigned.Status, string.Join(" ", assigned.Errors), content.Version != before);
         }

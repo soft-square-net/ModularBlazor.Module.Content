@@ -1,18 +1,13 @@
 @page "/contents/posts/{Id:int}"
 @inherits ContentPageBase
 @using System.Globalization
-@using System.Net.Http.Json
 @using System.Text.Json
-@using Microsoft.AspNetCore.Components.WebAssembly.Authentication
-@using soft.square.net.ModularBlazor.Abstractions
-@inject IModuleDialogs ModuleDialogs
 
 @*
   One post (GET /api/content/posts/{id}): edit it, move it through the workflow (submit, accept, assign, approve,
-  return, schedule, publish) and read its history. Accept, assign, return, saving categories and editing the values are
+  return, schedule, unschedule, publish), open its content items and read its history. Every step and every edit is
   offered when the post's "actions" say you can (the API's own checks: the state, your content permissions and your
-  shift); the other buttons follow the post's state. The API checks every step again, and every step sends the version
-  you see (409 if it changed).
+  shift). The API checks every step again, and every step sends the version you see (409 if it changed).
 *@
 
 <PageHeader Title="@(_post?.Title ?? L["Post {0}", Id])" />
@@ -66,7 +61,7 @@
         <p class="mud-typography mud-typography-body2 ct-muted">@L["There is no workflow step for you on this post now."]</p>
       }
       <div class="ct-row-actions">
-        @if (_post.State is PostState.Draft or PostState.Returned)
+        @if (Actions.Submit)
         {
           <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" @onclick="SubmitAsync" disabled="@Busy">@L["Submit for review"]</button>
         }
@@ -74,13 +69,17 @@
         {
           <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" @onclick="AcceptAsync" disabled="@Busy">@L["Accept"]</button>
         }
-        @if (_post.State is PostState.InReview)
+        @if (Actions.Approve)
         {
           <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" @onclick="ApproveAsync" disabled="@Busy">@L["Approve"]</button>
         }
-        @if (_post.State is PostState.Approved or PostState.Scheduled or PostState.AwaitingDeskReapproval)
+        @if (Actions.Publish)
         {
           <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" @onclick="PublishAsync" disabled="@Busy">@L["Publish now"]</button>
+        }
+        @if (Actions.Unschedule)
+        {
+          <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="UnscheduleAsync" disabled="@Busy">@L["Unschedule"]</button>
         }
       </div>
 
@@ -94,7 +93,7 @@
           <button type="submit" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" disabled="@Busy">@L["Assign"]</button>
         </form>
       }
-      @if (_post.State is PostState.Approved or PostState.Scheduled)
+      @if (Actions.Schedule)
       {
         <form class="ct-inline-form" @onsubmit="ScheduleAsync" @onsubmit:preventDefault>
           <div class="mud-input-control ct-inline">
@@ -111,7 +110,7 @@
             <label class="mud-input-label" for="ct-reason">@L["Reason"]</label>
             <div class="mud-input-wrapper"><input id="ct-reason" class="mud-input-slot" @bind="_returnReason" placeholder="@L["what the author should change"]" /></div>
           </div>
-          <button type="submit" class="mud-button-root mud-button-outlined mud-button-error mud-button-medium" disabled="@Busy">@L["Return to author"]</button>
+          <button type="submit" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" disabled="@Busy">@L["Return to author"]</button>
         </form>
       }
     </section>
@@ -191,8 +190,35 @@
     </section>
 
     <section class="mud-paper mud-elevation-1 ct-card">
+      <h2 class="mud-typography mud-typography-h6">@L["Content items"]</h2>
+      @if (_post.Contents.Count == 0)
+      {
+        <p class="mud-typography mud-typography-body2 ct-muted">@L["This post uses no content items."]</p>
+      }
+      else
+      {
+        <ul class="ct-items">
+          @foreach (var item in _post.Contents.OrderBy(c => c.Order))
+          {
+            <li>
+              <a href="contents/items/@item.ContentId"><strong dir="auto">@(string.IsNullOrWhiteSpace(item.Title) ? item.NodeId : item.Title)</strong></a>
+              <span class="ct-chip">@StageName(item.Stage)</span>
+              <span class="ct-muted">@item.FieldKey · @(item.AssigneeId is { } who ? L["Assignee: {0}", who] : L["not assigned"])</span>
+              @if (item.Archived) { <span class="ct-chip">@L["Archived"]</span> }
+            </li>
+          }
+        </ul>
+      }
+    </section>
+
+    <section class="mud-paper mud-elevation-1 ct-card">
       <h2 class="mud-typography mud-typography-h6">@L["Content"]</h2>
+      @if (!Actions.EditValues)
+      {
+        <p class="mud-typography mud-typography-body2 ct-muted">@L["You cannot edit the title and the body of this post now."]</p>
+      }
       <form class="ct-form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+        <fieldset class="ct-readonly" disabled="@(!Actions.EditValues)">
         <div class="ct-grid">
           <div class="mud-input-control ct-wide">
             <label class="mud-input-label" for="ct-edit-title">@L["Title"]</label>
@@ -207,9 +233,13 @@
             }
           </div>
         </div>
-        <div class="ct-row-actions">
-          <button type="submit" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" disabled="@Busy">@L["Save"]</button>
-        </div>
+        </fieldset>
+        @if (Actions.EditValues)
+        {
+          <div class="ct-row-actions">
+            <button type="submit" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" disabled="@Busy">@L["Save"]</button>
+          </div>
+        }
       </form>
     </section>
 
@@ -231,16 +261,23 @@
             <li>
               <strong>@LanguageName(language)</strong>
               <span class="ct-muted">@L["{0} values · {1} by {2}", t.Nodes.Sum(n => n.Value.Count), When(t.UpdatedAt), t.UpdatedBy]</span>
-              @if (CanTranslate)
+              @if (Actions.Translate)
               {
-                <button type="button" class="mud-button-root mud-button-text mud-button-primary mud-button-small" disabled="@Busy" @onclick="() => TranslateAsync(language)">@L["Edit"]</button>
+                @if (CanTranslate)
+                {
+                  <button type="button" class="mud-button-root mud-button-text mud-button-primary mud-button-small" disabled="@Busy" @onclick="() => TranslateAsync(language)">@L["Edit"]</button>
+                }
+                <button type="button" class="mud-button-root mud-button-text mud-button-small" disabled="@Busy" @onclick="() => RemoveTranslationAsync(language)">@L["Remove"]</button>
               }
-              <button type="button" class="mud-button-root mud-button-text mud-button-small" disabled="@Busy" @onclick="() => RemoveTranslationAsync(language)">@L["Remove"]</button>
             </li>
           }
         </ul>
       }
-      @if (CanTranslate)
+      @if (!Actions.Translate)
+      {
+        <p class="mud-typography mud-typography-body2 ct-muted">@L["You cannot change the translations of this post now."]</p>
+      }
+      else if (CanTranslate)
       {
         <div class="ct-row-actions">
           <div class="mud-input-control ct-inline">
@@ -307,112 +344,48 @@
       _categories = (await client.ListCategoriesAsync()).ToList();
       Show(await client.GetPostAsync(Id));
     });
-    await LoadUnitNameAsync();
-  }
-
-  /// <summary>Organization's names of a unit (its local directory).</summary>
-  private sealed record UnitNames(string? NameEn, string? NameAr);
-
-  private (Guid Id, UnitNames Names)? _unit;
-
-  private string UnitName(Guid id)
-  {
-    var names = _unit is { } known && known.Id == id ? known.Names : null;
-    return ContentNames.Unit(id, names?.NameEn, names?.NameAr, CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
-  }
-
-  /// <summary>
-  /// Names the post's unit. Organization is optional: when it is not installed, cannot be reached or refuses the caller,
-  /// the chip shows the start of the unit's id.
-  /// </summary>
-  private async Task LoadUnitNameAsync()
-  {
-    if (_post?.UnitId is not { } id || _unit?.Id == id) return;
-    try
-    {
-      var http = HttpClients.CreateClient(HttpClientNames.WebApi);
-      if (await http.GetFromJsonAsync<UnitNames>($"api/organization/local/units/{id:D}") is { } names) _unit = (id, names);
-    }
-    catch (AccessTokenNotAvailableException ex) { ex.Redirect(); }
-    catch (Exception ex) when (ex is HttpRequestException or JsonException or NotSupportedException or TaskCanceledException) { }
-    StateHasChanged();
+    await LoadUnitNameAsync(_post?.UnitId);
   }
 
   /// <summary>What the caller may do with the post now, as the API says; nothing while it does not say.</summary>
   private PostActions Actions => _post?.Actions ?? new PostActions();
 
-  private const string ValuesDialog = "Module.DynamicFields/edit-content";
-
-  // Submit, approve, schedule and publish follow the state; accept, assign and return follow the post's actions.
-  private bool HasWorkflowStep => Actions.Accept || Actions.Assign || Actions.Return ||
-    _post?.State is PostState.Draft or PostState.Returned or PostState.InReview or PostState.Approved
-      or PostState.Scheduled or PostState.AwaitingDeskReapproval;
-
-  private bool HasValuesDialog => ModuleDialogs.IsAvailable(ValuesDialog);
+  private bool HasWorkflowStep => Actions.Submit || Actions.Accept || Actions.Assign || Actions.Approve || Actions.Publish
+    || Actions.Schedule || Actions.Unschedule || Actions.Return;
 
   private bool IsLegacy => _post?.Document.SchemaId == "legacy.basic";
 
   /// <summary>
   /// Opens DynamicFields' edit-content dialog on the document's root (the values of the post's kind) and keeps what it
-  /// returns. A legacy post starts from its title as the headline, at the kind's newest version. The dialog closes before
-  /// Content is asked to save, so a refused save opens it again with what was typed and the error in its title; only the
-  /// user's cancel drops the values.
+  /// returns (<see cref="ContentPageBase.EditInDialogAsync"/>). A legacy post starts from its title as the headline, at the
+  /// kind's newest version.
   /// </summary>
   private async Task EditValuesAsync()
   {
     if (_post is null) return;
     var legacy = IsLegacy;
-    var field = legacy ? _post.PostKind : _post.Document.SchemaId;
-    var parameters = new ValuesParameters(field, legacy ? 0 : _post.Document.SchemaVersion,
+    var seen = _post;
+    var parameters = new ValuesParameters(legacy ? _post.PostKind : _post.Document.SchemaId, legacy ? 0 : _post.Document.SchemaVersion,
       legacy ? JsonSerializer.SerializeToElement(new { headline = _post.Title }) : _post.Document.Content,
       legacy ? JsonSerializer.SerializeToElement(new { }) : _post.Document.Style);
-    DialogOptions? options = null;
-    while (true)
-    {
-      var result = await ModuleDialogs.ShowAsync(ValuesDialog, parameters, options);
-      if (result.Canceled || result.As<RootValues>() is not { } values || _post is null) return;
-      var seen = _post;
-      await StepAsync((c, v) => c.SetPostRootAsync(Id, new PostRootEdit
+    await EditInDialogAsync(parameters,
+      async values =>
       {
-        Version = v,
-        FieldVersion = values.Version,
-        Content = values.Content,
-        Style = values.Style,
-      }), "Saved.");
-      if (Error is not { } refusal) return;
-      parameters = new ValuesParameters(field, values.Version, values.Content, values.Style);
-      var changed = await ReadAfterRefusalAsync(seen);
-      options = new DialogOptions
-      {
-        Title = changed
-          ? L["Not saved: {0} Someone else changed these values meanwhile: saving again replaces theirs.", refusal]
-          : L["Not saved: {0}", refusal],
-        CloseOnOverlayClick = false, // a stray click must not drop the typed values
-      };
-    }
-  }
-
-  /// <summary>
-  /// Reads the post again after a refused save, so the next try sends the version it has now (the page keeps showing the
-  /// refusal). True when its values are no longer the ones the user started from.
-  /// </summary>
-  private async Task<bool> ReadAfterRefusalAsync(PostDetail seen)
-  {
-    var refusal = Error;
-    var read = await RunAsync(async () => Show(await Content.GetPostAsync(Id)), toast: false);
-    Error = refusal;
-    StateHasChanged();
-    return read && _post is { } now && ValuesOf(now) != ValuesOf(seen);
+        seen = _post;
+        await StepAsync((c, v) => c.SetPostRootAsync(Id, new PostRootEdit
+        {
+          Version = v,
+          FieldVersion = values.Version,
+          Content = values.Content,
+          Style = values.Style,
+        }), "Saved.");
+      },
+      async () => await ReadAfterRefusalAsync(async () => Show(await Content.GetPostAsync(Id)))
+        && _post is { } now && ValuesOf(now) != ValuesOf(seen!));
   }
 
   private static string ValuesOf(PostDetail post) =>
     $"{post.Document.SchemaId}/{post.Document.SchemaVersion}/{JsonSerializer.Serialize(post.Document.Content)}/{JsonSerializer.Serialize(post.Document.Style)}";
-
-  /// <summary>What the edit-content dialog is opened with.</summary>
-  private sealed record ValuesParameters(string Field, int Version, object Content, object Style);
-
-  /// <summary>What the edit-content dialog returns (the parts Content keeps).</summary>
-  private sealed record RootValues(int Version, JsonElement Content, JsonElement Style);
 
   /// <summary>The categories of the post's press (a post's categories are all of its press).</summary>
   private IEnumerable<CategoryDto> PressCategories =>
@@ -452,7 +425,7 @@
       Show(await step(Content, version));
       await MudTail.ToastAsync(L[done], "success");
     });
-    await LoadUnitNameAsync();
+    await LoadUnitNameAsync(_post?.UnitId);
   }
 
   private Task SaveAsync() => StepAsync((c, v) => c.EditPostAsync(Id, new PostEdit { Version = v, Title = _title.Trim(), Body = _body }), "Saved.");
@@ -478,6 +451,8 @@
   }), "Scheduled.");
 
   private Task PublishAsync() => StepAsync((c, v) => c.PublishPostAsync(Id, new VersionRequest { Version = v }), "Published.");
+
+  private Task UnscheduleAsync() => StepAsync((c, v) => c.UnschedulePostAsync(Id, new VersionRequest { Version = v }), "Unscheduled.");
 
   private const string TranslateDialog = "Module.DynamicFields/translate-content";
   private string? _language = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ar" ? "en" : "ar";

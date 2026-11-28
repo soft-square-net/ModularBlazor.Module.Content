@@ -36,3 +36,13 @@
 
 /* A checkbox with its label (a post's other categories). */
 .ct-check { display: inline-flex; align-items: center; gap: .35rem; margin-inline-end: 1rem; }
+
+/* The content items of a post, and one item's values. */
+.ct-items { margin: 0; padding-inline-start: 20px; display: grid; gap: 6px; }
+.ct-items li { display: list-item; }
+.ct-items li > * { margin-inline-end: 8px; }
+.ct-card-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; justify-content: space-between; }
+.ct-values { display: grid; grid-template-columns: minmax(120px, max-content) 1fr; gap: 4px 16px; margin: 0; }
+.ct-values dt { color: var(--mud-palette-text-secondary); }
+.ct-values dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 600px) { .ct-values { grid-template-columns: 1fr; } .ct-values dd { margin-bottom: 8px; } }

@@ -127,20 +127,33 @@ public sealed class ActOnContentHandler(ContentChanges changes, ContentAccess ac
 }
 
 /// <summary>
+/// Who may give a content to a section or a person: the assign right in its category; while the workflow owns assignment,
+/// only the workflow for the contents of its posts (<see cref="AssignmentRights"/>). The use case and
+/// <see cref="ContentDetail.CanAssign"/> both ask here.
+/// </summary>
+public sealed class ContentAssignmentRights(ContentAccess access, AssignmentRights rights, IContentStore store)
+{
+    public async Task<Result> RequireAsync(ContentItem content, CancellationToken ct)
+    {
+        var managed = rights.WorkflowOwns && await store.IsWorkflowContentAsync(content.Id, content.OriginPostId, ct);
+        return await rights.RequireAsync(managed, content.Scopes,
+            () => access.Posts.RequireAsync(ContentPermissions.Assign, content.Scopes, "assign contents in this category", ct), ct);
+    }
+}
+
+/// <summary>
 /// Give a content to a section and/or a person (the assign right in its category; only the workflow for the contents of its
 /// posts while it owns assignment, <see cref="AssignmentRights"/>).
 /// </summary>
 public sealed record AssignContentCommand(Guid Id, int Version, string? SectionId, string? AssigneeId) : ICommand<Result<ContentDetail>>;
 
-public sealed class AssignContentHandler(ContentChanges changes, ContentAccess access, AssignmentRights rights, IContentStore store)
+public sealed class AssignContentHandler(ContentChanges changes, ContentAccess access, ContentAssignmentRights rights)
     : ICommandHandler<AssignContentCommand, Result<ContentDetail>>
 {
     public async ValueTask<Result<ContentDetail>> Handle(AssignContentCommand command, CancellationToken ct) =>
         await changes.ChangeAsync(command.Id, command.Version, async content =>
         {
-            var managed = rights.WorkflowOwns && await store.IsWorkflowContentAsync(content.Id, content.OriginPostId, ct);
-            var allowed = await rights.RequireAsync(managed, content.Scopes,
-                () => access.Posts.RequireAsync(ContentPermissions.Assign, content.Scopes, "assign contents in this category", ct), ct);
+            var allowed = await rights.RequireAsync(content, ct);
             if (!allowed.IsSuccess) return allowed;
             content.Assign(access.Me, command.SectionId, command.AssigneeId, access.Now);
             return Result.Success();

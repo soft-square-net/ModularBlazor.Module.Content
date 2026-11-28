@@ -21,7 +21,13 @@ public sealed class FakeContentStore : IContentStore
     public soft.square.net.WebApi.Modules.Content.UseCases.Events.ContentEventPublisher? Publisher { get; set; }
 
     public void Add(ContentItem content) => Contents.Add(content);
-    public void Remove(ContentItem content) => Contents.Remove(content);
+    /// <summary>Removed contents whose events the next save still has to hand on.</summary>
+    private readonly List<ContentItem> _removed = [];
+    public void Remove(ContentItem content)
+    {
+        Contents.Remove(content);
+        _removed.Add(content);
+    }
     public void Add(FeedEntry entry) => Feed.Add(entry);
     public void Add(Pipeline pipeline) => Pipeline = pipeline;
 
@@ -97,7 +103,7 @@ public sealed class FakeContentStore : IContentStore
     public Task SaveChangesAsync(CancellationToken ct)
     {
         Saves++;
-        foreach (var owner in Contents.Cast<IHasDomainEvents>().Concat(Posts))
+        foreach (var owner in Contents.Concat(_removed).Cast<IHasDomainEvents>().Concat(Posts).ToList())
             foreach (var e in owner.TakeDomainEvents())
             {
                 if (e is FeedEvent feed)
@@ -106,7 +112,9 @@ public sealed class FakeContentStore : IContentStore
                     Publisher?.Feed(feed);
                 }
                 else if (e is ContentWorkItemChanged change) Publisher?.WorkItem(change);
+                else if (e is ContentWorkItemRemoved removed) Publisher?.WorkItemRemoved(removed);
             }
+        _removed.Clear();
         return Task.CompletedTask;
     }
 }

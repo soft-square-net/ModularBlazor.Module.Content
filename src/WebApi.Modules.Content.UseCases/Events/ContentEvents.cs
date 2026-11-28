@@ -56,6 +56,15 @@ public sealed class ContentEventPublisher(IIntegrationEvents events)
         else events.PublishWorkItemStateChanged(item, change.PreviousStage, unitPath);
     }
 
+    /// <summary>The content was archived or deleted: lists of work items (the platform's "My work") drop it.</summary>
+    public void WorkItemRemoved(ContentWorkItemRemoved removed) =>
+        events.PublishWorkItemRemoved(
+            new WorkItemRemoved(new WorkItemRef(ContentWorkItems.Module, ContentWorkItems.Content, removed.ContentId.ToString("D")))
+            {
+                Reason = removed.Reason
+            },
+            removed.UnitPath);
+
     private static WorkItemAssignee? AssigneeOf(string? userId) => userId is null ? null : WorkItemAssignee.User(userId);
 
     private static string SubjectOf(int? postId, Guid? contentId) =>
@@ -71,6 +80,16 @@ public sealed class FeedEventsToOutbox(ContentEventPublisher publisher) : IDomai
     public Task HandleAsync(FeedEvent domainEvent, CancellationToken cancellationToken)
     {
         publisher.Feed(domainEvent);
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>An archived or deleted content as the platform's work-item removal, in the same save.</summary>
+public sealed class WorkItemRemovalsToOutbox(ContentEventPublisher publisher) : IDomainEventHandler<ContentWorkItemRemoved>
+{
+    public Task HandleAsync(ContentWorkItemRemoved domainEvent, CancellationToken cancellationToken)
+    {
+        publisher.WorkItemRemoved(domainEvent);
         return Task.CompletedTask;
     }
 }

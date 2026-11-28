@@ -456,6 +456,18 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     private static readonly PostState[] ReturnableStates = [PostState.Submitted, PostState.Accepted, PostState.InReview,
         PostState.Approved, PostState.Scheduled, PostState.AwaitingDeskReapproval];
 
+    private static readonly PostState[] SubmittableStates = [PostState.Draft, PostState.Returned];
+    private static readonly PostState[] PublishableStates = [PostState.Approved, PostState.AwaitingDeskReapproval, PostState.Scheduled];
+
+    /// <summary>Whether the state lets <see cref="Submit"/> happen (only the owner submits).</summary>
+    public bool CanBeSubmitted => SubmittableStates.Contains(State);
+    /// <summary>Whether <see cref="Approve"/> takes it from <paramref name="actor"/>: the assigned reviewer of a Post in review.</summary>
+    public bool CanBeApprovedBy(string actor) => State == PostState.InReview && AssigneeId == actor;
+    /// <summary>Whether the state lets Desk <see cref="Publish"/> or <see cref="Schedule"/> it (who may is the application layer's check).</summary>
+    public bool CanBePublished => PublishableStates.Contains(State);
+    /// <summary>Whether the state lets <see cref="Unschedule"/> happen.</summary>
+    public bool CanBeUnscheduled => State == PostState.Scheduled;
+
     /// <summary>Whether the state lets <see cref="Accept"/> happen (who may is the application layer's check).</summary>
     public bool CanBeAccepted => AcceptableStates.Contains(State);
     /// <summary>Whether the state lets <see cref="Assign"/> happen.</summary>
@@ -466,7 +478,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     public void Submit(string actor, DateTimeOffset now)
     {
         if (actor != OwnerId) throw new DomainException("Only the owner submits a Post.");
-        Expect("submit", PostState.Draft, PostState.Returned);
+        Expect("submit", SubmittableStates);
         Change(actor, "submitted", now, () =>
         {
             State = PostState.Submitted;
@@ -506,7 +518,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
 
     public void Approve(string actor, DateTimeOffset now)
     {
-        if (State != PostState.InReview || AssigneeId != actor) throw new DomainException("Only the assigned reviewer approves a Post in review.");
+        if (!CanBeApprovedBy(actor)) throw new DomainException("Only the assigned reviewer approves a Post in review.");
         Change(actor, "approved", now, () =>
         {
             State = PostState.Approved;
@@ -595,7 +607,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     public void Schedule(string actor, DateTimeOffset publishAt, DateTimeOffset now, IReadOnlyDictionary<Guid, int>? pins = null,
         string? urlPrefix = null)
     {
-        Expect("schedule", PostState.Approved, PostState.AwaitingDeskReapproval, PostState.Scheduled);
+        Expect("schedule", PublishableStates);
         if (publishAt <= now) throw new DomainException("A scheduled publish time must be in the future.");
         var pinned = RequirePins(pins);
         var prefix = UrlPrefixOrNull(urlPrefix); // refused now rather than when it falls due
@@ -632,7 +644,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     /// <param name="urlPrefix">The kind's URL prefix now (the application layer refuses to publish a kind without one).</param>
     public void Publish(string actor, DateTimeOffset now, PublishPlan? plan = null, string? urlPrefix = null)
     {
-        Expect("publish", PostState.Approved, PostState.AwaitingDeskReapproval, PostState.Scheduled);
+        Expect("publish", PublishableStates);
         var pinned = RequirePins(plan?.Pins);
         var document = PublishedDocument(plan?.Document);
         var prefix = UrlPrefixOrNull(urlPrefix);

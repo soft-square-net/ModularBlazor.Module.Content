@@ -18,6 +18,18 @@ public partial class ContentPagesTests
     public void AKindIsNamedInTheUiLanguageWhereTheModuleKnowsIt(string kind, string? title, string expected) =>
         ContentNames.Kind(kind, title, Arabic).ShouldBe(expected);
 
+    /// <summary>The built-in pipeline's stages and actions are named in the UI language; a tenant's own keys show as they are.</summary>
+    [Fact]
+    public void StagesAndActionsOfTheBuiltInPipelineAreNamed()
+    {
+        var pipeline = soft.square.net.WebApi.Modules.Content.Core.PipelineAggregate.PipelineDefinition.Default;
+
+        foreach (var stage in pipeline.Stages) ContentNames.Stage(stage.Key, Arabic).ShouldStartWith("ar:");
+        foreach (var action in pipeline.Actions) ContentNames.Action(action.Key, Arabic).ShouldStartWith("ar:");
+        ContentNames.Stage("fact-check", Arabic).ShouldBe("fact-check");
+        ContentNames.Action("escalate", Arabic).ShouldBe("escalate");
+    }
+
     [Fact]
     public void TheFallbackKindsHaveTheStarterLibrarysEightRoots() =>
         ContentNames.StarterKinds.Select(k => k.Key).ShouldBe(["post.article", "post.news", "post.review", "post.blog",

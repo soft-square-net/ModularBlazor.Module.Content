@@ -33,6 +33,39 @@ public sealed class IntegrationOutbox : IDisposable
         return await reader.Set<OutboxMessage>().AsNoTracking().ToListAsync(Ct);
     }
 
+    [Theory]
+    [InlineData("archived")]
+    [InlineData("deleted")]
+    public async Task ArchivingOrDeletingPublishesTheWorkItemRemovalInTheSameSave(string reason)
+    {
+        Guid id;
+        await using (var context = _database.For("acme"))
+        {
+            await new EfRepository<Press>(context).AddAsync(Press.Create("daily", "Daily"), Ct);
+            await new EfRepository<Category>(context).AddAsync(Category.Create("politics", "daily", "Politics"), Ct);
+            var content = ContentItem.Create("owner-1", "daily", "politics", null, Paragraph("p1", "A paragraph"), "assigned", Now);
+            id = content.Id;
+            context.Contents.Add(content);
+            await context.SaveChangesAsync(Ct);
+        }
+        await using (var context = _database.For("acme"))
+        {
+            var content = await context.Contents.SingleAsync(c => c.Id == id, Ct);
+            if (reason == "archived") content.Archive("owner-1", Now);
+            else
+            {
+                content.Delete("owner-1", Now);
+                context.Contents.Remove(content);
+            }
+            await context.SaveChangesAsync(Ct);
+        }
+
+        var removal = JsonDocument.Parse((await OutboxAsync()).Single(o => o.Type == ContentEventTypes.WorkItemRemoved).Envelope).RootElement;
+        removal.GetProperty("subject").GetString().ShouldBe(ContentWorkItems.RefOf(id));
+        removal.GetProperty("data").GetProperty("ref").GetProperty("id").GetString().ShouldBe(id.ToString("D"));
+        removal.GetProperty("data").GetProperty("reason").GetString().ShouldBe(reason);
+    }
+
     [Fact]
     public async Task AContentsChangesAreFeedRowsAndIntegrationEventsInOneSave()
     {

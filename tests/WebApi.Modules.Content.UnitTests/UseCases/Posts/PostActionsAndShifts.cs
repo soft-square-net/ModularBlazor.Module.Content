@@ -30,6 +30,16 @@ public class PostActionsAndShifts
         return detail.Value.Actions;
     }
 
+    /// <summary>Exactly these actions, and no other.</summary>
+    private static PostActions Only(params string[] offered)
+    {
+        bool Has(string name) => offered.Contains(name);
+        offered.ShouldBeSubsetOf(typeof(PostActions).GetProperties().Select(p => p.Name));
+        return new PostActions(Accept: Has("Accept"), Assign: Has("Assign"), Return: Has("Return"),
+            SaveCategories: Has("SaveCategories"), EditValues: Has("EditValues"), Submit: Has("Submit"), Approve: Has("Approve"),
+            Publish: Has("Publish"), Schedule: Has("Schedule"), Unschedule: Has("Unschedule"), Translate: Has("Translate"));
+    }
+
     private static Post OfTheWorkflow(Post post)
     {
         post.FollowWorkflowProject(Guid.NewGuid(), ended: false);
@@ -42,7 +52,7 @@ public class PostActionsAndShifts
         var actions = await ActionsAsync(OfTheWorkflow(PostBuilder.Submitted(Now)), "moderator", workflowOwns: true,
             ContentPermissions.Accept, ContentPermissions.Assign, ContentPermissions.Return);
 
-        actions.ShouldBe(new PostActions(Accept: false, Assign: false, Return: true, SaveCategories: false, EditValues: false));
+        actions.ShouldBe(Only("Return"));
     }
 
     [Fact]
@@ -51,7 +61,7 @@ public class PostActionsAndShifts
         var actions = await ActionsAsync(OfTheWorkflow(PostBuilder.InReview(Now)), PostBuilder.Reviewer, workflowOwns: true,
             ContentPermissions.Review);
 
-        actions.ShouldBe(new PostActions(Accept: false, Assign: false, Return: true, SaveCategories: true, EditValues: true));
+        actions.ShouldBe(Only("Return", "Approve", "SaveCategories", "EditValues", "Translate"));
     }
 
     [Fact]
@@ -60,7 +70,7 @@ public class PostActionsAndShifts
         var actions = await ActionsAsync(PostBuilder.Submitted(Now), PostBuilder.Manager, workflowOwns: false,
             ContentPermissions.Accept, ContentPermissions.Assign, ContentPermissions.Return);
 
-        actions.ShouldBe(new PostActions(Accept: true, Assign: true, Return: true, SaveCategories: false, EditValues: false));
+        actions.ShouldBe(Only("Accept", "Assign", "Return"));
     }
 
     /// <summary>The state decides too: a post in review is neither accepted nor assigned, a published one not returned.</summary>
@@ -81,10 +91,10 @@ public class PostActionsAndShifts
         post.Publish(PostBuilder.Desk, Now);
 
         var reviewer = await ActionsAsync(post, PostBuilder.Reviewer, workflowOwns: false, ContentPermissions.Review);
-        reviewer.ShouldBe(new PostActions(false, false, false, false, false));
+        reviewer.ShouldBe(Only());
 
         var desk = await ActionsAsync(post, PostBuilder.Desk, workflowOwns: false, ContentPermissions.Publish, ContentPermissions.Return);
-        desk.ShouldBe(new PostActions(false, false, false, SaveCategories: true, EditValues: true));
+        desk.ShouldBe(Only("SaveCategories", "EditValues", "Translate"));
     }
 
     /// <summary>Seeing someone's draft does not let anyone but its owner edit it.</summary>
@@ -119,7 +129,75 @@ public class PostActionsAndShifts
         var actions = await ActionsAsync(OfTheWorkflow(PostBuilder.InReview(Now)), "workflow", workflowOwns: true,
             ContentPermissions.UnitAssign);
 
-        actions.ShouldBe(new PostActions(Accept: false, Assign: false, Return: true, SaveCategories: true, EditValues: false));
+        actions.ShouldBe(Only("Return", "SaveCategories"));
+    }
+
+    [Theory]
+    [InlineData(PostBuilder.Owner, true)]
+    [InlineData("someone-else", false)]
+    public async Task OnlyTheOwnerIsOfferedTheSubmission(string user, bool expected)
+    {
+        var actions = await ActionsAsync(PostBuilder.Draft(Now), user, workflowOwns: false, ContentPermissions.Manage);
+
+        actions.Submit.ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData(PostBuilder.Reviewer, true, true)]
+    [InlineData(PostBuilder.Reviewer, false, false)] // their shift is over
+    [InlineData("another-reviewer", true, false)] // not the assigned one
+    public async Task OnlyTheAssignedReviewerOnShiftIsOfferedTheApproval(string user, bool holdsReview, bool expected)
+    {
+        var actions = await ActionsAsync(PostBuilder.InReview(Now), user, workflowOwns: false,
+            holdsReview ? [ContentPermissions.Editor, ContentPermissions.Review] : [ContentPermissions.Editor]); // the editor right lets them see it
+
+        actions.Approve.ShouldBe(expected);
+    }
+
+    /// <summary>
+    /// The desk presses Publish now or Schedule on a post the newsroom workflow works on too: publishing is no assignment,
+    /// so <c>content.publish</c> on the post is all it takes (for a post they neither wrote nor reviewed).
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheDeskIsOfferedPublishingAndSchedulingOnAWorkflowsPostToo(bool workflowOwns)
+    {
+        var actions = await ActionsAsync(OfTheWorkflow(PostBuilder.Approved(Now)), PostBuilder.Desk, workflowOwns,
+            ContentPermissions.Publish);
+
+        actions.ShouldBe(Only("Publish", "Schedule", "SaveCategories", "EditValues", "Translate"));
+    }
+
+    [Fact]
+    public async Task AScheduledPostIsAlsoOfferedTheUnscheduling()
+    {
+        var post = PostBuilder.Approved(Now);
+        post.Schedule(PostBuilder.Desk, Now.AddHours(1), Now, urlPrefix: "news");
+
+        var actions = await ActionsAsync(post, PostBuilder.Desk, workflowOwns: true, ContentPermissions.Publish);
+
+        actions.Publish.ShouldBeTrue();
+        actions.Schedule.ShouldBeTrue();
+        actions.Unschedule.ShouldBeTrue();
+    }
+
+    /// <summary>Publishing what you reviewed needs the standing editor right; stopping its publication does not.</summary>
+    [Fact]
+    public async Task TheReviewerOnTheDeskNeedsTheEditorRightToPublishButNotToUnschedule()
+    {
+        var post = PostBuilder.Approved(Now);
+        post.Schedule(PostBuilder.Desk, Now.AddHours(1), Now, urlPrefix: "news");
+
+        var without = await ActionsAsync(post, PostBuilder.Reviewer, workflowOwns: false, ContentPermissions.Publish);
+        without.Publish.ShouldBeFalse();
+        without.Schedule.ShouldBeFalse();
+        without.Unschedule.ShouldBeTrue();
+
+        _fixture.Allow(ContentPermissions.Editor);
+        var with = (await _fixture.Details.GetAsync(7, Ct)).Value.Actions;
+        with.Publish.ShouldBeTrue();
+        with.Schedule.ShouldBeTrue();
     }
 
     private AccessGrant Grant(string source, DateTimeOffset from, DateTimeOffset? to = null,

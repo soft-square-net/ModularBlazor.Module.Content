@@ -49,6 +49,7 @@ public sealed class ContentDatabase : IDisposable
         services.AddScoped<IDomainEventHandler<FeedEvent>, FeedEventsToOutbox>();
         services.AddScoped<IDomainEventHandler<FeedEvent>, RecomposePostsOnContentChange>();
         services.AddScoped<IDomainEventHandler<ContentWorkItemChanged>, WorkItemsToOutbox>();
+        services.AddScoped<IDomainEventHandler<ContentWorkItemRemoved>, WorkItemRemovalsToOutbox>();
         services.AddScoped<IIntegrationEvents>(_ => new OutboxRows(context!));
         services.AddScoped<ContentEventPublisher>();
         services.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);

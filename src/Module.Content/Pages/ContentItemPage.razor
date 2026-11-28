@@ -1,0 +1,270 @@
+@page "/contents/items/{Id:guid}"
+@inherits ContentPageBase
+@using System.Text.Json
+
+@*
+  One content item (GET /api/content/contents/{id}): see it, edit its values with DynamicFields' edit-content dialog,
+  move it through the content pipeline (start, submit, review, accept, return) and assign it. A button is offered when the
+  item says you can (its "actions", "canEdit" and "canAssign": the API's own checks); the API checks every step again, and
+  every step sends the version you see (409 if it changed). The route is stable: other pages link to it.
+*@
+
+<PageHeader Title="@(_item?.Title ?? L["Content item"].Value)" />
+
+<div class="mud-container ct-page">
+  <a href="contents" class="mud-button-root mud-button-text mud-button-primary mud-button-small ct-back">@L["← Contents Management"]</a>
+
+  <header class="ct-header">
+    <div>
+      @if (_item is not null)
+      {
+        <p class="mud-typography mud-typography-body1 ct-muted">
+          @Heading(_item) · @PressName(_item.PressId) / @CategoryLabel(_item.CategoryId) · @L["version {0}", _item.Version]
+        </p>
+      }
+    </div>
+    <div class="ct-actions">
+      <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="LoadAsync" disabled="@Busy">@L["Refresh"]</button>
+    </div>
+  </header>
+
+  @if (_item is not null)
+  {
+    <div class="ct-facts">
+      <span class="ct-chip ct-state">@L["Stage"] <strong>@StageName(_item.Stage)</strong></span>
+      <span class="ct-chip">@L["Assignee"] <strong>@(_item.AssigneeId ?? L["none"].Value)</strong></span>
+      <span class="ct-chip">@L["Created by"] <strong>@_item.CreatedBy</strong></span>
+      <span class="ct-chip" title="@_item.UnitId">@L["Unit"] <strong>@(_item.UnitId is { } unit ? UnitName(unit) : L["none"].Value)</strong></span>
+      <span class="ct-chip">@L["Revision"] <strong>@_item.Revision</strong></span>
+      @if (_item.AcceptedRevision is not null) { <span class="ct-chip">@L["Accepted revision"] <strong>@_item.AcceptedRevision</strong></span> }
+      @if (_item.ArchivedAt is not null) { <span class="ct-chip">@L["Archived"] <strong>@When(_item.ArchivedAt)</strong></span> }
+    </div>
+  }
+
+  @if (Error is not null)
+  {
+    <p class="mud-typography mud-typography-body2 ct-error" role="alert">@Error</p>
+  }
+
+  @if (_item is not null)
+  {
+    @if (!string.IsNullOrWhiteSpace(_item.ReviewNote))
+    {
+      <section class="mud-paper mud-elevation-1 ct-card">
+        <h2 class="mud-typography mud-typography-h6">@L["Note from the review"]</h2>
+        <p class="mud-typography mud-typography-body2" dir="auto">@_item.ReviewNote</p>
+      </section>
+    }
+
+    <section class="mud-paper mud-elevation-1 ct-card">
+      <h2 class="mud-typography mud-typography-h6">@L["Workflow"]</h2>
+      @if (_item.Actions.Count == 0 && !_item.CanAssign)
+      {
+        <p class="mud-typography mud-typography-body2 ct-muted">@L["There is no workflow step for you on this content item now."]</p>
+      }
+      <div class="ct-row-actions">
+        @foreach (var action in _item.Actions.Where(a => !NeedsNote(a)))
+        {
+          var key = action;
+          <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" @onclick="() => ActAsync(key)" disabled="@Busy">@ActionName(key)</button>
+        }
+      </div>
+
+      @if (_item.Actions.Where(NeedsNote).ToList() is { Count: > 0 } noted)
+      {
+        <div class="ct-inline-form">
+          <div class="mud-input-control ct-inline ct-grow">
+            <label class="mud-input-label" for="ct-note">@L["Note"]</label>
+            <div class="mud-input-wrapper"><input id="ct-note" class="mud-input-slot" maxlength="1000" @bind="_note" @bind:event="oninput" placeholder="@L["what the author should change"]" /></div>
+          </div>
+          @foreach (var action in noted)
+          {
+            var key = action;
+            <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="() => ActAsync(key)"
+                    disabled="@(Busy || string.IsNullOrWhiteSpace(_note))">@ActionName(key)</button>
+          }
+        </div>
+      }
+
+      @if (_item.CanAssign)
+      {
+        <form class="ct-inline-form" @onsubmit="AssignAsync" @onsubmit:preventDefault>
+          <div class="mud-input-control ct-inline">
+            <label class="mud-input-label" for="ct-assignee">@L["Assign to"]</label>
+            <div class="mud-input-wrapper"><input id="ct-assignee" class="mud-input-slot" @bind="_assigneeId" required placeholder="@L["user id"]" /></div>
+          </div>
+          <button type="submit" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" disabled="@Busy">@L["Assign"]</button>
+        </form>
+      }
+    </section>
+
+    <section class="mud-paper mud-elevation-1 ct-card">
+      <h2 class="mud-typography mud-typography-h6">@L["Values"]</h2>
+      @if (ValueRows.Count == 0)
+      {
+        <p class="mud-typography mud-typography-body2 ct-muted">@L["No values yet."]</p>
+      }
+      else
+      {
+        <dl class="ct-values">
+          @foreach (var (name, text) in ValueRows)
+          {
+            <dt>@name</dt>
+            <dd dir="auto">@text</dd>
+          }
+        </dl>
+      }
+      @if (_item.Values.Children.Count > 0)
+      {
+        <p class="mud-typography mud-typography-body2 ct-muted">@L["Nested parts: {0} (they are kept as they are here).", _item.Values.Children.Count]</p>
+      }
+      @if (!_item.CanEdit)
+      {
+        <p class="mud-typography mud-typography-body2 ct-muted">@L["You cannot edit the values of this content item now."]</p>
+      }
+      else if (HasValuesDialog)
+      {
+        <div class="ct-row-actions">
+          <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" @onclick="EditValuesAsync" disabled="@Busy">@L["Edit values"]</button>
+        </div>
+      }
+      else
+      {
+        <p class="mud-typography mud-typography-body2 ct-muted">@L["Editing the values needs the Dynamic Fields module (its edit-content dialog)."]</p>
+      }
+    </section>
+
+    <section class="mud-paper mud-elevation-1 ct-card">
+      <h2 class="mud-typography mud-typography-h6">@L["History"]</h2>
+      <ol class="ct-history">
+        @foreach (var e in _item.History.OrderByDescending(e => e.At))
+        {
+          <li>
+            <span class="ct-muted">@When(e.At)</span>
+            <strong>@e.Action</strong> · @e.Actor · @StageName(e.Stage)
+            @if (!string.IsNullOrWhiteSpace(e.Detail)) { <span class="ct-muted" dir="auto">(@e.Detail)</span> }
+          </li>
+        }
+      </ol>
+    </section>
+  }
+</div>
+
+@code {
+  [Parameter] public Guid Id { get; set; }
+
+  private ContentDetail? _item;
+  private PipelineDefinition? _pipeline;
+  private List<CategoryDto> _categories = [];
+  private List<PressDto> _presses = [];
+  private string? _note;
+  private string? _assigneeId;
+
+  protected override async Task OnParametersSetAsync()
+  {
+    if (_item is not null && _item.Id != Id)
+    {
+      _item = null;
+      _note = null;
+    }
+    await LoadAsync();
+  }
+
+  private async Task LoadAsync()
+  {
+    await RunAsync(async () =>
+    {
+      await LoadKindsAsync();
+      var client = Content;
+      _pipeline = (await client.GetPipelineAsync()).Definition;
+      _categories = (await client.ListCategoriesAsync()).ToList();
+      _presses = (await client.ListPressesAsync()).ToList();
+      Show(await client.GetContentAsync(Id));
+    });
+    await LoadUnitNameAsync(_item?.UnitId);
+  }
+
+  private void Show(ContentDetail item)
+  {
+    // What the user typed stays, unless the assignee itself changed.
+    if (_item is null || _item.AssigneeId != item.AssigneeId) _assigneeId = item.AssigneeId;
+    _item = item;
+  }
+
+  /// <summary>The item's field, with its kind's name when that says more (a block's kind is known by its key only).</summary>
+  private string Heading(ContentDetail item) =>
+    KindName(item.PostKind) is var kind && kind != item.FieldKey && kind != item.PostKind ? $"{kind} · {item.FieldKey}" : item.FieldKey;
+
+  private string PressName(string id) => _presses.FirstOrDefault(p => p.Id == id)?.Name ?? id;
+
+  private string CategoryLabel(string id) => _categories.FirstOrDefault(c => c.Id == id) is { } category ? CategoryName(category) : id;
+
+  /// <summary>Whether the pipeline wants a note with this action.</summary>
+  private bool NeedsNote(string action) => _pipeline?.Actions.FirstOrDefault(a => a.Key == action)?.RequiresNote == true;
+
+  /// <summary>The node's values by name: texts as they are, anything else as JSON.</summary>
+  private List<(string Name, string Text)> ValueRows =>
+    _item is { Values.Content.ValueKind: JsonValueKind.Object } item
+      ? [.. item.Values.Content.EnumerateObject().Select(p =>
+          (p.Name, p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString()! : p.Value.GetRawText()))]
+      : [];
+
+  /// <summary>One step on the version on screen, then the item as the API returns it. A refusal keeps what was typed.</summary>
+  private async Task<bool> StepAsync(Func<ContentClient, int, Task<ContentDetail>> step, string done)
+  {
+    if (_item is null) return false;
+    var version = _item.Version;
+    var ok = await RunAsync(async () =>
+    {
+      Show(await step(Content, version));
+      await MudTail.ToastAsync(L[done], "success");
+    });
+    await LoadUnitNameAsync(_item?.UnitId);
+    return ok;
+  }
+
+  private async Task ActAsync(string action)
+  {
+    var note = NeedsNote(action) ? _note?.Trim() : null;
+    if (await StepAsync((c, v) => c.ActOnContentAsync(Id, new ContentAction { Action = action, Version = v, Note = note }), "Done.")
+        && note is not null) _note = null;
+  }
+
+  private Task AssignAsync() => StepAsync((c, v) => c.AssignContentAsync(Id, new ContentAssignment
+  {
+    Version = v,
+    SectionId = _item!.SectionId,
+    AssigneeId = (_assigneeId ?? "").Trim(),
+  }), "Assigned.");
+
+  private async Task EditValuesAsync()
+  {
+    if (_item is null) return;
+    var seen = _item;
+    var node = _item.Values;
+    await EditInDialogAsync(new ValuesParameters(node.SchemaId, node.SchemaVersion, node.Content, node.Style, node.NodeId),
+      async values =>
+      {
+        seen = _item;
+        await StepAsync((c, v) => c.EditContentAsync(Id, new ContentEdit
+        {
+          Version = v,
+          // The same node with the new values: its id, kind and nested parts stay.
+          Values = new PostNode
+          {
+            NodeId = node.NodeId,
+            PostKind = node.PostKind,
+            SchemaId = node.SchemaId,
+            SchemaVersion = values.Version,
+            Content = values.Content,
+            Style = values.Style,
+            Children = _item!.Values.Children,
+          },
+        }), "Saved.");
+      },
+      async () => await ReadAfterRefusalAsync(async () => Show(await Content.GetContentAsync(Id)))
+        && _item is { } now && ValuesOf(now) != ValuesOf(seen!));
+  }
+
+  private static string ValuesOf(ContentDetail item) => JsonSerializer.Serialize(item.Values);
+}

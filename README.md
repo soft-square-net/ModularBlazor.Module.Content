@@ -42,8 +42,9 @@ dotnet test
 The platform packages come from the soft-square-net GitHub Packages feed, which needs a token to restore even though
 the packages are public: create a personal access token (classic) with `read:packages` and put it in the environment
 as `GITHUB_PACKAGES_TOKEN` (`NuGet.Config` reads it). The platform version is pinned in `global.json` (the Module SDK),
-and the tests use the same one (`tests/Directory.Build.props`). It is **1.0.0-preview.8**, and the host must run
-preview.8 or later: the post live topic needs it (`LiveTopic.AnyOf`). A Platform checkout used for the playground or
+and the tests use the same one (`tests/Directory.Build.props`). It is **1.0.0-preview.9**, and the host must run
+preview.9 or later: the declared work-item type and the work-item removal need it (and the post live topic needs
+`LiveTopic.AnyOf`). A Platform checkout used for the playground or
 the scripts below must be at that tag or later.
 
 Tools that need the platform's source run from a checkout of
@@ -283,10 +284,27 @@ the workflow's while such a post uses it, or when it was made for one.
 - Keep it `false` until the NewsRoom workflow runs: with `true` and no workflow, nobody can assign the work of its
   projects.
 
-**What the caller may do.** Every single post the API returns has `actions`: `accept`, `assign`, `return`,
-`saveCategories` and `editValues`, each true when the post's state allows the step **and** the caller holds the right for
-it now, by the same checks the steps make. The post page offers those five only then. It is a hint: each step is checked
-again when it is taken (assigning can still fail on the reviewer named, say).
+**What the caller may do.** The API sends hints with a single post and a single content. Each is true when the state
+allows the step **and** the caller holds the right for it now, by the same checks the steps make. The pages offer a
+button only then. It is a hint: each step is checked again when it is taken (assigning can still fail on the reviewer
+named, say). The server and the client parts go together: a page on an older server finds no new hints and hides those
+buttons.
+
+- A post's `actions`: `accept`, `assign`, `return`, `saveCategories`, `editValues` (every edit of the document),
+  `submit`, `approve`, `publish`, `schedule`, `unschedule` and `translate`.
+- A content's: `actions` (the pipeline action keys the caller may take now), `canEdit` and `canAssign`. It also has
+  `title` (its first text value), as do the items of `GET /contents` and a post's `contents`.
+
+**The content item page.** `contents/items/{id}` (the content's id) shows one item: its values, review note and history,
+with the workflow steps, the assignment and "Edit values" (DynamicFields' dialog). The post page links to each of its
+items, and Contents Management lists the ones assigned to you, or all you can see. Other pages may link to this address.
+A refused step keeps what was typed. A writer needs `dynamicfields.read` for the dialog.
+
+**The Desk on the workflow's post.** "Publish now" and "Schedule" are not among the five steps above, so
+`WorkflowOwnsAssignment` does not change who may take them. The Desk needs `content.publish` on the post's scopes (the
+shift "desk" role gives it while the shift runs), `content.editor` on its categories as well when they wrote or reviewed
+the post, and `dynamicfields.read`, since DynamicFields checks the post with their token. "Unschedule" needs
+`content.publish` only.
 
 **Due posts.** The module publishes its own scheduled posts; nothing has to call it. Scheduling keeps the kind's URL
 prefix with the post, and at the due time the module's clock (the one below) publishes the revisions pinned then, under
@@ -350,6 +368,10 @@ another user is a 409.
   The snapshot is `ref content:content:{id}`, `title` (the content's first text value), `state` (the stage key),
   `assignee` (`{kind:"user", id}` or null), `dueAt` (null) and `unitId` (N form). The subject is the reference, and the
   envelope carries the content's unit path.
+- **Removal and the list's view.** Archiving or deleting a content publishes `content.work-item-removed.v1` (reason
+  `archived` or `deleted`) in the same save. The manifest declares the type `content` for lists such as the platform's
+  "My work": its page is `contents/items/{id}`, and `accepted` is its only closed state. A tenant's own pipeline with
+  other keys has no closed state. Contents archived or deleted before this version send nothing.
 
 **DynamicFields checks first.**
 
@@ -374,6 +396,7 @@ outbox in the save that makes the change, and sent once it commits.
 | `content.validation-failed.v1` | DynamicFields refused a step | `post:{id}` or `content:{id}` | `ContentValidationFailed`: `check (node/post), action, contentId, postId, version, problems, by, at` |
 | `content.work-item-assigned.v1` | a content got an assignee | `content:content:{id}` | the platform's `WorkItemAssigned` |
 | `content.work-item-state-changed.v1` | a content moved to another stage | `content:content:{id}` | the platform's `WorkItemStateChanged` |
+| `content.work-item-removed.v1` | a content was archived or deleted | `content:content:{id}` | the platform's `WorkItemRemoved` |
 | one per feed type, below | every feed row (`GET /events`) | `post:{id}`, else `content:{id}` | `ContentFeedEvent`: `feedType, postId, contentId, version, revision, stage, postState, by, at, detail` |
 
 The feed rows, mapped one to one (`ContentEventTypes.OfFeedType`):
