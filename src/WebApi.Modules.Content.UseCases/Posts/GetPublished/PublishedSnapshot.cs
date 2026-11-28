@@ -29,6 +29,7 @@ public static class PublishedSnapshot
         return new PublishedPost(post.Id, post.StablePublicId, PostDetails.Permalink(post.StablePublicId), post.PostKind, post.PressId,
             post.PrimaryCategoryId, post.PublishedTitle ?? post.Title, publishedAt, document.SchemaId, document.SchemaVersion,
             PostTranslationRules.Apply(document, chain), translations.Select(t => t.Language).ToList(), served,
-            post.PublishedUrlPrefix, post.CanonicalPath([.. served, .. CultureChain(culture)]), post.PublishedBody ?? "");
+            post.PublishedUrlPrefix, post.CanonicalPath([.. served, .. CultureChain(culture)]),
+            PostTranslationRules.ApplyToPlainBody(document, post.PublishedBody ?? "", chain));
     }
 }

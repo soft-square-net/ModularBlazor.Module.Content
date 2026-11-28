@@ -176,7 +176,9 @@ field the tenant publishes. Its static URL prefix comes from that field.
   designer's check fails on them. Nothing converts them silently, and there's no migration (the field versions are each
   tenant's). The post page marks such a post, and **Fill in the values** (the same `PUT .../root`) gives it its kind's
   root. The title, body, contents and published snapshot stay, and a translated `title` becomes the translated
-  `headline`. The upgrade is refused if anything would be lost: another value in the old root, or a translated `body`.
+  `headline`. A translated `body` stays as the plain body's translation (see Translations) when the plain body has the
+  same text as the old root's. The upgrade is refused if anything would be lost: another value in the old root, or a
+  translated `body` of a different text.
 - **Publishing (decision D3).** A post whose kind has no published root field can still be edited. Publishing or
   scheduling it is refused with 409: "... has no published DynamicFields root post field, so it has no URL and cannot
   be published yet". The check is made when the post is scheduled and when it is published by hand.
@@ -552,22 +554,33 @@ A post's document is written in one language. Each other language is a **transla
 per node id (`$root` for the document's root) and content key, the translated text and the hash of the source it was
 translated from. DynamicFields owns the format and its rules; Contents stores and serves it.
 
+**The plain body** (the post's `body`, outside the document) is translated in the same overlay, as `$root.body`, when
+the document's root has no `body` text of its own, as in DynamicFields' starter kinds. A root that has one is translated
+as any other value, and the top-level `body` then stays as written.
+
 | Endpoint | What it does |
 | --- | --- |
 | `PUT /posts/{id}/translations/{language}` `{ version, nodes }` | Adds or replaces one language. Whoever may edit the post now may translate it (owner in their window, the assigned reviewer on shift, Desk). The workflow state does not change |
 | `DELETE /posts/{id}/translations/{language}?version=` | Removes one language |
-| `GET /public/{publicId}?culture=ar-EG` | The published document with its text from the `ar-EG` translation, then `ar`, then its own; `languages` lists what it is translated into, `servedLanguages` what this answer used |
+| `GET /public/{publicId}?culture=ar-EG` | The published document and plain `body` with their text from the `ar-EG` translation, then `ar`, then their own; `languages` lists what it is translated into, `servedLanguages` what this answer used |
 
 - **Checks:** Contents checks what it can without the field definitions: a language tag, nodes the document has, keys
   whose source is text, the same shape (text or list of texts), a source hash, 2 MB at most, 20 languages at most.
   The schema rules (which properties are translatable, their lengths) are DynamicFields' and are checked by its
   translate dialog before it returns. Modules load in isolated contexts, so Contents does not call it on the server.
+  DynamicFields does not know the plain body: its check refuses `$root.body` for a kind without such a value, so a
+  client that sends it there must leave it out (the post page does).
+  As before, `PUT` replaces the whole language: send the values to keep, `$root.body` included.
 - **Edits:** editing the document drops the translated values of nodes and keys it no longer has. A changed source
-  value keeps its translation; the dialog shows it as stale.
+  value keeps its translation; the dialog shows it as stale (the post page does for the plain body). Emptying the plain
+  body drops its translation.
 - **Publishing:** the translations are published with the document. On a published post whose live version is the
   current one, a translation change is live at once; otherwise it goes live with the next publication.
 - **UI:** the post page lists the translations and opens `Module.DynamicFields/translate-content` to add or edit one,
-  when that dialog is installed.
+  when that dialog is installed. A post with a translatable plain body also gets a **Body in <language>** box there, for
+  the language typed above it (it needs no dialog).
+- **Posts already published** keep serving the body as written until its translation is entered, once per language, in
+  that box (by who may translate the post, as above). It is live at once when the live version is the current one.
 
 ## Branches
 

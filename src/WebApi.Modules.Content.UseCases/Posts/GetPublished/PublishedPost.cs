@@ -9,7 +9,8 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.GetPublished;
 /// published, and <see cref="CanonicalPath"/> the post's public path, <c>/{urlPrefix}/{slug}</c>: the slug of the served
 /// culture (then the asked one and its parents, then the first), else the public id. Both are null for a post published
 /// before kinds had prefixes, until it is published again. <see cref="Body"/> is the published plain-text body: a root of a
-/// DynamicFields kind has no value for it, so it is served beside the document.
+/// DynamicFields kind has no value for it, so it is served beside the document: in the served languages' translation of it
+/// when the root has no body of its own and one of them has it, else as written.
 /// </summary>
 public sealed record PublishedPost(int Id, string PublicId, string Permalink, string PostKind, string PressId,
     string CategoryId, string Title, DateTimeOffset PublishedAt, string SchemaId, int SchemaVersion, PostDocument Document,
