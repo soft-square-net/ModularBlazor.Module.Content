@@ -291,7 +291,7 @@ named, say). The server and the client parts go together: a page on an older ser
 buttons.
 
 - A post's `actions`: `accept`, `assign`, `return`, `saveCategories`, `editValues` (every edit of the document),
-  `submit`, `approve`, `publish`, `schedule`, `unschedule` and `translate`.
+  `submit`, `approve`, `publish`, `schedule`, `unschedule`, `translate` and `addContent`.
 - A content's: `actions` (the pipeline action keys the caller may take now), `canEdit` and `canAssign`. It also has
   `title` (its first text value), as do the items of `GET /contents` and a post's `contents`.
 
@@ -299,6 +299,15 @@ buttons.
 with the workflow steps, the assignment and "Edit values" (DynamicFields' dialog). The post page links to each of its
 items, and Contents Management lists the ones assigned to you, or all you can see. Other pages may link to this address.
 A refused step keeps what was typed. A writer needs `dynamicfields.read` for the dialog.
+
+**New content.** The post page offers **New content** to whoever may edit the post now and holds `content.author` in its
+primary category (`addContent`). The kinds listed are the blocks the post's kind takes in DynamicFields, each at the
+version the kind pins; the content is made with `POST /contents`, attached to the post (required unless unticked), and
+its page opens. No first assignee is named, so nothing else is needed while the workflow owns assignment: the workflow
+assigns the new content, or someone with the assign right does. Until then its creator is who may write and submit it.
+A block that needs parts of its own (a gallery) is listed but cannot be chosen: no Content page adds parts. A post made
+from a title and a body only has to be given its kind's values first. Reading the kinds needs `dynamicfields.read`.
+The contents list has no such button, since a new content starts from its post.
 
 **The Desk on the workflow's post.** "Publish now" and "Schedule" are not among the five steps above, so
 `WorkflowOwnsAssignment` does not change who may take them. The Desk needs `content.publish` on the post's scopes (the

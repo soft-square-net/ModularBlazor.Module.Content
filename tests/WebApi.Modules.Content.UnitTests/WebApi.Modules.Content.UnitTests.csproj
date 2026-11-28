@@ -13,6 +13,7 @@
   <!-- The client module's plain naming functions, compiled in: the module itself is a Blazor client assembly. -->
   <ItemGroup>
     <Compile Include="..\..\src\Module.Content\ContentNames.cs" Link="Client\ContentNames.cs" />
+    <Compile Include="..\..\src\Module.Content\BlockKinds.cs" Link="Client\BlockKinds.cs" />
   </ItemGroup>
 
 </Project>

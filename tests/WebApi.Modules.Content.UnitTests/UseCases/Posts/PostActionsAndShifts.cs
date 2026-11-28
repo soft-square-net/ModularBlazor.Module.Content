@@ -37,7 +37,7 @@ public class PostActionsAndShifts
         offered.ShouldBeSubsetOf(typeof(PostActions).GetProperties().Select(p => p.Name));
         return new PostActions(Accept: Has("Accept"), Assign: Has("Assign"), Return: Has("Return"),
             SaveCategories: Has("SaveCategories"), EditValues: Has("EditValues"), Submit: Has("Submit"), Approve: Has("Approve"),
-            Publish: Has("Publish"), Schedule: Has("Schedule"), Unschedule: Has("Unschedule"), Translate: Has("Translate"));
+            Publish: Has("Publish"), Schedule: Has("Schedule"), Unschedule: Has("Unschedule"), Translate: Has("Translate"), AddContent: Has("AddContent"));
     }
 
     private static Post OfTheWorkflow(Post post)
@@ -130,6 +130,31 @@ public class PostActionsAndShifts
             ContentPermissions.UnitAssign);
 
         actions.ShouldBe(Only("Return", "SaveCategories"));
+    }
+
+    /// <summary>
+    /// "New content" takes both of CreateContentHandler's checks: editing the post now, and the author right. The author
+    /// right is all it takes beside the edit, on a post the workflow works on too: no assignee is named.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnAuthorWhoMayEditThePostIsOfferedANewContent(bool workflowOwns)
+    {
+        var actions = await ActionsAsync(OfTheWorkflow(PostBuilder.Draft(Now)), PostBuilder.Owner, workflowOwns,
+            ContentPermissions.Author);
+
+        actions.AddContent.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData(PostBuilder.Owner, ContentPermissions.Manage)] // edits their draft, may not write new contents
+    [InlineData("another-author", ContentPermissions.Author, ContentPermissions.Manage)] // may write and see, not edit this draft
+    public async Task ANewContentNeedsTheEditAndTheAuthorRight(string user, params string[] permissions)
+    {
+        var actions = await ActionsAsync(PostBuilder.Draft(Now), user, workflowOwns: false, permissions);
+
+        actions.AddContent.ShouldBeFalse();
     }
 
     [Theory]

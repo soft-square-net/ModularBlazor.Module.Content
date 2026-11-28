@@ -15,16 +15,29 @@ public static class ContentNames
         ("post.video", "Video"), ("post.reportage", "Reportage"), ("post.photo-story", "Photo story"), ("post.other", "Other")
     ];
 
+    /// <summary>The blocks of DynamicFields' starter library with the English title it gives each: the pages translate it.</summary>
+    public static readonly IReadOnlyList<(string Key, string Title)> StarterBlocks =
+    [
+        ("block.heading", "Heading"), ("block.text", "Text"), ("block.paragraph", "Paragraph"), ("block.quote", "Quote"),
+        ("block.image", "Image"), ("block.video", "Video"), ("block.audio", "Audio"), ("block.gallery", "Gallery")
+    ];
+
+    /// <summary>A block's label, by the same rule as <see cref="Kind"/>.</summary>
+    public static string Block(string key, string? title, Func<string, string> translate) =>
+        Labelled(key, title, StarterBlocks.FirstOrDefault(b => b.Key == key).Title, translate);
+
     /// <summary>
     /// A kind's label. A starter kind under its starter title is translated (<paramref name="translate"/>: the English
     /// text to the UI language). Any other kind, and a starter the tenant renamed, shows the title the tenant gave it
     /// (DynamicFields keeps one title per field); a kind without a title shows its key.
     /// </summary>
-    public static string Kind(string? kind, string? title, Func<string, string> translate)
+    public static string Kind(string? kind, string? title, Func<string, string> translate) =>
+        Labelled(kind, title, StarterKinds.FirstOrDefault(k => k.Key == kind).Title, translate);
+
+    private static string Labelled(string? key, string? title, string? starter, Func<string, string> translate)
     {
-        var starter = StarterKinds.FirstOrDefault(k => k.Key == kind).Title;
         if (starter is not null && (string.IsNullOrWhiteSpace(title) || title == starter)) return translate(starter);
-        return string.IsNullOrWhiteSpace(title) ? kind ?? "" : title;
+        return string.IsNullOrWhiteSpace(title) ? key ?? "" : title;
     }
 
     /// <summary>
