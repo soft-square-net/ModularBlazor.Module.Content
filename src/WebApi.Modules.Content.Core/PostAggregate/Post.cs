@@ -240,6 +240,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         Change(actor, action, now, () =>
         {
             var oldTitle = Title;
+            var oldBody = Body;
             if (edit.Title is not null) SetText(edit.Title, edit.Body ?? Body);
             else if (edit.Body is not null) Body = edit.Body;
             if (edit.Contents is not null) SetContents(edit.Contents);
@@ -247,6 +248,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
             if (edit.Translations is not null) TranslationsJson = JsonSerializer.Serialize(edit.Translations, PostJson.Options);
             if (edit.Document is not null) SetDocument(edit.Document);
             else if (Title != oldTitle) FollowTitle(oldTitle);
+            if (Body != oldBody) PruneTranslations(ReadDocument()); // an emptied body keeps no translation
             if (editor == PostEditor.Desk)
             {
                 ClearSchedule();
@@ -261,8 +263,8 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     /// <paramref name="fieldVersion"/>, by whoever may edit the post now. The contents, the title and the body stay.
     /// <para>This is also how a post made from a title and a body only (<see cref="PostDocument.LegacySchemaId"/>) gets a
     /// root of its kind. Nothing of it may be lost: its text stays in <see cref="Title"/> and <see cref="Body"/>, its
-    /// translated title moves to the headline, and a root that holds anything else (or a translation with nowhere to go) is
-    /// refused.</para>
+    /// translated title moves to the headline, its translated body stays as the plain body's when that is the very same
+    /// text, and a root that holds anything else (or a translation with nowhere to go) is refused.</para>
     /// </summary>
     public void ChangeRoot(PostEditor editor, string actor, int fieldVersion, JsonElement content, JsonElement style, DateTimeOffset now,
         TimeSpan editWindow)
@@ -279,12 +281,15 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
                 : null;
             if (other is not null)
                 throw new DomainException($"This post's old root holds '{other}', which a '{PostKind}' root would drop; edit its whole document instead.");
-            if (string.IsNullOrWhiteSpace(Body) && current.RootText("body") is { } oldBody && !string.IsNullOrWhiteSpace(oldBody)) body = oldBody;
+            var rootBody = current.RootText(PostTranslationRules.BodyKey);
+            if (string.IsNullOrWhiteSpace(Body) && !string.IsNullOrWhiteSpace(rootBody)) body = rootBody;
+            // The old root's translated body stays only as the translation of the very same text.
+            var plainBody = string.IsNullOrWhiteSpace(rootBody) || (body ?? Body) == rootBody ? body ?? Body : null;
             translations = translations.Select(TitleToHeadline).ToList();
             foreach (var translation in translations)
             {
                 if (!translation.Nodes.TryGetValue(PostTranslationRules.RootId, out var values)) continue;
-                var kept = PostTranslationRules.Prune(next, translation)?.Nodes.GetValueOrDefault(PostTranslationRules.RootId);
+                var kept = PostTranslationRules.Prune(next, translation, plainBody)?.Nodes.GetValueOrDefault(PostTranslationRules.RootId);
                 if (values.Keys.FirstOrDefault(k => kept?.ContainsKey(k) != true) is { } lost)
                     throw new DomainException(
                         $"The '{translation.Language}' translation of the old '{lost}' would be lost: remove that translation first (copy its text if you need it).");
@@ -354,7 +359,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         IReadOnlyDictionary<string, IReadOnlyDictionary<string, TranslatedText>> nodes, DateTimeOffset now)
     {
         var document = ReadDocument();
-        PostTranslationRules.Validate(document, language, nodes);
+        PostTranslationRules.Validate(document, language, nodes, Body);
         var tag = language.Trim();
         var others = Translations.Where(t => !string.Equals(t.Language, tag, StringComparison.OrdinalIgnoreCase)).ToList();
         if (others.Count >= PostTranslationRules.MaxLanguages)
@@ -900,11 +905,16 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         SchemaId = document.SchemaId.Trim();
         SchemaVersion = document.SchemaVersion;
         DocumentJson = JsonSerializer.Serialize(document, PostJson.Options);
-        // Translations follow the document: values of removed nodes or keys go (stale ones stay, flagged by their hash).
+        PruneTranslations(document);
+    }
+
+    /// <summary>Translations follow the text: values of removed nodes or keys go (stale ones stay, flagged by their hash).</summary>
+    private void PruneTranslations(PostDocument document)
+    {
         var translations = Translations;
         if (translations.Count > 0)
             TranslationsJson = JsonSerializer.Serialize(
-                translations.Select(t => PostTranslationRules.Prune(document, t)).OfType<PostTranslation>().ToList(), PostJson.Options);
+                translations.Select(t => PostTranslationRules.Prune(document, t, Body)).OfType<PostTranslation>().ToList(), PostJson.Options);
     }
 
     private void Expect(string action, params PostState[] states)

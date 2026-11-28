@@ -344,7 +344,7 @@
               {
                 @if (CanTranslate)
                 {
-                  <button type="button" class="mud-button-root mud-button-text mud-button-primary mud-button-small" disabled="@Busy" @onclick="() => TranslateAsync(language)">@L["Edit"]</button>
+                  <button type="button" class="mud-button-root mud-button-text mud-button-primary mud-button-small" disabled="@Busy" @onclick="() => EditTranslationAsync(language)">@L["Edit"]</button>
                 }
                 <button type="button" class="mud-button-root mud-button-text mud-button-small" disabled="@Busy" @onclick="() => RemoveTranslationAsync(language)">@L["Remove"]</button>
               }
@@ -356,23 +356,49 @@
       {
         <p class="mud-typography mud-typography-body2 ct-muted">@L["You cannot change the translations of this post now."]</p>
       }
-      else if (CanTranslate)
-      {
-        <div class="ct-row-actions">
-          <div class="mud-input-control ct-inline">
-            <label class="mud-input-label" for="ct-translate-language">@L["Language"]</label>
-            <div class="mud-input-wrapper">
-              <input id="ct-translate-language" class="mud-input-slot" list="ct-languages" maxlength="35" @bind="_language" />
-              <datalist id="ct-languages"><option value="ar">العربية</option><option value="en">English</option></datalist>
-            </div>
-          </div>
-          <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" disabled="@(Busy || string.IsNullOrWhiteSpace(_language))"
-                  @onclick="() => TranslateAsync(_language!.Trim())">@L["Translate"]</button>
-        </div>
-      }
       else
       {
-        <p class="mud-typography mud-typography-body2 ct-muted">@L["Translating needs the Dynamic Fields module (its translate-content dialog)."]</p>
+        @if (CanTranslate || HasPlainBody)
+        {
+          <div class="ct-row-actions">
+            <div class="mud-input-control ct-inline">
+              <label class="mud-input-label" for="ct-translate-language">@L["Language"]</label>
+              <div class="mud-input-wrapper">
+                <input id="ct-translate-language" class="mud-input-slot" list="ct-languages" maxlength="35" @bind="_language" @bind:after="ShowBodyTranslation" />
+                <datalist id="ct-languages"><option value="ar">العربية</option><option value="en">English</option></datalist>
+              </div>
+            </div>
+            @if (CanTranslate)
+            {
+              <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" disabled="@(Busy || string.IsNullOrWhiteSpace(_language))"
+                      @onclick="() => TranslateAsync(_language!.Trim())">@L["Translate"]</button>
+            }
+          </div>
+        }
+        @if (!CanTranslate)
+        {
+          <p class="mud-typography mud-typography-body2 ct-muted">@L["Translating needs the Dynamic Fields module (its translate-content dialog)."]</p>
+        }
+        @if (HasPlainBody && BodyLanguage is { } into)
+        {
+          <form class="ct-form" @onsubmit="SaveBodyTranslationAsync" @onsubmit:preventDefault>
+            <div class="mud-input-control ct-wide">
+              <label class="mud-input-label" for="ct-translate-body">@L["Body in {0}", LanguageName(into)]</label>
+              <div class="mud-input-wrapper">
+                <textarea id="ct-translate-body" class="mud-input-slot ct-body" rows="12" dir="@DirectionOf(into)" lang="@into"
+                          @bind="_bodyTranslation" @bind:event="oninput"></textarea>
+              </div>
+              <div class="mud-input-helper-text">@L["The body above in this language, in the same format. Readers of this language get it; while it is empty they get the body as written."]</div>
+            </div>
+            @if (BodyTranslationIsStale)
+            {
+              <p class="mud-typography mud-typography-body2 ct-error" role="status">@L["The body changed after this was translated. Readers still get this text. Check it, then save."]</p>
+            }
+            <div class="ct-row-actions">
+              <button type="submit" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" disabled="@(Busy || !CanSaveBodyTranslation)">@L["Save body translation"]</button>
+            </div>
+          </form>
+        }
       }
     </section>
 
@@ -592,6 +618,7 @@
     _primary = post.CategoryId;
     _others = [.. post.Categories.Where(c => c != post.CategoryId)];
     _publishAt ??= post.ScheduledFor?.LocalDateTime ?? DateTime.Now.AddHours(1);
+    ShowBodyTranslation();
   }
 
   /// <summary>One workflow step on the version on screen, then the post as the API returns it.</summary>
@@ -669,6 +696,9 @@
   {
     if (_post is null || !IsLanguage(language)) return;
     var existing = _post.Translations.FirstOrDefault(t => string.Equals(t.Language, language, StringComparison.OrdinalIgnoreCase));
+    // The dialog knows the kind's values only: the plain body's translation is kept aside and put back.
+    var plainBody = HasPlainBody;
+    var keptBody = plainBody ? BodyTranslation.Find(existing?.Nodes) : null;
     var root = new
     {
       field = _post.Document.SchemaId,
@@ -681,15 +711,84 @@
     {
       root,
       language = existing?.Language ?? language,
-      translation = existing is null ? null : new { language = existing.Language, nodes = existing.Nodes }
+      translation = existing is null ? null : new
+      {
+        language = existing.Language,
+        nodes = plainBody ? BodyTranslation.With<TranslatedText>(existing.Nodes, null) : existing.Nodes
+      }
     });
     if (result.Canceled || result.As<Overlay>() is not { } overlay) return;
     var version = _post.Version;
+    IDictionary<string, IDictionary<string, TranslatedText>> nodes = overlay.Nodes ?? new Dictionary<string, IDictionary<string, TranslatedText>>();
+    if (keptBody is not null) nodes = BodyTranslation.With(nodes, keptBody);
     await RunAsync(async () =>
     {
-      Show(await Content.TranslatePostAsync(Id, overlay.Language ?? language, new PostTranslationEdit { Version = version, Nodes = overlay.Nodes ?? new Dictionary<string, IDictionary<string, TranslatedText>>() }));
+      Show(await Content.TranslatePostAsync(Id, overlay.Language ?? language, new PostTranslationEdit { Version = version, Nodes = nodes }));
       await MudTail.ToastAsync(L["Translation into {0} saved.", LanguageName(overlay.Language ?? language)], "success");
     });
+  }
+
+  // ------------------------------------------------------------ The plain body's translation
+
+  private string _bodyTranslation = "";
+
+  private bool HasPlainBody => _post is not null && BodyTranslation.Applies(_post.Document.Content, _post.Body);
+
+  /// <summary>The language in the box, when it is a language tag.</summary>
+  private string? BodyLanguage => _language?.Trim() is { } tag && IsLanguage(tag) ? tag : null;
+
+  private PostTranslation? TranslationInto(string? language) =>
+    _post?.Translations.FirstOrDefault(t => string.Equals(t.Language, language, StringComparison.OrdinalIgnoreCase));
+
+  private TranslatedText? SavedBody => BodyTranslation.Find(TranslationInto(BodyLanguage)?.Nodes);
+
+  private string SavedBodyText => SavedBody is { Value.ValueKind: JsonValueKind.String } saved ? saved.Value.GetString()! : "";
+
+  private bool BodyTranslationIsStale => SavedBody is { } saved && saved.SourceHash != BodyTranslation.SourceHash(_post!.Body ?? "");
+
+  /// <summary>A changed text (emptying a saved one removes it), or a stale one confirmed as it is.</summary>
+  private bool CanSaveBodyTranslation =>
+    string.IsNullOrWhiteSpace(_bodyTranslation) ? SavedBody is not null : _bodyTranslation != SavedBodyText || BodyTranslationIsStale;
+
+  private void ShowBodyTranslation() => _bodyTranslation = SavedBodyText;
+
+  /// <summary>
+  /// Saves the box as the language's <c>$root.body</c>, beside its other translated values, with the same call (and so
+  /// the same rights) as they are saved with. An emptied box removes it, and the language with it when it had nothing else.
+  /// </summary>
+  private async Task SaveBodyTranslationAsync()
+  {
+    if (_post is null || BodyLanguage is not { } language || !CanSaveBodyTranslation) return;
+    var existing = TranslationInto(language);
+    var value = string.IsNullOrWhiteSpace(_bodyTranslation) ? null : new TranslatedText
+    {
+      Value = JsonSerializer.SerializeToElement(_bodyTranslation),
+      SourceHash = BodyTranslation.SourceHash(_post.Body ?? ""),
+    };
+    var nodes = BodyTranslation.With(existing?.Nodes, value);
+    var tag = existing?.Language ?? language;
+    if (nodes.Count == 0)
+    {
+      await RemoveTranslationAsync(tag);
+      return;
+    }
+    var version = _post.Version;
+    await RunAsync(async () =>
+    {
+      Show(await Content.TranslatePostAsync(Id, tag, new PostTranslationEdit { Version = version, Nodes = nodes }));
+      await MudTail.ToastAsync(L["Translation into {0} saved.", LanguageName(tag)], "success");
+    });
+  }
+
+  private static string DirectionOf(string language) =>
+    language.Split('-')[0].ToLowerInvariant() is "ar" or "he" or "fa" or "ur" or "ps" or "sd" or "ug" or "yi" or "dv" or "ckb" ? "rtl" : "ltr";
+
+  /// <summary>A listed language's "Edit": the language box (and so the body box) moves to it, then the dialog opens.</summary>
+  private Task EditTranslationAsync(string language)
+  {
+    _language = language;
+    ShowBodyTranslation();
+    return TranslateAsync(language);
   }
 
   private Task RemoveTranslationAsync(string language) =>

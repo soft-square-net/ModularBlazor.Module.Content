@@ -148,9 +148,24 @@ public class PostRootHandlers
     }
 
     [Fact]
-    public async Task ATranslationThatWouldBeLostRefusesTheUpgrade()
+    public async Task ATranslatedBodyOfTheSameTextStaysWithThePlainBody()
     {
         var post = Legacy();
+        Translate(post, "body", "نص");
+
+        var result = await SetRootAsync(post, 1, new { headline = "A title" });
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Body.ShouldBe("A body");
+        result.Value.Translations.ShouldHaveSingleItem().Nodes[PostTranslationRules.RootId]["body"].Value.GetString().ShouldBe("نص");
+    }
+
+    [Fact]
+    public async Task ATranslationThatWouldBeLostRefusesTheUpgrade()
+    {
+        var legacy = PostDocument.FromLegacy("A title", "Another text than the body");
+        var post = WithId(Post.Create(PostBuilder.Owner, PostBuilder.Category(), "A title", "A body", _fixture.Clock.Now, PostKinds.News, legacy), 7);
+        _fixture.Stored(post);
         Translate(post, "body", "نص");
 
         var error = await Should.ThrowAsync<DomainException>(() => SetRootAsync(post, 1, new { headline = "A title" }));

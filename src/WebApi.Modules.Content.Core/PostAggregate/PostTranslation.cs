@@ -12,7 +12,9 @@ public sealed record TranslatedText(JsonElement Value, string SourceHash);
 
 /// <summary>
 /// A Post's text in one more language, as an overlay on its document: per node id (<see cref="PostTranslationRules.RootId"/>
-/// for the document's root), per content key, the translated value. Everything else (shape, ids, numbers, choices,
+/// for the document's root), per content key, the translated value. The one text outside the document, the post's plain
+/// body, is the root's <see cref="PostTranslationRules.BodyKey"/> when the root has no <c>body</c> text of its own.
+/// Everything else (shape, ids, numbers, choices,
 /// style) is always the document's own. DynamicFields owns the format and its schema rules; Contents keeps one per
 /// language next to the document and serves readers the merge.
 /// </summary>
@@ -34,18 +36,29 @@ public static partial class PostTranslationRules
     public const int MaxHashLength = 64;
     public const int MaxJsonBytes = 2_000_000;
 
+    /// <summary>The root key of the plain body's translation (and the key a root's own body has).</summary>
+    public const string BodyKey = "body";
+
     /// <summary>A BCP 47 language tag such as ar, en, en-GB or zh-Hant-TW.</summary>
     public static bool IsLanguage(string? tag) => tag is { Length: > 0 and <= MaxLanguageLength } && LanguageTag().IsMatch(tag);
 
     /// <summary>
+    /// Whether the plain body is translated as <c>$root.body</c>: there is one, and the document's root holds no
+    /// <c>body</c> text (a root that does is translated as any other value of it).
+    /// </summary>
+    public static bool PlainBodyIsTranslatable(PostDocument document, string? plainBody) =>
+        !string.IsNullOrWhiteSpace(plainBody) && !TextSource(document.Content, BodyKey, out _);
+
+    /// <summary>
     /// Checks an overlay against the document: a language tag, nodes the document has, keys whose source value is text
     /// (a string or a list of strings), translated values of the same shape, a source hash on each, and the size limit.
+    /// <paramref name="plainBody"/> is the post's plain body, a text of the root when the root has none of its own.
     /// </summary>
     public static void Validate(PostDocument document, string language,
-        IReadOnlyDictionary<string, IReadOnlyDictionary<string, TranslatedText>> nodes)
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, TranslatedText>> nodes, string? plainBody = null)
     {
         if (!IsLanguage(language)) throw new DomainException("A translation's language is a BCP 47 tag such as ar, en or en-GB.");
-        var contents = Contents(document);
+        var contents = Contents(document, plainBody);
         foreach (var (id, values) in nodes ?? throw new DomainException("A translation needs its nodes."))
         {
             if (!contents.TryGetValue(id, out var content)) throw new DomainException($"The document has no node '{id}'.");
@@ -65,10 +78,13 @@ public static partial class PostTranslationRules
             throw new DomainException("A translation exceeds the 2 MB limit.");
     }
 
-    /// <summary>The overlay without the nodes and values the document no longer has as text; null when nothing is left.</summary>
-    public static PostTranslation? Prune(PostDocument document, PostTranslation translation)
+    /// <summary>
+    /// The overlay without the nodes and values the document (and the plain body) no longer has as text; null when
+    /// nothing is left.
+    /// </summary>
+    public static PostTranslation? Prune(PostDocument document, PostTranslation translation, string? plainBody = null)
     {
-        var contents = Contents(document);
+        var contents = Contents(document, plainBody);
         var nodes = new Dictionary<string, IReadOnlyDictionary<string, TranslatedText>>(StringComparer.Ordinal);
         foreach (var (id, values) in translation.Nodes)
         {
@@ -105,6 +121,19 @@ public static partial class PostTranslationRules
         return document with { Content = content, Children = (document.Children ?? []).Select(n => Apply(n, chain)).ToList() };
     }
 
+    /// <summary>
+    /// The plain body from the first translation of <paramref name="chain"/> that has it, else as written (always when it
+    /// is not translatable, see <see cref="PlainBodyIsTranslatable"/>). A translation whose source has changed since is
+    /// still served, as for the document's values.
+    /// </summary>
+    public static string ApplyToPlainBody(PostDocument document, string plainBody, IReadOnlyList<PostTranslation> chain)
+    {
+        if (!PlainBodyIsTranslatable(document, plainBody)) return plainBody;
+        var hit = chain.Select(t => t.Nodes.GetValueOrDefault(RootId)?.GetValueOrDefault(BodyKey))
+            .FirstOrDefault(t => t is { Value.ValueKind: JsonValueKind.String } && HasText(t.Value));
+        return hit is null ? plainBody : hit.Value.GetString()!;
+    }
+
     private static PostNode Apply(PostNode node, IReadOnlyList<PostTranslation> chain) => node with
     {
         Content = Merge(node.Content, node.NodeId, chain),
@@ -128,9 +157,10 @@ public static partial class PostTranslationRules
     }
 
     /// <summary>The content object of every node, by overlay id: the root, then each node by its node id.</summary>
-    private static Dictionary<string, JsonElement> Contents(PostDocument document)
+    private static Dictionary<string, JsonElement> Contents(PostDocument document, string? plainBody)
     {
-        var contents = new Dictionary<string, JsonElement>(StringComparer.Ordinal) { [RootId] = document.Content };
+        var root = PlainBodyIsTranslatable(document, plainBody) ? WithBody(document.Content, plainBody!) : document.Content;
+        var contents = new Dictionary<string, JsonElement>(StringComparer.Ordinal) { [RootId] = root };
         void Add(IReadOnlyList<PostNode>? nodes)
         {
             foreach (var node in nodes ?? [])
@@ -141,6 +171,13 @@ public static partial class PostTranslationRules
         }
         Add(document.Children);
         return contents;
+    }
+
+    private static JsonElement WithBody(JsonElement content, string body)
+    {
+        var values = content.ValueKind == JsonValueKind.Object ? JsonNode.Parse(content.GetRawText())!.AsObject() : new JsonObject();
+        values[BodyKey] = body;
+        return JsonSerializer.SerializeToElement(values);
     }
 
     private static bool TextSource(JsonElement content, string key, out JsonElement source)
