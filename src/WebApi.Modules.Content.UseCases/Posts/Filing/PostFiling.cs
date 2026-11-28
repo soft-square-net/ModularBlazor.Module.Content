@@ -24,13 +24,8 @@ public sealed class ChangePostCategoriesHandler(PostChanges changes, PostAccess 
     public async ValueTask<Result<PostDetail>> Handle(ChangePostCategoriesCommand command, CancellationToken ct) =>
         await changes.ChangeAsync(command.Id, command.Version, async post =>
         {
-            if (!await access.HasAsync(ContentPermissions.UnitAssign, post.Scopes, ct))
-            {
-                var role = await editors.RoleAsync(post, ct);
-                if (!role.IsSuccess) return role.Status == ResultStatus.Forbidden ? Result.Forbidden([.. role.Errors]) : Result.Conflict([.. role.Errors]);
-                if (role.Value == Core.PostAggregate.PostEditor.Owner && !post.OwnerMayEdit(access.Now, editors.EditWindow))
-                    return Result.Conflict($"The owner cannot change the categories of a Post that is {post.State}.");
-            }
+            var allowed = await editors.RequireCategoryChangeAsync(post, ct);
+            if (!allowed.IsSuccess) return allowed;
 
             var wanted = new List<Category>();
             foreach (var id in new[] { command.PrimaryCategoryId }.Concat(command.CategoryIds ?? []).Where(i => !string.IsNullOrWhiteSpace(i)).Distinct())

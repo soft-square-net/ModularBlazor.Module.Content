@@ -129,5 +129,10 @@
   "The headline, summary, image and the other values of the post's kind. The post is checked against them when it is approved, scheduled or published.": "العنوان الرئيسي والملخص والصورة وبقية قيم نوع المنشور. يُفحص المنشور وفقها عند اعتماده أو جدولته أو نشره.",
   "Fill in the values": "إدخال القيم",
   "Edit values": "تعديل القيم",
-  "Editing the values needs the Dynamic Fields module (its edit-content dialog).": "يتطلب تعديل القيم وحدة الحقول الديناميكية (نافذة تعديل المحتوى)."
+  "Editing the values needs the Dynamic Fields module (its edit-content dialog).": "يتطلب تعديل القيم وحدة الحقول الديناميكية (نافذة تعديل المحتوى).",
+  "You cannot edit the values of this post now.": "لا يمكنك تعديل قيم هذا المنشور الآن.",
+  "There is no workflow step for you on this post now.": "لا توجد لك خطوة في سير العمل على هذا المنشور الآن.",
+  "You cannot change the categories of this post now.": "لا يمكنك تغيير تصنيفات هذا المنشور الآن.",
+  "Not saved: {0}": "لم يُحفظ: {0}",
+  "Not saved: {0} Someone else changed these values meanwhile: saving again replaces theirs.": "لم يُحفظ: {0} غيّر شخص آخر هذه القيم في هذه الأثناء: الحفظ مرة أخرى يستبدل قيمه."
 }

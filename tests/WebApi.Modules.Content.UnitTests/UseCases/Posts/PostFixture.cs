@@ -44,6 +44,8 @@ public sealed class PostFixture
     public DeskPublishing Desk { get; }
     public PostContentEditing Editing { get; }
     public ContentDetails ContentDetails { get; }
+    public IGrantStore Grants { get; } = Substitute.For<IGrantStore>();
+    public ReviewShifts ReviewShifts { get; }
     public ContentChanges ContentChanges { get; }
 
     public PostFixture(string userId)
@@ -51,12 +53,14 @@ public sealed class PostFixture
         Access.UserId.Returns(userId);
         PostAccess = new PostAccess(Access, Clock);
         Kinds = new PostKindRules(KindCatalog, Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
-        Details = new PostDetails(Reader, ContentReader, PostAccess, Options, Kinds);
+        Editors = new PostEditors(PostAccess, Options);
+        // Reads the settings when it is asked, so a test may switch the workflow's ownership on.
+        Details = new PostDetails(Reader, ContentReader, PostAccess, Options, Kinds, new AssignmentRights(PostAccess, Options), Editors);
         Changes = new PostChanges(Posts, Details);
+        ReviewShifts = new ReviewShifts(Grants, Clock);
         Pipelines = new ContentPipelines(Store);
         ContentAccess = new ContentAccess(PostAccess);
         PostContents = new PostContents(Store);
-        Editors = new PostEditors(PostAccess, Options);
         Split = new PostDocumentSplit(Store, PostContents, Pipelines);
         Desk = new DeskPublishing(PostContents, Pipelines, ContentAccess);
         Editing = new PostContentEditing(Store, PostContents, Editors, ContentAccess);

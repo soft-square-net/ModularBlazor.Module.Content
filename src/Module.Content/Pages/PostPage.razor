@@ -9,8 +9,10 @@
 
 @*
   One post (GET /api/content/posts/{id}): edit it, move it through the workflow (submit, accept, assign, approve,
-  return, schedule, publish) and read its history. The buttons follow the post's state; the API decides whether you
-  may, from your content permissions and your shift. Every step sends the version you see (409 if it changed).
+  return, schedule, publish) and read its history. Accept, assign, return, saving categories and editing the values are
+  offered when the post's "actions" say you can (the API's own checks: the state, your content permissions and your
+  shift); the other buttons follow the post's state. The API checks every step again, and every step sends the version
+  you see (409 if it changed).
 *@
 
 <PageHeader Title="@(_post?.Title ?? L["Post {0}", Id])" />
@@ -59,12 +61,16 @@
   {
     <section class="mud-paper mud-elevation-1 ct-card">
       <h2 class="mud-typography mud-typography-h6">@L["Workflow"]</h2>
+      @if (!HasWorkflowStep)
+      {
+        <p class="mud-typography mud-typography-body2 ct-muted">@L["There is no workflow step for you on this post now."]</p>
+      }
       <div class="ct-row-actions">
         @if (_post.State is PostState.Draft or PostState.Returned)
         {
           <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" @onclick="SubmitAsync" disabled="@Busy">@L["Submit for review"]</button>
         }
-        @if (_post.State is PostState.Submitted)
+        @if (Actions.Accept)
         {
           <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" @onclick="AcceptAsync" disabled="@Busy">@L["Accept"]</button>
         }
@@ -78,7 +84,7 @@
         }
       </div>
 
-      @if (_post.State is PostState.Accepted or PostState.InReview)
+      @if (Actions.Assign)
       {
         <form class="ct-inline-form" @onsubmit="AssignAsync" @onsubmit:preventDefault>
           <div class="mud-input-control ct-inline">
@@ -98,8 +104,7 @@
           <button type="submit" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" disabled="@Busy">@L["Schedule"]</button>
         </form>
       }
-      @if (_post.State is PostState.Submitted or PostState.Accepted or PostState.InReview or PostState.Approved
-             or PostState.Scheduled or PostState.AwaitingDeskReapproval)
+      @if (Actions.Return)
       {
         <form class="ct-inline-form" @onsubmit="ReturnAsync" @onsubmit:preventDefault>
           <div class="mud-input-control ct-inline ct-grow">
@@ -116,7 +121,12 @@
       <p class="mud-typography mud-typography-body2 ct-muted">
         @L["A post is in one primary category and any others of its press. Its unit is set by the workflow and is shown read-only."]
       </p>
+      @if (!Actions.SaveCategories)
+      {
+        <p class="mud-typography mud-typography-body2 ct-muted">@L["You cannot change the categories of this post now."]</p>
+      }
       <form class="ct-form" @onsubmit="SaveCategoriesAsync" @onsubmit:preventDefault>
+        <fieldset class="ct-readonly" disabled="@(!Actions.SaveCategories)">
         <div class="ct-grid">
           <div class="mud-input-control">
             <label class="mud-input-label" for="ct-primary">@L["Primary category"]</label>
@@ -140,9 +150,13 @@
             }
           </fieldset>
         </div>
-        <div class="ct-row-actions">
-          <button type="submit" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" disabled="@Busy">@L["Save categories"]</button>
-        </div>
+        </fieldset>
+        @if (Actions.SaveCategories)
+        {
+          <div class="ct-row-actions">
+            <button type="submit" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" disabled="@Busy">@L["Save categories"]</button>
+          </div>
+        }
       </form>
     </section>
 
@@ -160,7 +174,11 @@
           @L["The headline, summary, image and the other values of the post's kind. The post is checked against them when it is approved, scheduled or published."]
         </p>
       }
-      @if (CanEditValues)
+      @if (!Actions.EditValues)
+      {
+        <p class="mud-typography mud-typography-body2 ct-muted">@L["You cannot edit the values of this post now."]</p>
+      }
+      else if (HasValuesDialog)
       {
         <div class="ct-row-actions">
           <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="EditValuesAsync" disabled="@Busy">@(IsLegacy ? L["Fill in the values"] : L["Edit values"])</button>
@@ -320,36 +338,78 @@
     StateHasChanged();
   }
 
+  /// <summary>What the caller may do with the post now, as the API says; nothing while it does not say.</summary>
+  private PostActions Actions => _post?.Actions ?? new PostActions();
+
   private const string ValuesDialog = "Module.DynamicFields/edit-content";
 
-  private bool CanEditValues => ModuleDialogs.IsAvailable(ValuesDialog);
+  // Submit, approve, schedule and publish follow the state; accept, assign and return follow the post's actions.
+  private bool HasWorkflowStep => Actions.Accept || Actions.Assign || Actions.Return ||
+    _post?.State is PostState.Draft or PostState.Returned or PostState.InReview or PostState.Approved
+      or PostState.Scheduled or PostState.AwaitingDeskReapproval;
+
+  private bool HasValuesDialog => ModuleDialogs.IsAvailable(ValuesDialog);
 
   private bool IsLegacy => _post?.Document.SchemaId == "legacy.basic";
 
   /// <summary>
   /// Opens DynamicFields' edit-content dialog on the document's root (the values of the post's kind) and keeps what it
-  /// returns. A legacy post starts from its title as the headline, at the kind's newest version.
+  /// returns. A legacy post starts from its title as the headline, at the kind's newest version. The dialog closes before
+  /// Content is asked to save, so a refused save opens it again with what was typed and the error in its title; only the
+  /// user's cancel drops the values.
   /// </summary>
   private async Task EditValuesAsync()
   {
     if (_post is null) return;
     var legacy = IsLegacy;
-    var result = await ModuleDialogs.ShowAsync(ValuesDialog, new
+    var field = legacy ? _post.PostKind : _post.Document.SchemaId;
+    var parameters = new ValuesParameters(field, legacy ? 0 : _post.Document.SchemaVersion,
+      legacy ? JsonSerializer.SerializeToElement(new { headline = _post.Title }) : _post.Document.Content,
+      legacy ? JsonSerializer.SerializeToElement(new { }) : _post.Document.Style);
+    DialogOptions? options = null;
+    while (true)
     {
-      field = legacy ? _post.PostKind : _post.Document.SchemaId,
-      version = legacy ? 0 : _post.Document.SchemaVersion,
-      content = legacy ? JsonSerializer.SerializeToElement(new { headline = _post.Title }) : _post.Document.Content,
-      style = legacy ? JsonSerializer.SerializeToElement(new { }) : _post.Document.Style
-    });
-    if (result.Canceled || result.As<RootValues>() is not { } values) return;
-    await StepAsync((c, v) => c.SetPostRootAsync(Id, new PostRootEdit
-    {
-      Version = v,
-      FieldVersion = values.Version,
-      Content = values.Content,
-      Style = values.Style,
-    }), "Saved.");
+      var result = await ModuleDialogs.ShowAsync(ValuesDialog, parameters, options);
+      if (result.Canceled || result.As<RootValues>() is not { } values || _post is null) return;
+      var seen = _post;
+      await StepAsync((c, v) => c.SetPostRootAsync(Id, new PostRootEdit
+      {
+        Version = v,
+        FieldVersion = values.Version,
+        Content = values.Content,
+        Style = values.Style,
+      }), "Saved.");
+      if (Error is not { } refusal) return;
+      parameters = new ValuesParameters(field, values.Version, values.Content, values.Style);
+      var changed = await ReadAfterRefusalAsync(seen);
+      options = new DialogOptions
+      {
+        Title = changed
+          ? L["Not saved: {0} Someone else changed these values meanwhile: saving again replaces theirs.", refusal]
+          : L["Not saved: {0}", refusal],
+        CloseOnOverlayClick = false, // a stray click must not drop the typed values
+      };
+    }
   }
+
+  /// <summary>
+  /// Reads the post again after a refused save, so the next try sends the version it has now (the page keeps showing the
+  /// refusal). True when its values are no longer the ones the user started from.
+  /// </summary>
+  private async Task<bool> ReadAfterRefusalAsync(PostDetail seen)
+  {
+    var refusal = Error;
+    var read = await RunAsync(async () => Show(await Content.GetPostAsync(Id)), toast: false);
+    Error = refusal;
+    StateHasChanged();
+    return read && _post is { } now && ValuesOf(now) != ValuesOf(seen);
+  }
+
+  private static string ValuesOf(PostDetail post) =>
+    $"{post.Document.SchemaId}/{post.Document.SchemaVersion}/{JsonSerializer.Serialize(post.Document.Content)}/{JsonSerializer.Serialize(post.Document.Style)}";
+
+  /// <summary>What the edit-content dialog is opened with.</summary>
+  private sealed record ValuesParameters(string Field, int Version, object Content, object Style);
 
   /// <summary>What the edit-content dialog returns (the parts Content keeps).</summary>
   private sealed record RootValues(int Version, JsonElement Content, JsonElement Style);

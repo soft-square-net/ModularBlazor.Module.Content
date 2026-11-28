@@ -104,6 +104,28 @@ public sealed class PostEditors(PostAccess access, IOptions<ContentOptions> opti
 {
     public TimeSpan EditWindow => options.Value.OwnerEditWindow;
 
+    /// <summary>
+    /// Whether the caller may edit the post's document now: a role whose grant they hold, and for the owner an edit window
+    /// still open (what <see cref="Post.Edit"/> asks of them).
+    /// </summary>
+    public Task<Result> RequireEditAsync(Post post, CancellationToken ct) => RequireRoleAsync(post, "edit", ct);
+
+    /// <summary>Whether the caller may change the post's categories now: whoever may edit it, or the workflow.</summary>
+    public async Task<Result> RequireCategoryChangeAsync(Post post, CancellationToken ct) =>
+        await access.HasAsync(ContentPermissions.UnitAssign, post.Scopes, ct)
+            ? Result.Success()
+            : await RequireRoleAsync(post, "change the categories of", ct);
+
+    private async Task<Result> RequireRoleAsync(Post post, string what, CancellationToken ct)
+    {
+        var role = await RoleAsync(post, ct);
+        if (!role.IsSuccess)
+            return role.Status == ResultStatus.Forbidden ? Result.Forbidden([.. role.Errors]) : Result.Conflict([.. role.Errors]);
+        return role.Value != PostEditor.Owner || post.OwnerMayEdit(access.Now, EditWindow)
+            ? Result.Success()
+            : Result.Conflict($"The owner cannot {what} a Post that is {post.State}.");
+    }
+
     public async Task<Result<PostEditor>> RoleAsync(Post post, CancellationToken ct)
     {
         var me = access.Me;

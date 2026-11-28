@@ -168,7 +168,9 @@ field the tenant publishes. Its static URL prefix comes from that field.
   (summary, image, ...) are still required: approve, schedule and publish refuse the post (422) until they're filled in.
 - **Setting the values.** `PUT /posts/{id}/root { version, fieldVersion, content, style? }` replaces the root's values
   and style (whoever may edit the post now). The contents, title and body stay. The post page does this with
-  DynamicFields' `edit-content` dialog.
+  DynamicFields' `edit-content` dialog. The dialog closes before Content is asked to save, so after a refused save the
+  page opens it again with the typed values and the error in its title (and says so when someone else changed the values
+  meanwhile: saving again replaces theirs).
 - **Posts made before this** have the root `legacy.basic` (title and body), which is no DynamicFields field, so the
   designer's check fails on them. Nothing converts them silently, and there's no migration (the field versions are each
   tenant's). The post page marks such a post, and **Fill in the values** (the same `PUT .../root`) gives it its kind's
@@ -257,21 +259,34 @@ the workflow's while such a post uses it, or when it was made for one.
 | `POST /posts/{id}/accept` | `content.accept` | `content.unit.assign` |
 | `POST /posts/{id}/assign` | `content.assign` | `content.unit.assign` |
 | `POST /posts/{id}/transfer` | `content.transfer` | `content.unit.assign` |
-| `POST /posts/{id}/return` | `content.return` (shift Manager, Desk) | `content.unit.assign` |
+| `POST /posts/{id}/return` | `content.return` (shift Manager, Desk) | the assigned reviewer (with `content.review`), `content.return`, or `content.unit.assign` |
 | `POST /contents/{id}/assign` | `content.assign` | `content.unit.assign` |
 
 - Every right is checked on the post's or the content's scopes (see "Categories and units"). Rights from a shift count
   only while the shift runs.
 - On the workflow's work, `content.unit.assign` **replaces** the right of the middle column: ordinary users get 403, the
   shift manager and the Desk too, and the workflow's service client needs no shift.
+- **Return is the exception**, because it is a review decision, not an assignment. On the workflow's post people may take
+  it too: its assigned reviewer while they hold `content.review` on it (they need no other right), and anyone holding
+  `content.return` on it. Elsewhere the reviewer returns nothing without `content.return`. The answer to a reviewer's
+  return is the post, although they no longer see it afterwards.
 - With `true`, `content.unit.assign` also takes the steps on other work (the workflow may act before NewsRoom's event has
   arrived). With `false` it takes none.
 - Assign needs an assignee who holds `content.review` for the post **now**, through a grant (otherwise 409); a platform
-  role is not seen for another user. Accept may name a shift id (`shiftId`, optional), which is only recorded.
+  role is not seen for another user. Accept may name a shift id (`shiftId`, optional); it takes no part in any check.
+- **The post's shift** (`acceptedShiftId`, "Shift" on the post page) is the one that holds the review work, when known.
+  Accept records the shift it names. Assign records the shift whose grant gives the reviewer `content.review` now (the
+  platform's grant source `shift:{id}`; the accepted one when it is among several, else the one that started last); a
+  reviewer on a standing grant leaves it as it is. A return, a transfer and the clock's handover clear it.
 - With `true`, `POST /contents` with a first assignee (`assigneeId`) needs `content.unit.assign` (a section alone does not).
 - Posts of projects approved before this version are not known until NewsRoom sends another event for them.
 - Keep it `false` until the NewsRoom workflow runs: with `true` and no workflow, nobody can assign the work of its
-  projects. The pages still show the buttons; the API decides.
+  projects.
+
+**What the caller may do.** Every single post the API returns has `actions`: `accept`, `assign`, `return`,
+`saveCategories` and `editValues`, each true when the post's state allows the step **and** the caller holds the right for
+it now, by the same checks the steps make. The post page offers those five only then. It is a hint: each step is checked
+again when it is taken (assigning can still fail on the reviewer named, say).
 
 **Due posts.** The module publishes its own scheduled posts; nothing has to call it. Scheduling keeps the kind's URL
 prefix with the post, and at the due time the module's clock (the one below) publishes the revisions pinned then, under

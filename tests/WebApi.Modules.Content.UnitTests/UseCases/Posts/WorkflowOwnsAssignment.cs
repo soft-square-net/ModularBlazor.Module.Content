@@ -24,7 +24,8 @@ namespace soft.square.net.WebApi.Modules.Content.UnitTests.UseCases.Posts;
 /// <summary>
 /// <c>Content:Newsroom:WorkflowOwnsAssignment</c>: off (the default), a post's accept, assign, transfer and return, and a
 /// content's assign, keep the manual desk rules; on, those of a post the workflow is working on need
-/// <c>content.unit.assign</c> (the workflow), and other work is taken by hand or by the workflow.
+/// <c>content.unit.assign</c> (the workflow), and other work is taken by hand or by the workflow. A return of the
+/// workflow's post is also open to its assigned reviewer and to <c>content.return</c>.
 /// </summary>
 public class WorkflowOwnsAssignment
 {
@@ -100,7 +101,7 @@ public class WorkflowOwnsAssignment
         {
             Step.Accept => await new AcceptPostHandler(_fixture.Changes, _fixture.PostAccess, rights)
                 .Handle(new AcceptPostCommand(7, version, PostBuilder.Shift), Ct),
-            Step.Assign => await new AssignPostHandler(_fixture.Changes, _fixture.PostAccess, rights)
+            Step.Assign => await new AssignPostHandler(_fixture.Changes, _fixture.PostAccess, rights, _fixture.ReviewShifts)
                 .Handle(new AssignPostCommand(7, version, PostBuilder.Reviewer), Ct),
             Step.Transfer => await new TransferPostHandler(_fixture.Changes, _fixture.PostAccess, rights)
                 .Handle(new TransferPostCommand(7, version, PostBuilder.Shift), Ct),
@@ -146,7 +147,6 @@ public class WorkflowOwnsAssignment
     [InlineData(Step.Accept)]
     [InlineData(Step.Assign)]
     [InlineData(Step.Transfer)]
-    [InlineData(Step.Return)]
     [InlineData(Step.AssignContent)]
     public async Task OnAnOrdinaryUserIsRefusedEvenWithTheDeskRights(Step step)
     {
@@ -157,6 +157,80 @@ public class WorkflowOwnsAssignment
         status.ShouldBe(ResultStatus.Forbidden);
         errors.ShouldContain(ContentPermissions.UnitAssign);
         changed.ShouldBeFalse();
+    }
+
+    /// <summary>The workflow's post, in review: who may send it back (a review decision, not an assignment).</summary>
+    private async Task<(Ardalis.Result.Result<PostDetail> Result, Content.Core.PostAggregate.Post Post)> ReturnTheWorkflowsPostAsync(
+        string user, params string[] permissions)
+    {
+        _fixture.Options.Value.Newsroom.WorkflowOwnsAssignment = true;
+        _fixture.SignIn(user);
+        foreach (var permission in permissions) _fixture.Allow(permission);
+        var post = PostBuilder.InReview(_fixture.Clock.Now);
+        WithId(post, 7);
+        post.FollowWorkflowProject(Guid.NewGuid(), ended: false);
+        _fixture.Stored(post);
+        var result = await new ReturnPostHandler(_fixture.Changes, _fixture.PostAccess, Rights(true))
+            .Handle(new ReturnPostCommand(7, post.Version, "Fix the headline."), Ct);
+        return (result, post);
+    }
+
+    /// <summary>
+    /// The reviewer needs no right beyond the review. Afterwards they no longer see the post, and are still answered with
+    /// what they did.
+    /// </summary>
+    [Fact]
+    public async Task OnTheAssignedReviewerMayReturnTheWorkflowsPost()
+    {
+        var (result, post) = await ReturnTheWorkflowsPostAsync(PostBuilder.Reviewer, ContentPermissions.Review);
+
+        result.Status.ShouldBe(ResultStatus.Ok, string.Join(" ", result.Errors));
+        result.Value.State.ShouldBe(Content.Core.PostAggregate.PostState.Returned);
+        result.Value.Actions.Return.ShouldBeFalse();
+        post.AssigneeId.ShouldBeNull();
+        (await _fixture.Details.GetAsync(7, Ct)).Status.ShouldBe(ResultStatus.NotFound);
+    }
+
+    [Fact]
+    public async Task OnAHolderOfTheReturnRightMayReturnTheWorkflowsPost()
+    {
+        var (result, post) = await ReturnTheWorkflowsPostAsync("moderator", ContentPermissions.Return);
+
+        result.Status.ShouldBe(ResultStatus.Ok, string.Join(" ", result.Errors));
+        post.State.ShouldBe(Content.Core.PostAggregate.PostState.Returned);
+    }
+
+    [Theory]
+    [InlineData("another-reviewer", ContentPermissions.Review)] // may review here, but this review is not theirs
+    [InlineData(PostBuilder.Reviewer, ContentPermissions.Accept)] // the assigned reviewer, whose review right is gone
+    [InlineData(PostBuilder.Manager, ContentPermissions.Assign)]
+    [InlineData(PostBuilder.Owner, ContentPermissions.Author)]
+    public async Task OnNobodyElseReturnsTheWorkflowsPost(string user, string permission)
+    {
+        var (result, post) = await ReturnTheWorkflowsPostAsync(user, permission);
+
+        result.Status.ShouldBe(ResultStatus.Forbidden);
+        string.Join(" ", result.Errors).ShouldContain(ContentPermissions.Return);
+        post.State.ShouldBe(Content.Core.PostAggregate.PostState.InReview);
+    }
+
+    /// <summary>The exception is the workflow's post only: elsewhere a reviewer returns nothing without the return right.</summary>
+    [Theory]
+    [InlineData(false, true)] // the setting off
+    [InlineData(true, false)] // no project
+    public async Task AReviewerDoesNotReturnOtherPosts(bool workflowOwns, bool project)
+    {
+        _fixture.SignIn(PostBuilder.Reviewer);
+        _fixture.Allow(ContentPermissions.Review);
+        var post = PostBuilder.InReview(_fixture.Clock.Now);
+        WithId(post, 7);
+        if (project) post.FollowWorkflowProject(Guid.NewGuid(), ended: false);
+        _fixture.Stored(post);
+
+        var result = await new ReturnPostHandler(_fixture.Changes, _fixture.PostAccess, Rights(workflowOwns))
+            .Handle(new ReturnPostCommand(7, post.Version, null), Ct);
+
+        result.Status.ShouldBe(ResultStatus.Forbidden);
     }
 
     [Theory]
@@ -183,7 +257,7 @@ public class WorkflowOwnsAssignment
         WithId(post, 7);
         _fixture.Stored(post);
 
-        var result = await new AssignPostHandler(_fixture.Changes, _fixture.PostAccess, Rights(true))
+        var result = await new AssignPostHandler(_fixture.Changes, _fixture.PostAccess, Rights(true), _fixture.ReviewShifts)
             .Handle(new AssignPostCommand(7, post.Version, "someone-off-shift"), Ct);
 
         result.Status.ShouldBe(ResultStatus.Conflict);
@@ -268,9 +342,9 @@ public class WorkflowOwnsAssignment
     [InlineData("/posts/{id:int}/accept", ContentPermissions.Accept)]
     [InlineData("/posts/{id:int}/assign", ContentPermissions.Assign)]
     [InlineData("/posts/{id:int}/transfer", ContentPermissions.Transfer)]
-    [InlineData("/posts/{id:int}/return", ContentPermissions.Return)]
+    [InlineData("/posts/{id:int}/return", ContentPermissions.Return, ContentPermissions.Review)]
     [InlineData("/contents/{id:guid}/assign", ContentPermissions.Assign)]
-    public void TheEndpointsLetEitherPermissionIn(string route, string permission)
+    public void TheEndpointsLetEitherPermissionIn(string route, string permission, string? also = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.Services.AddSingleton(Substitute.For<Mediator.ISender>());
@@ -286,6 +360,7 @@ public class WorkflowOwnsAssignment
             .Single(e => e.RoutePattern.RawText == route);
 
         endpoint.Metadata.OfType<AuthorizationPolicy>().SelectMany(p => p.Requirements).OfType<PermissionRequirement>()
-            .ShouldHaveSingleItem().AnyOf.ShouldBe([permission, ContentPermissions.UnitAssign]);
+            .ShouldHaveSingleItem().AnyOf.ShouldBe(
+                also is null ? [permission, ContentPermissions.UnitAssign] : [permission, ContentPermissions.UnitAssign, also]);
     }
 }
