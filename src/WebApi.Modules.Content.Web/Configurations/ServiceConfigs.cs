@@ -27,6 +27,8 @@ public static class ServiceConfigs
 
         // Shared by the Post use cases.
         services.AddScoped<PostAccess>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Clock.DuePublishing>(); // the clock's work
+        services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Clock.ReviewHandover>();
         services.AddScoped<AssignmentRights>(); // the manual desk flow, or the workflow only (Content:Newsroom)
         services.AddScoped<PostDetails>();
         services.AddScoped<PostChanges>();
