@@ -11,21 +11,33 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts;
 
 /// <summary>Reads one Post as the caller may see it, and maps it to <see cref="PostDetail"/>.</summary>
 public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<ContentItem> contents, PostAccess access, IOptions<ContentOptions> options,
-    PostKindRules kinds)
+    PostKindRules kinds, AssignmentRights rights, PostEditors editors)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     /// <summary>The Post, if the caller owns it, reviews it, or holds a content permission on its scopes; otherwise not found.</summary>
-    public async Task<Result<PostDetail>> GetAsync(int id, CancellationToken ct)
+    /// <param name="seen">The caller was already let at the Post (this answers their own change): do not check again.</param>
+    public async Task<Result<PostDetail>> GetAsync(int id, CancellationToken ct, bool seen = false)
     {
         var post = await reader.FirstOrDefaultAsync(new PostDetailSpec(id), ct);
         if (post is null) return NotFound(id);
-        if (!await SeesAsync(post, ct)) return NotFound(id);
+        if (!seen && !await SeesAsync(post, ct)) return NotFound(id);
         var ids = post.ContentLinks.Select(c => c.ContentId).ToList();
         var items = ids.Count == 0 ? [] : (await contents.ListAsync(new ContentsByIdsSpec(ids), ct) ?? []).ToDictionary(c => c.Id);
         var prefix = await kinds.UrlPrefixOrNullAsync(post.PostKind, ct) ?? post.PublishedUrlPrefix;
-        return ToDetail(post, items, prefix);
+        return ToDetail(post, items, prefix, await ActionsAsync(post, ct));
     }
+
+    /// <summary>
+    /// What the caller may do with the Post now: the checks the use cases make, and the aggregate's state rules. A hint for
+    /// user interfaces; each step checks again when it is taken.
+    /// </summary>
+    private async Task<PostActions> ActionsAsync(Post post, CancellationToken ct) => new(
+        post.CanBeAccepted && (await rights.RequireAcceptAsync(post, ct)).IsSuccess,
+        post.CanBeAssigned && (await rights.RequireAssignAsync(post, ct)).IsSuccess,
+        post.CanBeReturned && (await rights.RequireReturnAsync(post, ct)).IsSuccess,
+        (await editors.RequireCategoryChangeAsync(post, ct)).IsSuccess,
+        (await editors.RequireEditAsync(post, ct)).IsSuccess);
 
     /// <summary>Whether the caller may see the post (for its feed).</summary>
     public async Task<bool> SeesAsync(int id, CancellationToken ct) =>
@@ -50,7 +62,7 @@ public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<Co
             c.AssigneeId, c.Revision, c.AcceptedRevision, c.ReviewNote, c.Version, c.IsArchived,
             link.PinnedRevision is { } pinned && c.AcceptedRevision is { } accepted && accepted > pinned, c.UnitId);
 
-    private PostDetail ToDetail(Post a, IReadOnlyDictionary<Guid, ContentItem> items, string? urlPrefix) => new(a.Id, a.PostKind, a.PressId, a.PrimaryCategoryId, a.Title, a.Body, a.OwnerId, a.State, a.Version,
+    private PostDetail ToDetail(Post a, IReadOnlyDictionary<Guid, ContentItem> items, string? urlPrefix, PostActions actions) => new(a.Id, a.PostKind, a.PressId, a.PrimaryCategoryId, a.Title, a.Body, a.OwnerId, a.State, a.Version,
         a.CreatedAt, a.UpdatedAt, a.SubmittedAt, a.OwnerMayEdit(access.Now, options.Value.OwnerEditWindow), a.AcceptedBy,
         a.AcceptedAt, a.AcceptedShiftId, a.AssigneeId,
         a.ReviewerId, a.ScheduledFor, a.ScheduledBy, a.PublishedAt, a.PublishedBy,
@@ -61,5 +73,5 @@ public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<Co
         a.Translations,
         a.Contents.Select(link => ToDto(link, items.GetValueOrDefault(link.ContentId))).ToList(),
         a.Slugs.OrderBy(s => s.Culture).ToDictionary(s => s.Culture, s => s.Slug),
-        urlPrefix, a.CanonicalPath(), a.Categories, a.UnitId, a.UnitPath);
+        urlPrefix, a.CanonicalPath(), a.Categories, a.UnitId, a.UnitPath, actions);
 }

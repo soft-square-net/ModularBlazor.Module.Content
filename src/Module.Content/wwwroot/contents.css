@@ -21,6 +21,8 @@
 .ct-form { display: grid; gap: 4px; }
 .ct-grid { display: grid; gap: 0 16px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
 .ct-wide { grid-column: 1 / -1; }
+/* A fieldset that only switches a form's inputs off (no frame of its own). */
+.ct-readonly { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
 .ct-body { min-height: 8em; resize: vertical; font: inherit; }
 .ct-row-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .ct-inline-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-top: 12px; }

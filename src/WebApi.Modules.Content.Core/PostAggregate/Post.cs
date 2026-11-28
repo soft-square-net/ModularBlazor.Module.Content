@@ -53,6 +53,11 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     public DateTimeOffset? SubmittedAt { get; private set; }
     public string? AcceptedBy { get; private set; }
     public DateTimeOffset? AcceptedAt { get; private set; }
+    /// <summary>
+    /// The shift that holds the review work, when one is known: the one <see cref="Accept"/> named, then the one whose grant
+    /// gives the assigned reviewer the review (<see cref="Assign"/>). Cleared when the work leaves that shift: a return to
+    /// the author, or back to the queue (transfer, or the clock's handover).
+    /// </summary>
     public string? AcceptedShiftId { get; private set; }
     public string? AssigneeId { get; private set; }
     /// <summary>
@@ -446,6 +451,18 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         if (approved) ApprovedVersion = Version;
     }
 
+    private static readonly PostState[] AcceptableStates = [PostState.Submitted];
+    private static readonly PostState[] AssignableStates = [PostState.Submitted, PostState.Accepted];
+    private static readonly PostState[] ReturnableStates = [PostState.Submitted, PostState.Accepted, PostState.InReview,
+        PostState.Approved, PostState.Scheduled, PostState.AwaitingDeskReapproval];
+
+    /// <summary>Whether the state lets <see cref="Accept"/> happen (who may is the application layer's check).</summary>
+    public bool CanBeAccepted => AcceptableStates.Contains(State);
+    /// <summary>Whether the state lets <see cref="Assign"/> happen.</summary>
+    public bool CanBeAssigned => AssignableStates.Contains(State);
+    /// <summary>Whether the state lets <see cref="Return"/> happen.</summary>
+    public bool CanBeReturned => ReturnableStates.Contains(State);
+
     public void Submit(string actor, DateTimeOffset now)
     {
         if (actor != OwnerId) throw new DomainException("Only the owner submits a Post.");
@@ -461,7 +478,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     /// <param name="shiftId">The shift whose queue it joins, when the caller names one (recorded only).</param>
     public void Accept(string actor, string? shiftId, DateTimeOffset now)
     {
-        Expect("accept", PostState.Submitted);
+        Expect("accept", AcceptableStates);
         Change(actor, "accepted", now, () =>
         {
             State = PostState.Accepted;
@@ -472,13 +489,16 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     }
 
     /// <summary>Assigns a reviewer (a manager, or the workflow after the manager's delay). Locks the owner out.</summary>
-    public void Assign(string actor, string assigneeId, DateTimeOffset now)
+    /// <param name="reviewShiftId">The shift whose grant gives the reviewer the review, when one does: it holds the review
+    /// from now on. Without one, the shift recorded at accept (if any) stays.</param>
+    public void Assign(string actor, string assigneeId, DateTimeOffset now, string? reviewShiftId = null)
     {
-        Expect("assign", PostState.Submitted, PostState.Accepted);
+        Expect("assign", AssignableStates);
         Change(actor, "assigned", now, () =>
         {
             State = PostState.InReview;
             AssigneeId = Require(assigneeId, "an assignee");
+            if (!string.IsNullOrWhiteSpace(reviewShiftId)) AcceptedShiftId = reviewShiftId.Trim();
             ReviewerAwaySince = null;
             ReviewerId = null;
         }, $"to {assigneeId}");
@@ -496,15 +516,15 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         });
     }
 
-    /// <summary>Back to the author (Manager or Desk). The owner can edit and submit again.</summary>
+    /// <summary>Back to the author (Manager, Desk or, on a workflow's Post, its reviewer). The owner can edit and submit again.</summary>
     public void Return(string actor, string? reason, DateTimeOffset now)
     {
-        Expect("return", PostState.Submitted, PostState.Accepted, PostState.InReview, PostState.Approved,
-            PostState.Scheduled, PostState.AwaitingDeskReapproval);
+        Expect("return", ReturnableStates);
         Change(actor, "returned", now, () =>
         {
             State = PostState.Returned;
             AssigneeId = null;
+            AcceptedShiftId = null;
             ReviewerAwaySince = null;
             ClearSchedule();
         }, reason);
@@ -521,6 +541,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
             TransferredFromShift = string.IsNullOrWhiteSpace(fromShift) ? null : fromShift;
             State = PostState.Accepted;
             AssigneeId = null;
+            AcceptedShiftId = null; // the next reviewer's shift is not known yet
             ReviewerAwaySince = null;
         }, detail);
     }

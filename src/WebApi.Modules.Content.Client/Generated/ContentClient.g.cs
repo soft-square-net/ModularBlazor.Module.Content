@@ -4836,6 +4836,36 @@ namespace soft.square.net.WebApi.Modules.Content.Client
     }
 
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class PostActions
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("accept")]
+        public bool Accept { get; set; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("assign")]
+        public bool Assign { get; set; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("return")]
+        public bool Return { get; set; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("saveCategories")]
+        public bool SaveCategories { get; set; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("editValues")]
+        public bool EditValues { get; set; } = default!;
+
+        private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
+
+        [System.Text.Json.Serialization.JsonExtensionData]
+        public System.Collections.Generic.IDictionary<string, object> AdditionalProperties
+        {
+            get { return _additionalProperties ?? (_additionalProperties = new System.Collections.Generic.Dictionary<string, object>()); }
+            set { _additionalProperties = value; }
+        }
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
     public partial class PostCategories
     {
 
@@ -5119,6 +5149,10 @@ namespace soft.square.net.WebApi.Modules.Content.Client
 
         [System.Text.Json.Serialization.JsonPropertyName("unitPath")]
         public string? UnitPath { get; set; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("actions")]
+        [System.ComponentModel.DataAnnotations.Required]
+        public PostActions Actions { get; set; } = new PostActions();
 
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 

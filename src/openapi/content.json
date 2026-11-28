@@ -2624,6 +2624,33 @@
           }
         }
       },
+      "PostActions": {
+        "required": [
+          "accept",
+          "assign",
+          "return",
+          "saveCategories",
+          "editValues"
+        ],
+        "type": "object",
+        "properties": {
+          "accept": {
+            "type": "boolean"
+          },
+          "assign": {
+            "type": "boolean"
+          },
+          "return": {
+            "type": "boolean"
+          },
+          "saveCategories": {
+            "type": "boolean"
+          },
+          "editValues": {
+            "type": "boolean"
+          }
+        }
+      },
       "PostCategories": {
         "required": [
           "version",
@@ -2837,7 +2864,8 @@
           "canonicalPath",
           "categories",
           "unitId",
-          "unitPath"
+          "unitPath",
+          "actions"
         ],
         "type": "object",
         "properties": {
@@ -3033,6 +3061,9 @@
               "null",
               "string"
             ]
+          },
+          "actions": {
+            "$ref": "#/components/schemas/PostActions"
           }
         }
       },
