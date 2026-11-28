@@ -133,8 +133,20 @@ public static class PostPublicationChanges
 /// Data of <c>content.post-published.v1</c> and <c>content.post-updated.v1</c>: the live version as it is after the change.
 /// Read its text with <c>GET /public/{publicId}?culture=</c>; nothing of a draft is in here.
 /// </summary>
+/// <param name="PostId">The post's id in its tenant.</param>
+/// <param name="PublicId">The post's permanent public id.</param>
 /// <param name="Version">The post's version after the change; it only grows, so an older event can be dropped.</param>
+/// <param name="Change">What happened (<see cref="PostPublicationChanges"/>).</param>
+/// <param name="PostKind">The post's kind, such as <c>post.news</c>.</param>
 /// <param name="Title">The published title.</param>
+/// <param name="PressId">The press the post belongs to.</param>
+/// <param name="PrimaryCategoryId">The primary category.</param>
+/// <param name="UnitId">The post's Organization unit (its section); null when it has none.</param>
+/// <param name="UnitPath">The unit's path in the organization tree; null when the post has no unit.</param>
+/// <param name="UrlPrefix">The URL prefix the live version was published under; null when it has none.</param>
+/// <param name="PublishedAt">When the live version was published.</param>
+/// <param name="UpdatedAt">When what readers get last changed.</param>
+/// <param name="By">The id of the user who made the change; it must not reach readers.</param>
 /// <param name="Permalink">The canonical path, <c>/{urlPrefix}/{slug}</c>; null when the post has no URL prefix.</param>
 /// <param name="PublicPath">The permanent API path, <c>/api/content/public/{publicId}</c>.</param>
 /// <param name="Addresses">Every address of the live version, one per culture it has a slug in.</param>
@@ -142,7 +154,7 @@ public static class PostPublicationChanges
 /// since taken is not listed; when another post takes one later, that post's own event lists it in
 /// <see cref="Addresses"/>, which wins.</param>
 /// <param name="Languages">The languages the live version is translated into (its own language is not among them).</param>
-/// <param name="Categories">The categories, the primary one first. <see cref="UnitId"/> is its Organization unit (its section).</param>
+/// <param name="Categories">The categories, the primary one first.</param>
 /// <param name="OwnerId">Authors are user ids, for services to resolve; they must not reach readers as they are.</param>
 /// <param name="WriterIds">Who made the contents of the live version, and who wrote the revisions it shows.</param>
 public sealed record PostPublication(int PostId, string PublicId, int Version, string Change, string PostKind, string Title,
@@ -152,11 +164,25 @@ public sealed record PostPublication(int PostId, string PublicId, int Version, s
     DateTimeOffset PublishedAt, DateTimeOffset UpdatedAt, string By);
 
 /// <summary>Data of <c>content.post-unpublished.v1</c>.</summary>
-/// <param name="Reason"><see cref="PostRemovalReason"/>.</param>
+/// <param name="PostId">The post's id in its tenant.</param>
+/// <param name="PublicId">The post's permanent public id.</param>
+/// <param name="Version">The post's version after the removal; it only grows, so an older event can be dropped.</param>
+/// <param name="Reason">Why it came down (<see cref="PostRemovalReason"/>).</param>
+/// <param name="PostKind">The post's kind, such as <c>post.news</c>.</param>
+/// <param name="PressId">The press the post belongs to.</param>
+/// <param name="PrimaryCategoryId">The primary category.</param>
+/// <param name="Categories">The categories, the primary one first.</param>
+/// <param name="UnitId">The post's Organization unit (its section); null when it has none.</param>
+/// <param name="UnitPath">The unit's path in the organization tree; null when the post has no unit.</param>
+/// <param name="PublicPath">The permanent API path, <c>/api/content/public/{publicId}</c>.</param>
 /// <param name="Permalink">The canonical path it had.</param>
 /// <param name="Addresses">Every address that answers "gone" now: the ones it had live and its earlier ones, without those
 /// another post holds.</param>
 /// <param name="Languages">The languages the removed version was translated into.</param>
+/// <param name="OwnerId">The owner's user id; it must not reach readers.</param>
+/// <param name="WriterIds">The user ids of who made and wrote the removed version's contents; they must not reach readers.</param>
+/// <param name="At">When it was taken down.</param>
+/// <param name="By">The id of the user who took it down; it must not reach readers.</param>
 public sealed record PostUnpublished(int PostId, string PublicId, int Version, string Reason, string PostKind, string PressId,
     string PrimaryCategoryId, IReadOnlyList<string> Categories, Guid? UnitId, string? UnitPath, string PublicPath, string? Permalink,
     IReadOnlyList<PostAddressRef> Addresses, IReadOnlyList<string> Languages, string OwnerId, IReadOnlyList<string> WriterIds,
