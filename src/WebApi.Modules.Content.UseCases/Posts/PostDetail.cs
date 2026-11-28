@@ -35,10 +35,10 @@ public sealed record PostDetail(int Id, string PostKind, string PressId, string 
 /// <para><see cref="EditValues"/> covers every edit of the document (the kind's values, the title and body, the contents it
 /// uses); <see cref="Translate"/> adding, changing and removing translations; <see cref="AddContent"/> making a new content
 /// for the post (<c>POST /contents</c> with its id): they may edit the post's document now and hold the author right in its
-/// primary category.</para>
+/// primary category; <see cref="Unpublish"/> taking the live version down.</para>
 /// </summary>
 public sealed record PostActions(bool Accept, bool Assign, bool Return, bool SaveCategories, bool EditValues, bool Submit,
-    bool Approve, bool Publish, bool Schedule, bool Unschedule, bool Translate, bool AddContent);
+    bool Approve, bool Publish, bool Schedule, bool Unschedule, bool Translate, bool AddContent, bool Unpublish);
 
 /// <summary>One entry of <see cref="PostDetail.History"/>.</summary>
 public sealed record PostEventDto(DateTimeOffset At, string Actor, string Action, PostState State, string? Detail);

@@ -60,6 +60,7 @@ public sealed class ContentDbContext : TenantDbContext
     public DbSet<PostContent> PostContents => Set<PostContent>();
     public DbSet<PostSlug> PostSlugs => Set<PostSlug>();
     public DbSet<PostCategory> PostCategories => Set<PostCategory>();
+    public DbSet<PostAddress> PostAddresses => Set<PostAddress>();
     public DbSet<PostCreateKey> PostCreateKeys => Set<PostCreateKey>();
     public DbSet<Pipeline> Pipelines => Set<Pipeline>();
     public DbSet<FeedEntry> Events => Set<FeedEntry>();
@@ -78,6 +79,7 @@ public sealed class ContentDbContext : TenantDbContext
             modelBuilder.Entity<Post>().Property(a => a.PublishedBody).HasColumnType("NCLOB");
             modelBuilder.Entity<Post>().Property(a => a.TranslationsJson).HasColumnType("NCLOB");
             modelBuilder.Entity<Post>().Property(a => a.PublishedTranslationsJson).HasColumnType("NCLOB");
+            modelBuilder.Entity<Post>().Property(a => a.PublishedPinsJson).HasColumnType("NCLOB");
             modelBuilder.Entity<ContentItem>().Property(c => c.ValuesJson).HasColumnType("NCLOB");
             modelBuilder.Entity<ContentRevision>().Property(r => r.ValuesJson).HasColumnType("NCLOB");
             modelBuilder.Entity<Pipeline>().Property(p => p.DefinitionJson).HasColumnType("NCLOB");

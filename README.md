@@ -203,6 +203,50 @@ field the tenant publishes. Its static URL prefix comes from that field.
   For one release the API still accepts the old names (and their numbers) as input. It always returns keys.
   DynamicFields' starter library has root fields for the first two; the others come with its starter kinds.
 
+## Public addresses and going offline
+
+What a public site needs. All three reads are anonymous and return published data only; the tenant comes from the host
+name or `X-Tenant`, as for `GET /public/{publicId}`.
+
+| Endpoint | Answer |
+| --- | --- |
+| `GET /public/resolve?prefix=&slug=&culture=` | What is at `/{prefix}/{slug}`: 200 with `status` = `found` (with `post`, the same snapshot as `GET /public/{publicId}`), `moved` (a permanent redirect to `location`) or `gone`; 404 when no post ever had the address. `prefix` may hold a slash (`ar/news`). Matching is exact, case included |
+| `GET /public?page=&pageSize=&prefix=` | The published posts that have an address, oldest post first (for a sitemap): `publicId, postKind, title, urlPrefix, canonicalPath, addresses[{culture, path}], languages, publishedAt, updatedAt`, with `page, pageSize, total`. `pageSize` is 100, at most 500 |
+| `GET /public/{publicId}?culture=` | The published snapshot (404 when the post has no live version) |
+
+- **Addresses.** A live version has one address per slug, `/{urlPrefix}/{slug}`; without slugs, one with the public id.
+  They are taken when the post is published, so a slug changed on a published post (which waits for the desk) changes
+  nothing public until it is published again. `canonicalPath` is read from them too. A kind's new prefix likewise
+  reaches a post when it is next published.
+- **Redirects.** An address a post gave up answers `moved`, straight to the post's current address (in the asked culture,
+  else the old address's), however many times it moved since. `content` keeps every earlier address.
+- **An old address taken by another post.** A live address always wins: the new post gets it, and the earlier post's
+  redirect from it ends. If the new holder later gives it up, the address belongs to whoever held it last (so it
+  redirects to, or is "gone" with, that post). While a post's live version has a slug, another post cannot take it,
+  even after the first post's working slug has changed (409 on `PUT /posts/{id}/slugs`).
+- **Posts published before this release** get the addresses of their live version when the module starts (per tenant,
+  once). The slugs are the ones stored then, which `GET /public/{publicId}` already served as the canonical path. Earlier
+  slugs and prefixes were never kept, so they get no redirect. A post with no prefix (published before kinds had them)
+  has no address until it is published again.
+
+**Unpublish and takedown.** `POST /posts/{id}/unpublish { version, reason?, note? }` (`content.publish` on the post's
+scopes; no second pair of eyes is needed to take something offline) removes the live version. `reason` is `unpublished`
+(the default) or `takedown`. The note (500 characters at most) goes to the post's history only; no event carries it.
+409 when there is no live version. The post page has **Unpublish…** (`actions.unpublish`).
+
+- Every address the post had answers `gone`, `GET /public/{publicId}` answers 404, and the post leaves the list.
+- Nothing of the working version is deleted. A post that was Published, Approved or Scheduled goes to
+  `AwaitingDeskReapproval`, and a schedule is cancelled: only a new decision of the desk puts it back (workflows publish
+  `Approved` posts, never ones waiting for the desk). A later edit that is elsewhere in the workflow (returned,
+  submitted, in review) stays where it is.
+- Publishing it again brings its addresses back.
+- **NewsRoom** (as of its `main` on 2026-11-28; not changed here): a published project is final, so it stays
+  **Published** on the boards while the post is offline, and stays so after it is published again. Nothing reads
+  `content.post-unpublished.v1` there yet.
+- **Elsa**: a published project's workflow has ended or is about to. If the takedown comes before the workflow has looked
+  at the publication, it can still end and send "The post is published." when NewsRoom already says Published; otherwise
+  it waits for the desk. It cannot publish the post again, because that needs the state `Approved`.
+
 ## Categories and units
 
 **Categories.** A post is in one **primary** category and any number of others (at most 20), **all of its press**
@@ -291,7 +335,7 @@ named, say). The server and the client parts go together: a page on an older ser
 buttons.
 
 - A post's `actions`: `accept`, `assign`, `return`, `saveCategories`, `editValues` (every edit of the document),
-  `submit`, `approve`, `publish`, `schedule`, `unschedule`, `translate` and `addContent`.
+  `submit`, `approve`, `publish`, `schedule`, `unschedule`, `translate`, `addContent` and `unpublish`.
 - A content's: `actions` (the pipeline action keys the caller may take now), `canEdit` and `canAssign`. It also has
   `title` (its first text value), as do the items of `GET /contents` and a post's `contents`.
 
@@ -402,11 +446,28 @@ outbox in the save that makes the change, and sent once it commits.
 | `content.post-created.v1` | a post is created (with the post's save, in one transaction) | `post:{id}` | `PostCreated`: `postId, publicId, version, postKind, title, ownerId, state, pressId, primaryCategoryId, categories, contents, unitId, unitPath, createdAt` |
 | `content.post-categories-changed.v1` | a post's categories changed | `post:{id}` | `postId, publicId, version, pressId, primaryCategoryId, categories, previousCategories, unitId, unitPath` |
 | `content.post-unit-changed.v1` | a post's unit changed | `post:{id}` | `postId, publicId, version, pressId, primaryCategoryId, categories, unitId, unitPath, previousUnitId` |
+| `content.post-published.v1` | a post that had no live version has one | `post:{id}` | `PostPublication` (below) |
+| `content.post-updated.v1` | the live version changed: `change` = `republished`, `translations` or `filing` (categories or unit) | `post:{id}` | `PostPublication` |
+| `content.post-unpublished.v1` | the live version was taken down | `post:{id}` | `PostUnpublished`: `postId, publicId, version, reason (unpublished/takedown/deleted), postKind, pressId, primaryCategoryId, categories, unitId, unitPath, publicPath, permalink, addresses, languages, ownerId, writerIds, at, by` |
 | `content.validation-failed.v1` | DynamicFields refused a step | `post:{id}` or `content:{id}` | `ContentValidationFailed`: `check (node/post), action, contentId, postId, version, problems, by, at` |
 | `content.work-item-assigned.v1` | a content got an assignee | `content:content:{id}` | the platform's `WorkItemAssigned` |
 | `content.work-item-state-changed.v1` | a content moved to another stage | `content:content:{id}` | the platform's `WorkItemStateChanged` |
 | `content.work-item-removed.v1` | a content was archived or deleted | `content:content:{id}` | the platform's `WorkItemRemoved` |
 | one per feed type, below | every feed row (`GET /events`) | `post:{id}`, else `content:{id}` | `ContentFeedEvent`: `feedType, postId, contentId, version, revision, stage, postState, by, at, detail` |
+
+`PostPublication`: `postId, publicId, version, change, postKind, title (published), pressId, primaryCategoryId,
+categories, unitId, unitPath, publicPath, permalink, urlPrefix, addresses, redirectsFrom, languages, ownerId,
+writerIds, publishedAt, updatedAt, by`. An address is `{culture, path}`.
+
+- These three are for a service that keeps a copy of what readers get. They hold published data only; read the text with
+  `GET /public/{publicId}?culture=`. `version` is the post's and only grows, so an older event can be dropped.
+- `redirectsFrom` is what redirects to the post at that moment. When another post takes one of those addresses, only that
+  post gets an event; its `addresses` win over anyone's earlier `redirectsFrom`.
+- A removal's `addresses` are all that answer "gone": the live ones and the earlier ones, without those another post
+  holds. `deleted` is reserved: nothing deletes a post today.
+- `ownerId` and `writerIds` (who made the live version's contents, and who wrote the revisions it shows) are **user
+  ids**. A service resolves them to display names; they must not reach readers.
+- Recording the addresses of older posts sends nothing: such a post is announced by its next change.
 
 The feed rows, mapped one to one (`ContentEventTypes.OfFeedType`):
 

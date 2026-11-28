@@ -77,7 +77,28 @@ public sealed class ContentStore(ContentDbContext db) : IContentStore
     {
         var owner = await db.PostSlugs.Where(s => s.Culture == culture && s.Slug == slug && s.PostId != exceptPostId).Select(s => (int?)s.PostId)
             .FirstOrDefaultAsync(ct);
-        return owner;
+        // Also one another post's live version still has, though its working slugs have moved on.
+        return owner ?? await db.PostAddresses.Where(a => a.Culture == culture && a.Slug == slug && a.PostId != exceptPostId && a.IsLive)
+            .Join(db.Posts, a => a.PostId, p => p.Id, (a, p) => (int?)p.Id)
+            .FirstOrDefaultAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<PostAddress>> AddressesWithSlugsAsync(IReadOnlyCollection<string> slugs, CancellationToken ct)
+    {
+        if (slugs.Count == 0) return [];
+        // Joined to the posts, which carry the tenant filter.
+        return await db.PostAddresses.Where(a => slugs.Contains(a.Slug) && db.Posts.Any(p => p.Id == a.PostId)).AsNoTracking().ToListAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<string>> WritersAsync(IReadOnlyList<PublishedPin> pins, CancellationToken ct)
+    {
+        if (pins.Count == 0) return [];
+        var ids = pins.Select(p => p.ContentId).ToList();
+        var creators = await db.Contents.Where(c => ids.Contains(c.Id)).Select(c => c.CreatedBy).ToListAsync(ct);
+        var revisions = await db.ContentRevisions.Where(r => ids.Contains(r.ContentId)).Select(r => new { r.ContentId, r.Revision, r.By })
+            .ToListAsync(ct);
+        return creators.Concat(revisions.Where(r => pins.Any(p => p.ContentId == r.ContentId && p.Revision == r.Revision)).Select(r => r.By))
+            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
     }
 
     public async Task<IReadOnlyList<FeedEntry>> FeedAsync(long after, DateTimeOffset notAfter, int take, int? postId, CancellationToken ct)

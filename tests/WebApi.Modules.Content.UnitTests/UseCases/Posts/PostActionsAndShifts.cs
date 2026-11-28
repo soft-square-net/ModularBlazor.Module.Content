@@ -37,7 +37,8 @@ public class PostActionsAndShifts
         offered.ShouldBeSubsetOf(typeof(PostActions).GetProperties().Select(p => p.Name));
         return new PostActions(Accept: Has("Accept"), Assign: Has("Assign"), Return: Has("Return"),
             SaveCategories: Has("SaveCategories"), EditValues: Has("EditValues"), Submit: Has("Submit"), Approve: Has("Approve"),
-            Publish: Has("Publish"), Schedule: Has("Schedule"), Unschedule: Has("Unschedule"), Translate: Has("Translate"), AddContent: Has("AddContent"));
+            Publish: Has("Publish"), Schedule: Has("Schedule"), Unschedule: Has("Unschedule"), Translate: Has("Translate"), AddContent: Has("AddContent"),
+            Unpublish: Has("Unpublish"));
     }
 
     private static Post OfTheWorkflow(Post post)
@@ -94,7 +95,7 @@ public class PostActionsAndShifts
         reviewer.ShouldBe(Only());
 
         var desk = await ActionsAsync(post, PostBuilder.Desk, workflowOwns: false, ContentPermissions.Publish, ContentPermissions.Return);
-        desk.ShouldBe(Only("SaveCategories", "EditValues", "Translate"));
+        desk.ShouldBe(Only("SaveCategories", "EditValues", "Translate", "Unpublish"));
     }
 
     /// <summary>Seeing someone's draft does not let anyone but its owner edit it.</summary>

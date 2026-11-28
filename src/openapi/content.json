@@ -146,6 +146,98 @@
         }
       }
     },
+    "/api/content/public": {
+      "get": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "The published posts and their addresses, a page at a time.",
+        "operationId": "Content_ListPublishedPosts",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "prefix",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishedPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content/public/resolve": {
+      "get": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Resolve /{prefix}/{slug}: the published snapshot (found), a permanent redirect (moved), or gone.",
+        "operationId": "Content_ResolveAddress",
+        "parameters": [
+          {
+            "name": "prefix",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "culture",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResolvedAddress"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/content/public/{publicId}": {
       "get": {
         "tags": [
@@ -1277,6 +1369,49 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content/posts/{id}/unpublish": {
+      "post": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Take the published version down (reason: unpublished or takedown).",
+        "operationId": "Content_UnpublishPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnpublishRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostDetail"
                 }
               }
             }
@@ -2649,7 +2784,8 @@
           "schedule",
           "unschedule",
           "translate",
-          "addContent"
+          "addContent",
+          "unpublish"
         ],
         "type": "object",
         "properties": {
@@ -2687,6 +2823,9 @@
             "type": "boolean"
           },
           "addContent": {
+            "type": "boolean"
+          },
+          "unpublish": {
             "type": "boolean"
           }
         }
@@ -3542,6 +3681,104 @@
           }
         }
       },
+      "PublishedAddress": {
+        "required": [
+          "culture",
+          "path"
+        ],
+        "type": "object",
+        "properties": {
+          "culture": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "path": {
+            "type": "string"
+          }
+        }
+      },
+      "PublishedListItem": {
+        "required": [
+          "publicId",
+          "postKind",
+          "title",
+          "urlPrefix",
+          "canonicalPath",
+          "addresses",
+          "languages",
+          "publishedAt",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "publicId": {
+            "type": "string"
+          },
+          "postKind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "urlPrefix": {
+            "type": "string"
+          },
+          "canonicalPath": {
+            "type": "string"
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublishedAddress"
+            }
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PublishedPage": {
+        "required": [
+          "page",
+          "pageSize",
+          "total",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublishedListItem"
+            }
+          }
+        }
+      },
       "PublishedPost": {
         "required": [
           "id",
@@ -3625,6 +3862,37 @@
           "body": {
             "type": "string",
             "default": ""
+          }
+        }
+      },
+      "ResolvedAddress": {
+        "required": [
+          "status",
+          "publicId"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "publicId": {
+            "type": "string"
+          },
+          "location": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "post": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PublishedPost"
+              }
+            ]
           }
         }
       },
@@ -3723,6 +3991,30 @@
               "string"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "UnpublishRequest": {
+        "required": [
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

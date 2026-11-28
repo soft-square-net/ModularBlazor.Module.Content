@@ -55,6 +55,10 @@ public interface IContentStore
 
     /// <summary>The id of another post that has this slug in this culture, if any.</summary>
     Task<int?> SlugOwnerAsync(string culture, string slug, int exceptPostId, CancellationToken ct);
+    /// <summary>Every post's address rows with one of these slugs (any prefix, live or retired), as stored.</summary>
+    Task<IReadOnlyList<PostAddress>> AddressesWithSlugsAsync(IReadOnlyCollection<string> slugs, CancellationToken ct);
+    /// <summary>Who made these contents, and who wrote these revisions of them.</summary>
+    Task<IReadOnlyList<string>> WritersAsync(IReadOnlyList<PublishedPin> pins, CancellationToken ct);
 
     /// <summary>
     /// Feed rows after <paramref name="after"/> and no newer than <paramref name="notAfter"/>, oldest first: all of the tenant's,

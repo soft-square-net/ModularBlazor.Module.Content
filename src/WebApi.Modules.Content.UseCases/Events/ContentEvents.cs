@@ -5,6 +5,8 @@ using soft.square.net.WebApi.Modules.Content.Core.Common;
 using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.FeedAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
+using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
+using soft.square.net.WebApi.Modules.Content.UseCases.Posts;
 
 namespace soft.square.net.WebApi.Modules.Content.UseCases.Events;
 
@@ -41,6 +43,51 @@ public sealed class ContentEventPublisher(IIntegrationEvents events)
         events.Publish(type, new ContentFeedEvent(e.Type, e.PostId, e.ContentId, e.Version, e.Revision, e.Stage, e.PostState, e.By, e.At, detail),
             SubjectOf(e.PostId, e.ContentId), e.UnitPath);
     }
+
+    /// <summary>A change of what readers get: <c>content.post-published/updated/unpublished.v1</c>.</summary>
+    /// <param name="rows">Every post's address rows with the slugs of this post's, this post's own as they are being saved.</param>
+    public void LiveVersion(PostLiveChanged change, IReadOnlyList<PostAddress> rows, IReadOnlyList<string> writers)
+    {
+        var post = change.Post;
+        var publicPath = PostDetails.Permalink(post.StablePublicId);
+        // The addresses this post answers for: its own, unless another post holds them (PostAddress.Holder).
+        var held = post.Addresses
+            .Where(a => PostAddress.Holder(rows.Where(r => r.PostId != post.Id && r.Prefix == a.Prefix && r.Slug == a.Slug).Append(a), [])?.PostId
+                == a.PostId)
+            .ToList();
+        var subject = ContentEventTypes.PostSubject(post.Id);
+
+        if (change.Change == PostLiveChange.Removed)
+        {
+            events.Publish(ContentEventTypes.PostUnpublished,
+                new PostUnpublished(post.Id, post.StablePublicId, change.Version, change.Reason!, post.PostKind, post.PressId,
+                    post.PrimaryCategoryId, post.Categories, post.UnitId, post.UnitPath, publicPath, change.Permalink, Refs(held),
+                    change.Languages ?? [], post.OwnerId, writers, change.At, change.By),
+                subject, post.UnitPath);
+            return;
+        }
+
+        var (type, what) = change.Change switch
+        {
+            PostLiveChange.Published => (ContentEventTypes.PostPublished, PostPublicationChanges.Published),
+            PostLiveChange.Republished => (ContentEventTypes.PostUpdated, PostPublicationChanges.Republished),
+            PostLiveChange.Translations => (ContentEventTypes.PostUpdated, PostPublicationChanges.Translations),
+            _ => (ContentEventTypes.PostUpdated, PostPublicationChanges.Filing)
+        };
+        var live = Refs(post.Addresses.Where(a => a.IsLive));
+        events.Publish(type,
+            new PostPublication(post.Id, post.StablePublicId, change.Version, what, post.PostKind, post.PublishedTitle ?? post.Title,
+                post.PressId, post.PrimaryCategoryId, post.Categories, post.UnitId, post.UnitPath, publicPath, post.CanonicalPath(),
+                post.PublishedUrlPrefix, live,
+                Refs(held.Where(a => !a.IsLive && live.All(l => l.Path != a.Path))),
+                post.PublishedTranslations.Select(t => t.Language).ToList(), post.OwnerId, writers,
+                post.PublishedAt ?? change.At, post.PublishedUpdatedAt ?? change.At, change.By),
+            subject, post.UnitPath);
+    }
+
+    private static IReadOnlyList<PostAddressRef> Refs(IEnumerable<PostAddress> addresses) =>
+        addresses.OrderBy(a => a.Path, StringComparer.Ordinal).ThenBy(a => a.Culture, StringComparer.Ordinal)
+            .Select(a => new PostAddressRef(a.Culture == PostAddress.NoCulture ? null : a.Culture, a.Path)).ToList();
 
     public void ValidationFailed(ContentValidationFailed failure, string? unitPath) =>
         events.Publish(ContentEventTypes.ValidationFailed, failure, SubjectOf(failure.PostId, failure.ContentId), unitPath);
@@ -81,6 +128,18 @@ public sealed class FeedEventsToOutbox(ContentEventPublisher publisher) : IDomai
     {
         publisher.Feed(domainEvent);
         return Task.CompletedTask;
+    }
+}
+
+/// <summary>A change of a post's live version as its integration event, in the same save.</summary>
+public sealed class LiveVersionToOutbox(ContentEventPublisher publisher, IContentStore store) : IDomainEventHandler<PostLiveChanged>
+{
+    public async Task HandleAsync(PostLiveChanged domainEvent, CancellationToken cancellationToken)
+    {
+        var slugs = domainEvent.Post.Addresses.Select(a => a.Slug).Distinct(StringComparer.Ordinal).ToList();
+        var rows = await store.AddressesWithSlugsAsync(slugs, cancellationToken);
+        var writers = await store.WritersAsync(domainEvent.Pins ?? domainEvent.Post.PublishedPins, cancellationToken);
+        publisher.LiveVersion(domainEvent, rows, writers);
     }
 }
 

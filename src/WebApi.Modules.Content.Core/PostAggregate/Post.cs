@@ -23,6 +23,8 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     private readonly List<PostContent> _contents = [];
     private readonly List<PostSlug> _slugs = [];
     private readonly List<PostCategory> _categories = [];
+    private readonly List<PostAddress> _addresses = [];
+    private PostLiveChanged? _live; // what the change in progress does to the live version (raised by Change)
     private readonly List<(string Type, Guid? ContentId, string? Detail)> _feed = [];
     private string? _body = ""; // EF Core reads the column into it (see Body)
 
@@ -97,6 +99,10 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     /// had prefixes, until they are published again.
     /// </summary>
     public string? PublishedUrlPrefix { get; private set; }
+    /// <summary>When what readers get last changed (a publication, a live translation or filing); null until published.</summary>
+    public DateTimeOffset? PublishedUpdatedAt { get; private set; }
+    /// <summary>The contents of the live version and their revisions (<see cref="PublishedPin"/> list, JSON).</summary>
+    public string? PublishedPinsJson { get; private set; }
     /// <summary>The document's translations (<see cref="PostTranslation"/> list, JSON): overlays of its text, one per language.</summary>
     public string TranslationsJson { get; private set; } = "[]";
     /// <summary>The translations of the published document, taken with it when it is published.</summary>
@@ -116,6 +122,10 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     /// <summary>The same references as stored (the mapped navigation; unordered).</summary>
     public IReadOnlyList<PostContent> ContentLinks => _contents;
     public IReadOnlyList<PostSlug> Slugs => _slugs;
+    /// <summary>The addresses the live version has or had (unlike <see cref="Slugs"/>, which are the working ones).</summary>
+    public IReadOnlyList<PostAddress> Addresses => _addresses;
+    public IReadOnlyList<PublishedPin> PublishedPins =>
+        string.IsNullOrWhiteSpace(PublishedPinsJson) ? [] : JsonSerializer.Deserialize<List<PublishedPin>>(PublishedPinsJson, PostJson.Options) ?? [];
     /// <summary>The category rows as stored (the mapped navigation; unordered).</summary>
     public IReadOnlyList<PostCategory> CategoryLinks => _categories;
 
@@ -350,7 +360,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         if (others.Count >= PostTranslationRules.MaxLanguages)
             throw new DomainException($"A Post has at most {PostTranslationRules.MaxLanguages} translations.");
         var translation = new PostTranslation(tag, nodes, now, actor);
-        Change(actor, "translated", now, () => SetTranslations([.. others, translation]), tag);
+        Change(actor, "translated", now, () => SetTranslations([.. others, translation], actor, now), tag);
     }
 
     /// <summary>Removes the translation into one language (live at once when the published version is the current one).</summary>
@@ -359,13 +369,22 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         var translations = Translations;
         var kept = translations.Where(t => !string.Equals(t.Language, language?.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
         if (kept.Count == translations.Count) throw new DomainException($"The Post has no '{language}' translation.");
-        Change(actor, "translation removed", now, () => SetTranslations(kept), language.Trim());
+        Change(actor, "translation removed", now, () => SetTranslations(kept, actor, now), language.Trim());
     }
 
-    private void SetTranslations(IReadOnlyList<PostTranslation> translations)
+    private void SetTranslations(IReadOnlyList<PostTranslation> translations, string actor, DateTimeOffset now)
     {
         TranslationsJson = JsonSerializer.Serialize(translations, PostJson.Options);
-        if (State == PostState.Published && PublishedDocumentJson == DocumentJson) PublishedTranslationsJson = TranslationsJson;
+        if (State != PostState.Published || PublishedDocumentJson != DocumentJson) return;
+        PublishedTranslationsJson = TranslationsJson;
+        LiveChanged(PostLiveChange.Translations, actor, now);
+    }
+
+    /// <summary>Notes that the change in progress changes what readers get.</summary>
+    private void LiveChanged(PostLiveChange change, string actor, DateTimeOffset now)
+    {
+        PublishedUpdatedAt = now;
+        _live = new PostLiveChanged(this, change, 0, actor, now);
     }
 
     private PostDocument ReadDocument() =>
@@ -445,6 +464,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         Change(actor, action, now, () =>
         {
             apply();
+            if (PublishedAt is not null) LiveChanged(PostLiveChange.Filing, actor, now);
             _feed.Add((FeedEventTypes.PostChanged, null, action));
         }, detail);
         if (scheduled) ScheduledVersion = Version;
@@ -673,8 +693,89 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     /// is published under a prefix. The slug is the one of the first of <paramref name="cultures"/> the post has a slug in,
     /// else of its first culture (ordinal order), else its public id.
     /// </summary>
-    public string? CanonicalPath(IEnumerable<string>? cultures = null) =>
-        PublishedAt is null || string.IsNullOrWhiteSpace(PublishedUrlPrefix) ? null : $"/{PublishedUrlPrefix}/{PathSlug(cultures)}";
+    public string? CanonicalPath(IEnumerable<string>? cultures = null)
+    {
+        if (PublishedAt is null || string.IsNullOrWhiteSpace(PublishedUrlPrefix)) return null;
+        // The live addresses, not the working slugs: an edit that waits for the desk changes no public address.
+        var live = _addresses.Where(a => a.IsLive).OrderBy(a => a.Culture, StringComparer.Ordinal).ToList();
+        if (live.Count == 0) return $"/{PublishedUrlPrefix}/{PathSlug(cultures)}"; // published before addresses were kept
+        foreach (var culture in cultures ?? [])
+            if (live.FirstOrDefault(a => string.Equals(a.Culture, culture, StringComparison.OrdinalIgnoreCase)) is { } match) return match.Path;
+        return live[0].Path;
+    }
+
+    /// <summary>The addresses of the version going live: one per slug under the prefix (the public id without slugs).</summary>
+    private void TakeAddresses(string? urlPrefix, DateTimeOffset now)
+    {
+        List<(string Culture, string Slug)> wanted = urlPrefix is null ? []
+            : _slugs.Count == 0 ? [(PostAddress.NoCulture, StablePublicId)]
+            : [.. _slugs.OrderBy(s => s.Culture, StringComparer.Ordinal).Select(s => (s.Culture, s.Slug))];
+        foreach (var address in _addresses.Where(a => !wanted.Any(w => a.Is(w.Culture, urlPrefix!, w.Slug))).ToList()) address.Retire(now);
+        foreach (var (culture, slug) in wanted)
+        {
+            if (_addresses.FirstOrDefault(a => a.Is(culture, urlPrefix!, slug)) is { } known) known.Revive(now);
+            else _addresses.Add(new PostAddress(culture, urlPrefix!, slug, now));
+        }
+    }
+
+    /// <summary>
+    /// For a post published before addresses were kept: records the ones its live version has (its slugs now, which the
+    /// public read has served as its canonical path). Not a change of the post. False when there is nothing to record.
+    /// </summary>
+    public bool RecordLiveAddresses()
+    {
+        if (PublishedAt is not { } publishedAt || string.IsNullOrWhiteSpace(PublishedUrlPrefix) || _addresses.Count > 0) return false;
+        TakeAddresses(PublishedUrlPrefix, publishedAt);
+        return true;
+    }
+
+    /// <summary>Whether there is a live version to take down.</summary>
+    public bool CanBeUnpublished => PublishedAt is not null;
+
+    /// <summary>The most characters of an unpublishing's note.</summary>
+    public const int MaxNote = 500;
+
+    /// <summary>
+    /// Takes the live version down: readers get nothing, and every address it had answers "gone" until it is published
+    /// again. Nothing of the working version is lost. A post that was published, approved or scheduled waits for the desk
+    /// (<see cref="PostState.AwaitingDeskReapproval"/>) with its schedule cancelled, so that only a new decision of the desk
+    /// puts it back: workflows publish approved posts, never ones waiting for the desk.
+    /// </summary>
+    /// <param name="reason"><see cref="PostRemovalReasons.Unpublished"/> or <see cref="PostRemovalReasons.Takedown"/>.</param>
+    /// <param name="note">Why, for the post's history only; it is in no event.</param>
+    public void Unpublish(string actor, string reason, string? note, DateTimeOffset now)
+    {
+        if (!CanBeUnpublished) throw new DomainException("This Post has no published version.");
+        if (reason is not (PostRemovalReasons.Unpublished or PostRemovalReasons.Takedown))
+            throw new DomainException($"A Post is unpublished as '{PostRemovalReasons.Unpublished}' or '{PostRemovalReasons.Takedown}'.");
+        var text = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        if (text is { Length: > MaxNote }) throw new DomainException($"A note is at most {MaxNote} characters.");
+        var action = reason == PostRemovalReasons.Takedown ? "taken down" : "unpublished";
+        // What was live, read before it is cleared.
+        var gone = new PostLiveChanged(this, PostLiveChange.Removed, 0, actor, now, reason, CanonicalPath(), PublishedPins,
+            PublishedTranslations.Select(t => t.Language).ToList());
+        Change(actor, action, now, () =>
+        {
+            if (State is PostState.Published or PostState.Approved or PostState.Scheduled)
+            {
+                ClearSchedule();
+                State = PostState.AwaitingDeskReapproval;
+                ApprovedVersion = null;
+            }
+            else _feed.Add((FeedEventTypes.PostChanged, null, action));
+            foreach (var address in _addresses) address.Retire(now);
+            PublishedAt = null;
+            PublishedBy = null;
+            PublishedUpdatedAt = null;
+            PublishedTitle = null;
+            PublishedBody = null;
+            PublishedDocumentJson = null;
+            PublishedTranslationsJson = null;
+            PublishedPinsJson = null;
+            PublishedUrlPrefix = null;
+            _live = gone;
+        }, text);
+    }
 
     /// <summary>The last segment of the post's URL: its slug in the first matching culture, else its first slug, else its public id.</summary>
     public string PathSlug(IEnumerable<string>? cultures = null)
@@ -693,6 +794,11 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
 
     private Action MarkPublished(string publisher, DateTimeOffset now, string document, string? urlPrefix) => () =>
     {
+        LiveChanged(PublishedAt is null ? PostLiveChange.Published : PostLiveChange.Republished, publisher, now);
+        TakeAddresses(urlPrefix, now);
+        PublishedPinsJson = JsonSerializer.Serialize(
+            Contents.Where(c => c.PinnedRevision is not null).Select(c => new PublishedPin(c.ContentId, c.PinnedRevision!.Value)).ToList(),
+            PostJson.Options);
         PublishedUrlPrefix = urlPrefix;
         State = PostState.Published;
         PublishedAt = now;
@@ -810,6 +916,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     {
         var before = State;
         _feed.Clear();
+        _live = null;
         apply();
         Version++;
         UpdatedAt = now;
@@ -818,6 +925,8 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         foreach (var (type, contentId, text) in Id == 0 ? [] : _feed)
             Raise(new FeedEvent(type, Id, contentId, Version, null, null, State.ToString(), actor, now, text, UnitPath));
         _feed.Clear();
+        if (Id != 0 && _live is { } live) Raise(live with { Version = Version });
+        _live = null;
     }
 
     private void Record(string actor, string action, DateTimeOffset now, string? detail) =>
