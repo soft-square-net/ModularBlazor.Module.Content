@@ -37,19 +37,23 @@ public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<Co
     {
         // Publishing and scheduling ask the same of the same states.
         var publish = post.CanBePublished && (await access.RequirePublisherAsync(post, ct)).IsSuccess;
+        var edit = (await editors.RequireEditAsync(post, ct)).IsSuccess;
         return new PostActions(
             Accept: post.CanBeAccepted && (await rights.RequireAcceptAsync(post, ct)).IsSuccess,
             Assign: post.CanBeAssigned && (await rights.RequireAssignAsync(post, ct)).IsSuccess,
             Return: post.CanBeReturned && (await rights.RequireReturnAsync(post, ct)).IsSuccess,
             SaveCategories: (await editors.RequireCategoryChangeAsync(post, ct)).IsSuccess,
-            EditValues: (await editors.RequireEditAsync(post, ct)).IsSuccess,
+            EditValues: edit,
             Submit: post.CanBeSubmitted && post.OwnerId == access.Me,
             Approve: post.CanBeApprovedBy(access.Me) && await access.HasAsync(ContentPermissions.Review, post.Scopes, ct),
             Publish: publish,
             Schedule: publish,
             // Stopping a publication needs no second pair of eyes (UnschedulePostHandler).
             Unschedule: post.CanBeUnscheduled && await access.HasAsync(ContentPermissions.Publish, post.Scopes, ct),
-            Translate: (await translators.MayTranslateAsync(post, ct)).IsSuccess);
+            Translate: (await translators.MayTranslateAsync(post, ct)).IsSuccess,
+            // CreateContentHandler's checks for a content made for this post (in its primary category, with no first assignee).
+            AddContent: edit && await access.HasAsync(ContentPermissions.Author,
+                [AccessScope.Press(post.PressId), AccessScope.Category(post.PrimaryCategoryId)], ct));
     }
 
     /// <summary>Whether the caller may see the post (for its feed).</summary>

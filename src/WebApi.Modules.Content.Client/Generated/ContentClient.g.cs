@@ -4883,6 +4883,9 @@ namespace soft.square.net.WebApi.Modules.Content.Client
         [System.Text.Json.Serialization.JsonPropertyName("translate")]
         public bool Translate { get; set; } = default!;
 
+        [System.Text.Json.Serialization.JsonPropertyName("addContent")]
+        public bool AddContent { get; set; } = default!;
+
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 
         [System.Text.Json.Serialization.JsonExtensionData]

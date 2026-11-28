@@ -164,6 +164,24 @@ public abstract class ContentPageBase : ComponentBase
         StateHasChanged();
     }
 
+    // ------------------------------------------------------------ the blocks a post takes
+
+    /// <summary>
+    /// A published DynamicFields field version, read with the caller's token (<c>dynamicfields.read</c>, as the edit
+    /// dialog needs). Throws <see cref="HttpRequestException"/> when DynamicFields refuses or cannot be reached.
+    /// </summary>
+    protected async Task<BlockKinds.Field> ReadFieldAsync(string key, int version)
+    {
+        var http = HttpClients.CreateClient(HttpClientNames.WebApi);
+        using var response = await http.GetAsync(
+            $"api/dynamicfields/fields/{Uri.EscapeDataString(key)}/versions/{version.ToString(CultureInfo.InvariantCulture)}");
+        if (!response.IsSuccessStatusCode)
+            throw new HttpRequestException(L["Dynamic Fields answered {0}.", (int)response.StatusCode].Value, null, response.StatusCode);
+        return BlockKinds.Read(await response.Content.ReadAsStringAsync()) ?? throw new JsonException($"{key} version {version}");
+    }
+
+    protected string BlockName(string key, string? title) => ContentNames.Block(key, title, text => L[text]);
+
     // ------------------------------------------------------------ DynamicFields' edit-content dialog
 
     private const string ValuesDialog = "Module.DynamicFields/edit-content";

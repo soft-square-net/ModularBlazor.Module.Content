@@ -5,7 +5,7 @@
 
 @*
   One post (GET /api/content/posts/{id}): edit it, move it through the workflow (submit, accept, assign, approve,
-  return, schedule, unschedule, publish), open its content items and read its history. Every step and every edit is
+  return, schedule, unschedule, publish), open its content items, add one ("New content") and read its history. Every step and every edit is
   offered when the post's "actions" say you can (the API's own checks: the state, your content permissions and your
   shift). The API checks every step again, and every step sends the version you see (409 if it changed).
 *@
@@ -209,6 +209,58 @@
           }
         </ul>
       }
+      @if (Actions.AddContent)
+      {
+        @if (IsLegacy)
+        {
+          <p class="mud-typography mud-typography-body2 ct-muted">@L["To add a content item, first fill in the post's values: its kind then says which blocks it takes."]</p>
+        }
+        else if (!_adding)
+        {
+          <div class="ct-row-actions">
+            <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" @onclick="OpenNewContentAsync" disabled="@Busy">@L["New content"]</button>
+          </div>
+        }
+        else
+        {
+          <form class="ct-inline-form" @onsubmit="CreateContentAsync" @onsubmit:preventDefault>
+            @if (_blocksError is not null)
+            {
+              <p class="mud-typography mud-typography-body2 ct-error" role="alert">@L["The content kinds could not be read from Dynamic Fields. ({0})", _blocksError]</p>
+              <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="OpenNewContentAsync">@L["Try again"]</button>
+            }
+            else if (_blocks is null)
+            {
+              <p class="mud-typography mud-typography-body2 ct-muted" role="status">@L["Reading the content kinds…"]</p>
+            }
+            else if (_blocks.Count == 0)
+            {
+              <p class="mud-typography mud-typography-body2 ct-muted" role="status">@L["This post's kind takes no content blocks."]</p>
+            }
+            else
+            {
+              <div class="mud-input-control ct-inline">
+                <label class="mud-input-label" for="ct-new-kind">@L["Content kind"]</label>
+                <div class="mud-input-wrapper mud-input-wrapper--select">
+                  <select id="ct-new-kind" class="mud-input-slot" @bind="_newKind" required>
+                    <option value="">@L["Choose…"]</option>
+                    @foreach (var block in _blocks)
+                    {
+                      <option value="@block.Key" disabled="@(block.NeedsParts || IsFull(block))">@ChoiceName(block)</option>
+                    }
+                  </select>
+                </div>
+              </div>
+              <label class="ct-check">
+                <input type="checkbox" @bind="_newRequired" />
+                @L["Required to publish the post"]
+              </label>
+              <button type="submit" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" disabled="@(Busy || string.IsNullOrEmpty(_newKind))">@L["Create and open"]</button>
+            }
+            <button type="button" class="mud-button-root mud-button-text mud-button-surface mud-button-medium" @onclick="CloseNewContent">@L["Cancel"]</button>
+          </form>
+        }
+      }
     </section>
 
     <section class="mud-paper mud-elevation-1 ct-card">
@@ -333,7 +385,106 @@
   private string? _primary;
   private HashSet<string> _others = [];
 
-  protected override async Task OnParametersSetAsync() => await LoadAsync();
+  protected override async Task OnParametersSetAsync()
+  {
+    CloseNewContent();
+    await LoadAsync();
+  }
+
+  // ------------------------------------------------------------ New content
+
+  /// <summary>A block the post's kind takes, as the "New content" form offers it.</summary>
+  private sealed record BlockChoice(BlockKinds.Child Block, string Name, bool NeedsParts)
+  {
+    public string Key => Block.Key;
+  }
+
+  private bool _adding;
+  private bool _newRequired = true;
+  private string _newKind = "";
+  private List<BlockChoice>? _blocks;
+  private string? _blocksError;
+
+  private bool IsFull(BlockChoice choice) => BlockKinds.IsFull(choice.Block, _post!.Contents.Select(c => c.FieldKey));
+
+  private string ChoiceName(BlockChoice choice) =>
+    choice.NeedsParts ? L["{0} (needs parts that cannot be added here)", choice.Name]
+    : IsFull(choice) ? L["{0} (the post has as many as it takes)", choice.Name]
+    : choice.Name;
+
+  private void CloseNewContent()
+  {
+    _adding = false;
+    _blocks = null;
+    _blocksError = null;
+    _newKind = "";
+    _newRequired = true;
+  }
+
+  /// <summary>Opens the form and reads what the post's kind takes, at the version the post's values are made with.</summary>
+  private async Task OpenNewContentAsync()
+  {
+    if (_post is null) return;
+    var (id, kind, version) = (_post.Id, _post.Document.SchemaId, _post.Document.SchemaVersion);
+    _adding = true;
+    _blocks = null;
+    _blocksError = null;
+    StateHasChanged();
+    try
+    {
+      var root = await ReadFieldAsync(kind, version);
+      var blocks = await Task.WhenAll(root.Children.Select(async child =>
+      {
+        var field = await ReadFieldAsync(child.Key, child.Version);
+        return new BlockChoice(child, BlockName(child.Key, field.Title), field.NeedsParts);
+      }));
+      if (_adding && _post?.Id == id) _blocks = [.. blocks];
+    }
+    catch (AccessTokenNotAvailableException ex)
+    {
+      ex.Redirect();
+    }
+    catch (Exception ex) when (ex is HttpRequestException or JsonException or NotSupportedException or TaskCanceledException)
+    {
+      _blocksError = ex.Message;
+    }
+  }
+
+  /// <summary>
+  /// A new, empty content of the chosen kind, attached to the post (POST /contents, in its primary category), then its own
+  /// page. No first assignee is named: who works on it is assigned there, or by the newsroom workflow.
+  /// </summary>
+  private async Task CreateContentAsync()
+  {
+    if (_post is null || _blocks?.FirstOrDefault(b => b.Key == _newKind) is not { } choice) return;
+    var post = _post;
+    Guid? created = null;
+    var done = await RunAsync(async () =>
+    {
+      var empty = JsonSerializer.SerializeToElement(new { });
+      var content = await Content.CreateContentAsync(new NewContent
+      {
+        PostId = post.Id,
+        PostVersion = post.Version,
+        Required = _newRequired,
+        Values = new PostNode
+        {
+          NodeId = "",
+          PostKind = post.PostKind,
+          SchemaId = choice.Block.Key,
+          SchemaVersion = choice.Block.Version,
+          Content = empty,
+          Style = empty,
+          Children = [],
+        },
+      });
+      created = content.Id;
+      await MudTail.ToastAsync(L["Content item created."], "success");
+    });
+    if (done && created is { } item) Nav.NavigateTo($"contents/items/{item:D}");
+    // Refused: most often the post changed meanwhile, so read it again and keep showing why.
+    else if (!done) await ReadAfterRefusalAsync(async () => Show(await Content.GetPostAsync(Id)));
+  }
 
   private async Task LoadAsync()
   {

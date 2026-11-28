@@ -2648,7 +2648,8 @@
           "publish",
           "schedule",
           "unschedule",
-          "translate"
+          "translate",
+          "addContent"
         ],
         "type": "object",
         "properties": {
@@ -2683,6 +2684,9 @@
             "type": "boolean"
           },
           "translate": {
+            "type": "boolean"
+          },
+          "addContent": {
             "type": "boolean"
           }
         }
