@@ -74,6 +74,11 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     public DateTimeOffset? ScheduledFor { get; private set; }
     public string? ScheduledBy { get; private set; }
     public int? ScheduledVersion { get; private set; }
+    /// <summary>
+    /// The kind's URL prefix when the Post was scheduled: the module's clock publishes under it, without asking
+    /// DynamicFields again. Cleared with the schedule; null for Posts scheduled before the prefix was kept.
+    /// </summary>
+    public string? ScheduledUrlPrefix { get; private set; }
     public DateTimeOffset? PublishedAt { get; private set; }
     public string? PublishedBy { get; private set; }
     /// <summary>Snapshot of the live version, retained when a later edit waits for Desk approval.</summary>
@@ -566,11 +571,13 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     /// Desk schedules the current version; any later edit cancels the schedule. A post with contents pins each required
     /// one to its accepted revision (<paramref name="pins"/>); the due publication assembles the document from them.
     /// </summary>
-    public void Schedule(string actor, DateTimeOffset publishAt, DateTimeOffset now, IReadOnlyDictionary<Guid, int>? pins = null)
+    public void Schedule(string actor, DateTimeOffset publishAt, DateTimeOffset now, IReadOnlyDictionary<Guid, int>? pins = null,
+        string? urlPrefix = null)
     {
         Expect("schedule", PostState.Approved, PostState.AwaitingDeskReapproval, PostState.Scheduled);
         if (publishAt <= now) throw new DomainException("A scheduled publish time must be in the future.");
         var pinned = RequirePins(pins);
+        var prefix = UrlPrefixOrNull(urlPrefix); // refused now rather than when it falls due
         Change(actor, "scheduled", now, () =>
         {
             Pin(pinned);
@@ -578,6 +585,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
             ScheduledFor = publishAt;
             ScheduledBy = actor;
             ScheduledVersion = Version + 1;
+            ScheduledUrlPrefix = prefix;
         }, publishAt.ToString("O"));
     }
 
@@ -693,6 +701,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         ScheduledFor = null;
         ScheduledBy = null;
         ScheduledVersion = null;
+        ScheduledUrlPrefix = null;
     }
 
     private void SetContents(IReadOnlyList<ContentRef> contents)

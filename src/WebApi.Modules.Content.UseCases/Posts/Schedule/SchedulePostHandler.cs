@@ -6,7 +6,8 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.Schedule;
 /// <summary>
 /// Desk schedules the current version: like publishing, the contents waiting for the Desk are accepted first and every
 /// required content must be accepted; their revisions are pinned now and published when the time comes. DynamicFields first
-/// checks the whole post (<see cref="ContentValidation.CheckPostAsync"/>).
+/// checks the whole post (<see cref="ContentValidation.CheckPostAsync"/>). The kind's URL prefix is kept with the
+/// schedule: the module's clock publishes under it.
 /// </summary>
 public sealed class SchedulePostHandler(PostChanges changes, PostAccess access, DeskPublishing desk, PostKindRules kinds,
     ContentValidation validation) : ICommandHandler<SchedulePostCommand, Result<PostDetail>>
@@ -24,7 +25,7 @@ public sealed class SchedulePostHandler(PostChanges changes, PostAccess access, 
                 if (!valid.IsSuccess) return valid;
             }
             var plan = await desk.PlanAsync(post, ct);
-            post.Schedule(access.Me, command.PublishAt.ToUniversalTime(), access.Now, plan.Pins);
+            post.Schedule(access.Me, command.PublishAt.ToUniversalTime(), access.Now, plan.Pins, kind.Value.UrlPrefix);
             return Result.Success();
         }, ct);
 }

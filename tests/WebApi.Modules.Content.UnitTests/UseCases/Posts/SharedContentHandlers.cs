@@ -5,6 +5,8 @@ using soft.square.net.WebApi.Modules.Content.Core.PipelineAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UnitTests.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases;
+using soft.square.net.WebApi.Modules.Content.UseCases.Clock;
+using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Schedule;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Approve;
@@ -146,6 +148,28 @@ public class SharedContentHandlers
         _fixture.Store.Contents.ShouldAllBe(c => c.Stage == "accepted" && c.AcceptedRevision == 1);
         post.Contents.ShouldAllBe(c => c.PinnedRevision == 1);
         JsonSerializer.Deserialize<PostDocument>(post.PublishedDocumentJson!, Web)!.Children.Select(c => c.NodeId).ShouldBe(["p1", "p2"]);
+    }
+
+    [Fact]
+    public async Task TheClockPublishesTheRevisionsPinnedAtScheduling()
+    {
+        var post = await ApprovedAsync();
+        _fixture.SignIn(PostBuilder.Desk);
+        _fixture.Allow(ContentPermissions.Publish);
+        var scheduled = await new SchedulePostHandler(_fixture.Changes, _fixture.PostAccess, _fixture.Desk, _fixture.Kinds, _fixture.Validation)
+            .Handle(new SchedulePostCommand(post.Id, post.Version, _fixture.Clock.Now.AddHours(1)), Ct);
+        scheduled.IsSuccess.ShouldBeTrue(string.Join(" ", scheduled.Errors));
+        var first = Content("p1");
+        first.Edit(PostBuilder.Desk, Paragraph("", "Changed after scheduling"),
+            ContentPipelines.StageOf(await _fixture.Pipelines.CurrentAsync(Ct), first), _fixture.Clock.Now);
+        _fixture.Clock.Advance(TimeSpan.FromHours(2));
+
+        var published = await new DuePublishing(_fixture.Reader, _fixture.Posts, _fixture.PostAccess, _fixture.PostContents)
+            .PublishAsync(post.Id, Ct);
+
+        published.ShouldBeTrue();
+        post.PublishedDocumentJson!.ShouldContain("One");
+        post.PublishedDocumentJson!.ShouldNotContain("Changed after scheduling");
     }
 
     [Fact]

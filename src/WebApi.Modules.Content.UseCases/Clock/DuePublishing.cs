@@ -1,0 +1,35 @@
+using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
+using soft.square.net.WebApi.Modules.Content.Core.PostAggregate.Specifications;
+using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
+using soft.square.net.WebApi.Modules.Content.UseCases.Posts;
+
+namespace soft.square.net.WebApi.Modules.Content.UseCases.Clock;
+
+/// <summary>
+/// The clock publishes due scheduled posts. It has no caller's token, so it asks DynamicFields nothing: each post goes out
+/// with its contents at the revisions pinned when it was scheduled, under the URL prefix kept then. A post scheduled before
+/// the prefix was kept stays scheduled until someone publishes it, schedules it again or calls <c>publish-due</c>.
+/// </summary>
+public sealed class DuePublishing(IReadRepository<Post> reads, IRepository<Post> posts, PostAccess access, PostContents contents)
+{
+    public const int BatchSize = 200;
+
+    /// <summary>The next batch of due posts the clock can publish, after this id.</summary>
+    public async Task<IReadOnlyList<int>> DueAsync(int afterId, CancellationToken ct) =>
+        await reads.ListAsync(new DuePostIdsSpec(access.Now, withPrefix: true, afterId, BatchSize), ct);
+
+    /// <summary>The next batch of due posts without a kept URL prefix, after this id.</summary>
+    public async Task<IReadOnlyList<int>> DueWithoutPrefixAsync(int afterId, CancellationToken ct) =>
+        await reads.ListAsync(new DuePostIdsSpec(access.Now, withPrefix: false, afterId, BatchSize), ct);
+
+    /// <summary>Publishes one post if it is still due. The publisher recorded is whoever scheduled it.</summary>
+    public async Task<bool> PublishAsync(int postId, CancellationToken ct)
+    {
+        var post = await posts.FirstOrDefaultAsync(new PostByIdSpec(postId), ct);
+        if (post is not { ScheduledUrlPrefix: { } prefix } || !post.IsDue(access.Now)) return false;
+        var document = post.ContentLinks.Count == 0 ? null : await contents.PinnedDocumentAsync(post, ct);
+        if (!post.PublishIfDue(ReviewHandover.ClockActor, access.Now, document, prefix)) return false;
+        await posts.UpdateAsync(post, ct); // the version is a concurrency token: a racing change wins or loses whole
+        return true;
+    }
+}

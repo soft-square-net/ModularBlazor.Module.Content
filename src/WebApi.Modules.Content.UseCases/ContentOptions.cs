@@ -28,7 +28,7 @@ public sealed class ContentOptions
     /// </summary>
     public int UnitCacheSeconds { get; set; } = 60;
 
-    /// <summary>How often the module's clock does its timed work (reviews to hand back). Default 15 seconds.</summary>
+    /// <summary>How often the module's clock does its timed work (due posts to publish, reviews to hand back). Default 15 seconds.</summary>
     public TimeSpan ClockInterval { get; set; } = TimeSpan.FromSeconds(15);
 
     /// <summary>The newsroom workflow's settings (section <c>Content:Newsroom</c>).</summary>

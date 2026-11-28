@@ -253,6 +253,16 @@ public abstract class MigrationHarness
             post.Submit("owner-1", Now);
             post.Assign("manager-1", "reviewer-1", Now);
             post.CheckReviewer("content:clock", holdsReviewRight: false, Now, TimeSpan.FromMinutes(10));
+            var category = await context.Categories.SingleAsync(c => c.Id == "politics", Ct);
+            foreach (var (title, prefix) in new[] { ("Kept prefix", (string?)"ar/news"), ("No prefix", null) })
+            {
+                var scheduled = Post.Create("owner-1", category, title, "A body", Now);
+                scheduled.Submit("owner-1", Now);
+                scheduled.Assign("manager-1", "reviewer-1", Now);
+                scheduled.Approve("reviewer-1", Now);
+                scheduled.Schedule("desk-1", Now.AddHours(1), Now, urlPrefix: prefix);
+                context.Add(scheduled);
+            }
             context.Add(new PostCreateKey("newsroom:7", "owner-1", post.Id, Now));
             await context.SaveChangesAsync(Ct);
         }
@@ -263,6 +273,13 @@ public abstract class MigrationHarness
             (await store.IsWorkflowContentAsync(Guid.NewGuid(), publicId, Ct)).ShouldBeTrue();
             (await store.IsWorkflowContentAsync(Guid.NewGuid(), null, Ct)).ShouldBeFalse();
             (await new EfRepository<Post>(context).ListAsync(new InReviewPostIdsSpec(0, 10), Ct)).ShouldBe([postId]);
+            var kept = await context.Posts.AsNoTracking().SingleAsync(p => p.Title == "Kept prefix", Ct);
+            var bare = await context.Posts.AsNoTracking().SingleAsync(p => p.Title == "No prefix", Ct);
+            kept.ScheduledUrlPrefix.ShouldBe("ar/news");
+            var posts = new EfRepository<Post>(context);
+            (await posts.ListAsync(new DuePostIdsSpec(Now.AddHours(2), withPrefix: true, 0, 10), Ct)).ShouldBe([kept.Id]);
+            (await posts.ListAsync(new DuePostIdsSpec(Now.AddHours(2), withPrefix: false, 0, 10), Ct)).ShouldBe([bare.Id]);
+            (await posts.ListAsync(new DuePostIdsSpec(Now, withPrefix: true, 0, 10), Ct)).ShouldBeEmpty();
             var post = await context.Posts.AsNoTracking().SingleAsync(p => p.Id == postId, Ct);
             post.ReviewerAwaySince.ShouldBe(Now);
             post.IsWorkflowManaged.ShouldBeTrue();

@@ -2,6 +2,7 @@ using soft.square.net.WebApi.Modules.Content.Core.CategoryAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UnitTests.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases;
+using soft.square.net.WebApi.Modules.Content.UseCases.Clock;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Create;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Edit;
@@ -125,6 +126,45 @@ public class PostKindHandlers
 
         (await PublishAsync(post)).Status.ShouldBe(ResultStatus.Unavailable);
         post.State.ShouldBe(PostState.Approved);
+    }
+
+    private DuePublishing Clock() => new(_fixture.Reader, _fixture.Posts, _fixture.PostAccess, _fixture.PostContents);
+
+    [Fact]
+    public async Task TheClockPublishesUnderThePrefixKeptAtSchedulingWithoutAskingDynamicFields()
+    {
+        var post = Approved(PostKinds.News);
+        var scheduled = await new SchedulePostHandler(_fixture.Changes, _fixture.PostAccess, _fixture.Desk, _fixture.Kinds, _fixture.Validation)
+            .Handle(new SchedulePostCommand(post.Id, post.Version, _fixture.Clock.Now.AddMinutes(5)), Ct);
+        scheduled.IsSuccess.ShouldBeTrue(string.Join(" ", scheduled.Errors));
+        post.ScheduledUrlPrefix.ShouldBe("news");
+        _fixture.KindCatalog.Kinds.Clear(); // the field is gone and DynamicFields is down
+        _fixture.KindCatalog.Down = true;
+        var calls = _fixture.KindCatalog.Calls;
+        _fixture.Access.UserId.Returns((string?)null); // the clock acts for no user
+
+        (await Clock().PublishAsync(post.Id, Ct)).ShouldBeFalse(); // not due yet
+        _fixture.Clock.Advance(TimeSpan.FromMinutes(10));
+        (await Clock().PublishAsync(post.Id, Ct)).ShouldBeTrue();
+
+        post.State.ShouldBe(PostState.Published);
+        post.PublishedUrlPrefix.ShouldBe("news");
+        post.PublishedBy.ShouldBe(PostBuilder.Desk);
+        post.History.Last().Actor.ShouldBe(ReviewHandover.ClockActor);
+        _fixture.KindCatalog.Calls.ShouldBe(calls);
+        (await Clock().PublishAsync(post.Id, Ct)).ShouldBeFalse(); // once
+    }
+
+    [Fact]
+    public async Task TheClockLeavesAPostScheduledWithoutAKeptPrefix()
+    {
+        var post = Approved(PostKinds.News);
+        post.Schedule(PostBuilder.Desk, _fixture.Clock.Now.AddMinutes(5), _fixture.Clock.Now); // as before the upgrade
+        _fixture.Clock.Advance(TimeSpan.FromMinutes(10));
+
+        (await Clock().PublishAsync(post.Id, Ct)).ShouldBeFalse();
+
+        post.State.ShouldBe(PostState.Scheduled);
     }
 
     [Fact]

@@ -22,6 +22,13 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                 type: "datetime(6)",
                 nullable: true);
 
+            migrationBuilder.AddColumn<string>(
+                name: "ScheduledUrlPrefix",
+                table: "content_articles",
+                type: "varchar(200)",
+                maxLength: 200,
+                nullable: true);
+
             migrationBuilder.AddColumn<bool>(
                 name: "WorkflowProjectEnded",
                 table: "content_articles",
@@ -84,6 +91,10 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
 
             migrationBuilder.DropColumn(
                 name: "ReviewerAwaySince",
+                table: "content_articles");
+
+            migrationBuilder.DropColumn(
+                name: "ScheduledUrlPrefix",
                 table: "content_articles");
 
             migrationBuilder.DropColumn(

@@ -22,6 +22,7 @@ public sealed class PostConfiguration : IEntityTypeConfiguration<Post>
         // The kind, a DynamicFields root field key (the enum names were migrated to keys by PostKindsAsFieldKeys).
         post.Property(a => a.PostKind).HasColumnName("Type").HasMaxLength(PostKinds.MaxLength).HasDefaultValue(PostKinds.Article);
         post.Property(a => a.PublishedUrlPrefix).HasMaxLength(UrlPrefixes.MaxLength);
+        post.Property(a => a.ScheduledUrlPrefix).HasMaxLength(UrlPrefixes.MaxLength);
         post.Property(a => a.PublicId).HasMaxLength(32);
         post.Property(a => a.SchemaId).HasMaxLength(128).HasDefaultValue("legacy.basic");
         post.Property(a => a.SchemaVersion).HasDefaultValue(1);

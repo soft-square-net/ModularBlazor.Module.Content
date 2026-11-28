@@ -8,7 +8,8 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.PublishDue;
 /// <summary>
 /// Publishes the due scheduled posts, each with its contents at the revisions pinned when it was scheduled, under its kind's
 /// URL prefix. A post whose kind has lost its published root field, or while DynamicFields cannot answer, stays scheduled
-/// and is published by a later run.
+/// and is published by a later run. Nothing needs to call this: the module's clock publishes due posts
+/// (<c>Clock.DuePublishing</c>). It remains for posts the clock can't publish.
 /// </summary>
 public sealed class PublishDuePostsHandler(IRepository<Post> posts, PostAccess access, PostContents contents, PostKindRules kinds)
     : ICommandHandler<PublishDuePostsCommand, Result<IReadOnlyList<int>>>

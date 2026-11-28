@@ -17,7 +17,7 @@ namespace soft.square.net.WebApi.Modules.Content.Web;
 /// a work item (<c>content:content:{id}</c>, state = its stage). The module publishes the <c>content.*</c> events of
 /// <c>Content.Contracts</c> (<c>ContentEventTypes</c>: every feed row, post-created, the post's categories and unit, the
 /// work items, validation failures) and follows <c>shifts.section-moved.v1</c>, <c>org.unit-*.v1</c> and NewsRoom's project
-/// events. Its own clock hands back reviews whose reviewer lost the review right.
+/// events. Its own clock publishes due posts and hands back reviews whose reviewer lost the review right.
 /// This is the composition root (the template's Program.cs): the runtime creates it, reads the manifest and calls
 /// <see cref="ConfigureServices"/> on the module's own container; the endpoints are in <see cref="ContentRoutes"/>.
 /// </summary>

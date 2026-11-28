@@ -176,7 +176,7 @@ field the tenant publishes. Its static URL prefix comes from that field.
   `headline`. The upgrade is refused if anything would be lost: another value in the old root, or a translated `body`.
 - **Publishing (decision D3).** A post whose kind has no published root field can still be edited. Publishing or
   scheduling it is refused with 409: "... has no published DynamicFields root post field, so it has no URL and cannot
-  be published yet". A due scheduled post in that state stays scheduled, and a later run publishes it.
+  be published yet". The check is made when the post is scheduled and when it is published by hand.
 - **URLs.** When a post is published, its kind's prefix is kept with the live version (`PublishedUrlPrefix`). Its
   canonical path is `/{urlPrefix}/{slug}`. The slug is the one of the served culture, else of its first culture, else the
   public id.
@@ -272,6 +272,18 @@ the workflow's while such a post uses it, or when it was made for one.
 - Posts of projects approved before this version are not known until NewsRoom sends another event for them.
 - Keep it `false` until the NewsRoom workflow runs: with `true` and no workflow, nobody can assign the work of its
   projects. The pages still show the buttons; the API decides.
+
+**Due posts.** The module publishes its own scheduled posts; nothing has to call it. Scheduling keeps the kind's URL
+prefix with the post, and at the due time the module's clock (the one below) publishes the revisions pinned then, under
+that prefix, **without asking DynamicFields**: the post goes out even if the kind's field was unpublished or its prefix
+changed since, or while DynamicFields is down. A new prefix reaches it when it is scheduled again. The publisher recorded
+is whoever scheduled it; the history and feed entry are by `content:clock`.
+
+- Posts scheduled **before this version** have no kept prefix. The clock leaves them `Scheduled` and logs one warning
+  naming them (again after the module restarts). For each, use "Publish now" or schedule it again.
+- `POST /posts/publish-due` (tenant-wide `content.publish`) remains as a manual fallback. It publishes every due post
+  under the kind's **current** prefix, and leaves one whose kind has no published root field, or while DynamicFields
+  can't answer.
 
 **Handover at shift end.** The module's clock (every `Content:ClockInterval`, 15 seconds; one replica at a time per
 tenant, under a database try-lock) checks every post in review. When its reviewer no longer holds `content.review` for it

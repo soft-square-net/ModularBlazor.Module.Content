@@ -211,6 +211,25 @@ public class PostWorkflow
     }
 
     [Fact]
+    public void TheScheduleKeepsItsUrlPrefixAndLosesItWithTheSchedule()
+    {
+        var post = PostBuilder.Approved(Now);
+        post.Schedule(PostBuilder.Desk, Now.AddHours(1), Now, urlPrefix: " ar/news ");
+        post.ScheduledUrlPrefix.ShouldBe("ar/news");
+
+        post.EditByDesk(PostBuilder.Desk, "Retitled", "body", Now);
+        post.ScheduledUrlPrefix.ShouldBeNull();
+
+        post.Schedule(PostBuilder.Desk, Now.AddHours(1), Now, urlPrefix: "news");
+        post.Unschedule(PostBuilder.Desk, Now);
+        post.ScheduledUrlPrefix.ShouldBeNull();
+    }
+
+    [Fact]
+    public void ABadPrefixIsRefusedAtScheduling() =>
+        Should.Throw<DomainException>(() => PostBuilder.Approved(Now).Schedule(PostBuilder.Desk, Now.AddHours(1), Now, urlPrefix: "No Prefix!"));
+
+    [Fact]
     public void OnlyAScheduledPostIsUnscheduled() =>
         Should.Throw<DomainException>(() => PostBuilder.Approved(Now).Unschedule(PostBuilder.Desk, Now));
 

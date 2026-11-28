@@ -54,14 +54,17 @@ public sealed class ContentClockTenants : ITenantInitializer
 /// <summary>
 /// The module's clock (a hosted service of the module's container, stopped on unload). Every
 /// <see cref="ContentOptions.ClockInterval"/> it does the module's timed work for every active tenant it serves, under
-/// <see cref="IContentClockLock"/>: it hands back reviews whose reviewer lost the review right
-/// (<see cref="ReviewHandover"/>). Each post is handled in a tenant scope of its own, so one that fails (a racing change,
+/// <see cref="IContentClockLock"/>: it publishes due posts (<see cref="DuePublishing"/>) and hands back reviews whose
+/// reviewer lost the review right (<see cref="ReviewHandover"/>). Each post is handled in a tenant scope of its own, so one that fails (a racing change,
 /// say) is logged and tried again at the next tick without holding up the others; a tenant that fails likewise.
 /// </summary>
 public sealed class ContentClock(
     IServiceProvider services, ITenantDirectory tenants, ContentClockTenants ready, IContentClockLock locks,
     IOptions<ContentOptions> options, ILogger<ContentClock> log) : BackgroundService
 {
+    /// <summary>The due posts this replica has already warned about (it can't publish them), so each is named once.</summary>
+    private readonly ConcurrentDictionary<(string Tenant, int Post), bool> _warned = new();
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var interval = options.Value.ClockInterval > TimeSpan.Zero ? options.Value.ClockInterval : TimeSpan.FromSeconds(15);
@@ -100,6 +103,8 @@ public sealed class ContentClock(
         {
             await using var held = await locks.TryAcquireAsync(tenant, ct);
             if (held is null) return; // another replica runs this tenant's tick
+            await PublishDueAsync(tenant, ct);
+            await WarnOfUnpublishableAsync(tenant, ct);
             await HandOverReviewsAsync(tenant, ct);
         }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
@@ -108,23 +113,64 @@ public sealed class ContentClock(
         }
     }
 
-    private async Task HandOverReviewsAsync(TenantInfo tenant, CancellationToken ct)
+    private Task PublishDueAsync(TenantInfo tenant, CancellationToken ct) =>
+        ForBatchesAsync(tenant, DuePublishing.BatchSize,
+            (provider, after) => provider.GetRequiredService<DuePublishing>().DueAsync(after, ct),
+            async ids =>
+            {
+                foreach (var id in ids)
+                    await ForPostAsync(tenant, id, "publish", async provider =>
+                    {
+                        if (await provider.GetRequiredService<DuePublishing>().PublishAsync(id, ct))
+                            log.LogInformation("Content clock, tenant {Tenant}: post {Post} was published as scheduled.", tenant.Id, id);
+                    }, ct);
+            }, ct);
+
+    private async Task WarnOfUnpublishableAsync(TenantInfo tenant, CancellationToken ct)
+    {
+        var unseen = new List<int>();
+        await ForBatchesAsync(tenant, DuePublishing.BatchSize,
+            (provider, after) => provider.GetRequiredService<DuePublishing>().DueWithoutPrefixAsync(after, ct),
+            ids =>
+            {
+                unseen.AddRange(ids.Where(id => _warned.TryAdd((tenant.Id, id), true)));
+                return Task.CompletedTask;
+            }, ct);
+        if (unseen.Count == 0) return;
+        log.LogWarning(
+            "Content clock, tenant {Tenant}: {Count} due post(s) will NOT be published automatically and stay Scheduled: {Posts}. " +
+            "They were scheduled before this version kept the URL prefix with the schedule. For each, use \"Publish now\" or " +
+            "schedule it again; or call POST /api/content/posts/publish-due once, which publishes every due post.",
+            tenant.Id, unseen.Count, string.Join(", ", unseen));
+    }
+
+    private Task HandOverReviewsAsync(TenantInfo tenant, CancellationToken ct) =>
+        ForBatchesAsync(tenant, ReviewHandover.BatchSize,
+            (provider, after) => provider.GetRequiredService<ReviewHandover>().InReviewAsync(after, ct),
+            async ids =>
+            {
+                foreach (var id in ids)
+                    await ForPostAsync(tenant, id, "check the reviewer of", async provider =>
+                    {
+                        if (await provider.GetRequiredService<ReviewHandover>().CheckAsync(id, ct) == ReviewerCheck.HandedOver)
+                            log.LogInformation("Content clock, tenant {Tenant}: post {Post} went back to the review queue.", tenant.Id, id);
+                    }, ct);
+            }, ct);
+
+    /// <summary>Reads post ids in batches by id, each read in a tenant scope of its own, and hands each batch on.</summary>
+    private async Task ForBatchesAsync(TenantInfo tenant, int batchSize, Func<IServiceProvider, int, Task<IReadOnlyList<int>>> read,
+        Func<IReadOnlyList<int>, Task> handle, CancellationToken ct)
     {
         var after = 0;
-        while (true)
+        while (!ct.IsCancellationRequested)
         {
             IReadOnlyList<int> ids;
             await using (var scope = services.CreateTenantScope(tenant))
-                ids = await scope.ServiceProvider.GetRequiredService<ReviewHandover>().InReviewAsync(after, ct);
+                ids = await read(scope.ServiceProvider, after);
 
-            foreach (var id in ids)
-                await ForPostAsync(tenant, id, "check the reviewer of", async provider =>
-                {
-                    if (await provider.GetRequiredService<ReviewHandover>().CheckAsync(id, ct) == ReviewerCheck.HandedOver)
-                        log.LogInformation("Content clock, tenant {Tenant}: post {Post} went back to the review queue.", tenant.Id, id);
-                }, ct);
+            await handle(ids);
 
-            if (ids.Count < ReviewHandover.BatchSize) return;
+            if (ids.Count < batchSize) return;
             after = ids[^1];
         }
     }
