@@ -6,6 +6,7 @@ using Categories = soft.square.net.WebApi.Modules.Content.Web.Categories;
 using Contents = soft.square.net.WebApi.Modules.Content.Web.Contents;
 using Posts = soft.square.net.WebApi.Modules.Content.Web.Posts;
 using Presses = soft.square.net.WebApi.Modules.Content.Web.Presses;
+using Workflow = soft.square.net.WebApi.Modules.Content.Web.Workflow;
 
 namespace soft.square.net.WebApi.Modules.Content.Web;
 
@@ -47,6 +48,19 @@ public sealed class ContentRoutes : ICarterModule
         Contents.GetPipeline.Map(content);
         Contents.PublishPipeline.Map(content);
         Contents.Events.Map(content);
+        Contents.Lock.Map(content);
+        Contents.RefreshLock.Map(content);
+        Contents.Unlock.Map(content);
+        Contents.ForceUnlock.Map(content);
+
+        Workflow.GetSettings.Map(content);
+        Workflow.SetSettings.Map(content);
+        Workflow.RunCommand.Map(content);
+        Workflow.GetProcessingTimes.Map(content);
+        Workflow.SetPressProcessingTime.Map(content);
+        Workflow.SetSectionProcessingTime.Map(content);
+        Workflow.ResolveProcessingTime.Map(content);
+        Workflow.RunRecord.Map(content);
     }
 
     private static void MapPosts(RouteGroupBuilder posts, string segment, bool documented)

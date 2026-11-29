@@ -3,6 +3,7 @@ using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.FeedAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PipelineAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
+using soft.square.net.WebApi.Modules.Content.Core.WorkflowAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 
 namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data;
@@ -142,6 +143,62 @@ public sealed class ContentStore(ContentDbContext db) : IContentStore
             return false;
         }
     }
+
+    public Task<WorkflowSettings?> WorkflowSettingsAsync(CancellationToken ct) =>
+        db.WorkflowSettings.OrderBy(s => s.Id).FirstOrDefaultAsync(ct);
+
+    public void Add(WorkflowSettings settings) => db.WorkflowSettings.Add(settings);
+
+    public Task<WorkflowCommandRecord?> CommandAsync(int postId, string commandKey, CancellationToken ct) =>
+        db.WorkflowCommands.AsNoTracking().FirstOrDefaultAsync(c => c.PostId == postId && c.CommandKey == commandKey, ct);
+
+    public async Task<bool> SaveCommandAsync(WorkflowCommandRecord record, CancellationToken ct)
+    {
+        db.WorkflowCommands.Add(record);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return true;
+        }
+        catch (DbUpdateException e) when (e is not DbUpdateConcurrencyException)
+        {
+            // Nothing was written. If the record is there now, another request carried the command out first.
+            db.ChangeTracker.Clear();
+            if (await CommandAsync(record.PostId, record.CommandKey, ct) is null) throw;
+            return false;
+        }
+    }
+
+    public Task<string?> LockingRunAsync(Guid contentId, string? originPostId, int? postId, CancellationToken ct) =>
+        db.Posts.Where(p => p.RunId != null && p.RunKilledAt == null && (postId == null || p.Id == postId)
+                // A run whose project is over (published) locks nothing any more.
+                && !(p.WorkflowProjectEnded && p.WorkflowProjectId == p.RunProjectId)
+                && (p.ContentLinks.Any(c => c.ContentId == contentId) || (originPostId != null && p.PublicId == originPostId)))
+            .OrderByDescending(p => p.Id).Select(p => p.RunId).FirstOrDefaultAsync(ct);
+
+    public Task<bool> IsRunContentAsync(Guid contentId, string? originPostId, CancellationToken ct) =>
+        db.Posts.AnyAsync(p => p.RunId != null
+            && (p.ContentLinks.Any(c => c.ContentId == contentId) || (originPostId != null && p.PublicId == originPostId)), ct);
+
+    public async Task<IReadOnlyList<ContentItem>> LockedByAsync(string userId, CancellationToken ct) =>
+        await db.Contents.Where(c => c.LockedBy == userId).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<ContentItem>> LockedByRunAsync(string runId, CancellationToken ct) =>
+        await db.Contents.Where(c => c.LockRunId == runId).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<ContentItem>> LockedAsync(CancellationToken ct) =>
+        await db.Contents.Where(c => c.LockedBy != null).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<Guid>> ExpiredLockIdsAsync(DateTimeOffset now, int take, CancellationToken ct) =>
+        await db.Contents.Where(c => c.LockExpiresAt != null && c.LockExpiresAt <= now).OrderBy(c => c.Id).Select(c => c.Id)
+            .Take(take).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<SectionProcessingTime>> SectionTimesAsync(string pressId, CancellationToken ct) =>
+        await db.SectionProcessingTimes.Where(t => t.PressId == pressId).ToListAsync(ct);
+
+    public void Add(SectionProcessingTime time) => db.SectionProcessingTimes.Add(time);
+
+    public void Remove(SectionProcessingTime time) => db.SectionProcessingTimes.Remove(time);
 
     public Task SaveChangesAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
 

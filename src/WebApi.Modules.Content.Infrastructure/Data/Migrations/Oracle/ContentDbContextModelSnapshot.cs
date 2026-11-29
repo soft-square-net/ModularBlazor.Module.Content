@@ -189,6 +189,9 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                         .HasMaxLength(128)
                         .HasColumnType("NVARCHAR2(128)");
 
+                    b.Property<DateTimeOffset?>("DueAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
+
                     b.Property<string>("FieldKey")
                         .IsRequired()
                         .HasMaxLength(128)
@@ -196,6 +199,24 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
 
                     b.Property<int>("FieldVersion")
                         .HasColumnType("NUMBER(10)");
+
+                    b.Property<DateTimeOffset?>("LockExpiresAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
+
+                    b.Property<string>("LockRunId")
+                        .HasMaxLength(128)
+                        .HasColumnType("NVARCHAR2(128)");
+
+                    b.Property<int>("LockStamp")
+                        .IsConcurrencyToken()
+                        .HasColumnType("NUMBER(10)");
+
+                    b.Property<DateTimeOffset?>("LockedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
+
+                    b.Property<string>("LockedBy")
+                        .HasMaxLength(128)
+                        .HasColumnType("NVARCHAR2(128)");
 
                     b.Property<string>("NodeId")
                         .IsRequired()
@@ -260,6 +281,12 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                     b.HasIndex("AssigneeId");
 
                     b.HasIndex("CategoryId");
+
+                    b.HasIndex("LockExpiresAt");
+
+                    b.HasIndex("LockRunId");
+
+                    b.HasIndex("LockedBy");
 
                     b.HasIndex("TenantId");
 
@@ -524,9 +551,22 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                         .HasMaxLength(128)
                         .HasColumnType("NVARCHAR2(128)");
 
+                    b.Property<string>("RunId")
+                        .HasMaxLength(128)
+                        .HasColumnType("NVARCHAR2(128)");
+
+                    b.Property<DateTimeOffset?>("RunKilledAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
+
+                    b.Property<Guid?>("RunProjectId")
+                        .HasColumnType("RAW(16)");
+
                     b.Property<string>("ScheduledBy")
                         .HasMaxLength(128)
                         .HasColumnType("NVARCHAR2(128)");
+
+                    b.Property<bool>("ScheduledByRun")
+                        .HasColumnType("BOOLEAN");
 
                     b.Property<DateTimeOffset?>("ScheduledFor")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
@@ -608,6 +648,10 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                         .IsUnique();
 
                     b.HasIndex("PublishedUrlPrefix");
+
+                    b.HasIndex("RunId")
+                        .IsUnique()
+                        .HasFilter("\"RunId\" IS NOT NULL");
 
                     b.HasIndex("TenantId");
 
@@ -846,6 +890,9 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                         .HasMaxLength(200)
                         .HasColumnType("NVARCHAR2(200)");
 
+                    b.Property<int?>("ProcessingMinutes")
+                        .HasColumnType("NUMBER(10)");
+
                     b.Property<string>("TenantId")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -856,6 +903,149 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                     b.HasIndex("TenantId");
 
                     b.ToTable("content_presses", (string)null);
+                });
+
+            modelBuilder.Entity("soft.square.net.WebApi.Modules.Content.Core.WorkflowAggregate.SectionProcessingTime", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("NUMBER(10)");
+
+                    OraclePropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Minutes")
+                        .HasColumnType("NUMBER(10)");
+
+                    b.Property<string>("PressId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)");
+
+                    b.Property<string>("TenantId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)");
+
+                    b.Property<Guid>("UnitId")
+                        .HasColumnType("RAW(16)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("NVARCHAR2(128)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("PressId", "UnitId")
+                        .IsUnique();
+
+                    b.ToTable("content_section_processing_times", (string)null);
+                });
+
+            modelBuilder.Entity("soft.square.net.WebApi.Modules.Content.Core.WorkflowAggregate.WorkflowCommandRecord", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("NUMBER(10)");
+
+                    OraclePropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
+
+                    b.Property<string>("CommandKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)");
+
+                    b.Property<Guid?>("ContentId")
+                        .HasColumnType("RAW(16)");
+
+                    b.Property<string>("DecidedBy")
+                        .HasMaxLength(128)
+                        .HasColumnType("NVARCHAR2(128)");
+
+                    b.Property<int>("PostId")
+                        .HasColumnType("NUMBER(10)");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)");
+
+                    b.Property<string>("RunId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("NVARCHAR2(128)");
+
+                    b.Property<string>("SentBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("NVARCHAR2(128)");
+
+                    b.Property<string>("TaskId")
+                        .HasMaxLength(128)
+                        .HasColumnType("NVARCHAR2(128)");
+
+                    b.Property<string>("TenantId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("NVARCHAR2(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("PostId", "CommandKey")
+                        .IsUnique();
+
+                    b.ToTable("content_workflow_commands", (string)null);
+                });
+
+            modelBuilder.Entity("soft.square.net.WebApi.Modules.Content.Core.WorkflowAggregate.WorkflowSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("NUMBER(10)");
+
+                    OraclePropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("CommandsOnly")
+                        .HasColumnType("BOOLEAN");
+
+                    b.Property<string>("TenantId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("NVARCHAR2(128)");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("NUMBER(10)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId")
+                        .IsUnique();
+
+                    b.ToTable("content_workflow_settings", (string)null);
                 });
 
             modelBuilder.Entity("soft.square.net.WebApi.Modules.Content.Core.ContentAggregate.ContentHistoryEntry", b =>

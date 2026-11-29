@@ -17,8 +17,10 @@ namespace soft.square.net.WebApi.Modules.Content.Web;
 /// shift runs. Posts are filed in categories of their press and, by the workflow, in an Organization unit. Each content is
 /// a work item (<c>content:content:{id}</c>, state = its stage). The module publishes the <c>content.*</c> events of
 /// <c>Content.Contracts</c> (<c>ContentEventTypes</c>: every feed row, post-created, the post's categories and unit, the
-/// work items, validation failures) and follows <c>shifts.section-moved.v1</c>, <c>org.unit-*.v1</c> and NewsRoom's project
-/// events. Its own clock publishes due posts and hands back reviews whose reviewer lost the review right.
+/// work items, validation failures) and follows <c>shifts.section-moved.v1</c>, <c>org.unit-*.v1</c>, NewsRoom's project
+/// events and Shifts' check-outs and shift ends (which end content locks). Its own clock publishes due posts, hands back
+/// reviews whose reviewer lost the review right and ends expired locks. A post bound to a workflow run moves only through
+/// the workflow commands while the tenant's workflow switch is on.
 /// This is the composition root (the template's Program.cs): the runtime creates it, reads the manifest and calls
 /// <see cref="ConfigureServices"/> on the module's own container; the endpoints are in <see cref="ContentRoutes"/>.
 /// </summary>
@@ -30,7 +32,8 @@ public sealed class ContentModule : IRuntimeModule
         DefaultSettings = new Dictionary<string, string?> { ["Content:OwnerEditWindow"] = "1.00:00:00", ["Content:EventDelay"] = "00:00:02",
             ["Content:ApiBaseUrl"] = "http://localhost:5080", ["Content:PostKindCacheSeconds"] = "60", ["Content:UnitCacheSeconds"] = "60",
             ["Content:Newsroom:WorkflowOwnsAssignment"] = "false", ["Content:Newsroom:ReviewHandoverGrace"] = "00:10:00",
-            ["Content:ClockInterval"] = "00:00:15" },
+            ["Content:ClockInterval"] = "00:00:15", ["Content:Workflow:ServiceSubject"] = "elsa-workflows",
+            ["Content:Locks:Timeout"] = "00:30:00", ["Content:Processing:Default"] = "1.00:00:00" },
         Permissions = ContentPermissions.All,
         // For lists such as the platform's "My work": a content's page in the client, and when it needs no more work. The
         // states are the built-in pipeline's keys; a tenant's own pipeline with other keys has no closed state here.
@@ -42,7 +45,8 @@ public sealed class ContentModule : IRuntimeModule
         LiveTopics = [PostLive.Topic],
         // Integration events it follows: a Shifts section that moved to Organization, Organization's unit changes, and
         // NewsRoom's projects (which posts the newsroom workflow is working on).
-        Subscriptions = [SectionMovedHandler.Type, OrgUnitEventsHandler.Pattern, .. NewsRoomProjectEventsHandler.Types]
+        Subscriptions = [SectionMovedHandler.Type, OrgUnitEventsHandler.Pattern, .. NewsRoomProjectEventsHandler.Types,
+            .. soft.square.net.WebApi.Modules.Content.UseCases.Shifts.ShiftLockReleaseHandler.Types]
     };
 
     public void ConfigureServices(IServiceCollection services, IConfiguration settings) => services.AddServiceConfigs(settings);

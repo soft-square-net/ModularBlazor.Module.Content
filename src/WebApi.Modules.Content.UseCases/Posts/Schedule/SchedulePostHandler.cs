@@ -10,13 +10,15 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.Schedule;
 /// schedule: the module's clock publishes under it.
 /// </summary>
 public sealed class SchedulePostHandler(PostChanges changes, PostAccess access, DeskPublishing desk, PostKindRules kinds,
-    ContentValidation validation) : ICommandHandler<SchedulePostCommand, Result<PostDetail>>
+    ContentValidation validation, WorkflowSwitch workflow) : ICommandHandler<SchedulePostCommand, Result<PostDetail>>
 {
     public async ValueTask<Result<PostDetail>> Handle(SchedulePostCommand command, CancellationToken ct) =>
         await changes.ChangeAsync(command.Id, command.Version, async post =>
         {
             var publisher = await access.RequirePublisherAsync(post, ct);
             if (!publisher.IsSuccess) return publisher;
+            var manual = await workflow.RequireManualAsync(post, "schedule", ct);
+            if (!manual.IsSuccess) return manual;
             var kind = await kinds.ForPublishingAsync(post, ct); // D3: refused now rather than when it falls due
             if (!kind.IsSuccess) return kind.AsResult();
             if (post.CanBePublished) // otherwise the aggregate refuses the state (409) before anything is checked

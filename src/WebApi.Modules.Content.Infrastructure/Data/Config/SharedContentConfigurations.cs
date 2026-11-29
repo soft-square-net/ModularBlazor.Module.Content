@@ -27,6 +27,13 @@ public sealed class ContentItemConfiguration : IEntityTypeConfiguration<ContentI
         c.Property(x => x.Stage).HasMaxLength(ContentItem.StageLength);
         c.Property(x => x.ReviewNote).HasMaxLength(ContentItem.NoteLength);
         c.Property(x => x.Version).IsConcurrencyToken();
+        c.Property(x => x.LockedBy).HasMaxLength(DataSchemaConstants.UserIdLength);
+        c.Property(x => x.LockRunId).HasMaxLength(soft.square.net.WebApi.Modules.Content.Core.WorkflowAggregate.WorkflowCommandRecord.MaxIdLength);
+        // The lock's own token: a change of the values made while the lock changed loses, and the other way round.
+        c.Property(x => x.LockStamp).IsConcurrencyToken();
+        c.HasIndex(x => x.LockedBy);
+        c.HasIndex(x => x.LockRunId);
+        c.HasIndex(x => x.LockExpiresAt);
         c.Ignore(x => x.Scopes);
         c.Ignore(x => x.Node);
         c.Ignore(x => x.IsArchived);

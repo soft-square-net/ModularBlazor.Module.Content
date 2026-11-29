@@ -2,6 +2,7 @@ using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.FeedAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PipelineAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
+using soft.square.net.WebApi.Modules.Content.Core.WorkflowAggregate;
 
 namespace soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 
@@ -82,6 +83,48 @@ public interface IContentStore
     /// same key first (nothing of this work is kept then).
     /// </summary>
     Task<bool> TryCreateOnceAsync(string keyHash, Func<Task> work, CancellationToken ct);
+
+    /// <summary>The tenant's workflow switch, tracked; null while it was never set.</summary>
+    Task<WorkflowSettings?> WorkflowSettingsAsync(CancellationToken ct);
+
+    void Add(WorkflowSettings settings);
+
+    /// <summary>The command this post already carried out under this key (the hash of its id), if any.</summary>
+    Task<WorkflowCommandRecord?> CommandAsync(int postId, string commandKey, CancellationToken ct);
+
+    /// <summary>
+    /// Saves everything tracked with this command's record, in one save: false when another request recorded the same
+    /// command first (nothing is kept then).
+    /// </summary>
+    Task<bool> SaveCommandAsync(WorkflowCommandRecord record, CancellationToken ct);
+
+    /// <summary>
+    /// The run that locks this content: that of a post bound to a run whose project was not killed, which uses it or which it
+    /// was made for. With <paramref name="postId"/>, that post's only. Null when there is none.
+    /// </summary>
+    Task<string?> LockingRunAsync(Guid contentId, string? originPostId, int? postId, CancellationToken ct);
+
+    /// <summary>Whether a post bound to a run (killed or not) uses this content, or the content was made for it.</summary>
+    Task<bool> IsRunContentAsync(Guid contentId, string? originPostId, CancellationToken ct);
+
+    /// <summary>The contents this user holds a lock of (expired ones included), tracked.</summary>
+    Task<IReadOnlyList<ContentItem>> LockedByAsync(string userId, CancellationToken ct);
+
+    /// <summary>The contents locked for this run (expired ones included), tracked.</summary>
+    Task<IReadOnlyList<ContentItem>> LockedByRunAsync(string runId, CancellationToken ct);
+
+    /// <summary>Every content with a lock, tracked.</summary>
+    Task<IReadOnlyList<ContentItem>> LockedAsync(CancellationToken ct);
+
+    /// <summary>Contents whose lock expired by <paramref name="now"/>, at most <paramref name="take"/>.</summary>
+    Task<IReadOnlyList<Guid>> ExpiredLockIdsAsync(DateTimeOffset now, int take, CancellationToken ct);
+
+    /// <summary>The processing times of a press's sections, tracked.</summary>
+    Task<IReadOnlyList<SectionProcessingTime>> SectionTimesAsync(string pressId, CancellationToken ct);
+
+    void Add(SectionProcessingTime time);
+
+    void Remove(SectionProcessingTime time);
 
     Task SaveChangesAsync(CancellationToken ct);
 

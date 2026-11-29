@@ -33,12 +33,16 @@ public sealed class PostConfiguration : IEntityTypeConfiguration<Post>
         post.Ignore(a => a.Translations);
         post.Ignore(a => a.PublishedTranslations);
         post.Property(a => a.PublishedTitle).HasMaxLength(300);
+        post.Property(a => a.RunId).HasMaxLength(soft.square.net.WebApi.Modules.Content.Core.WorkflowAggregate.WorkflowCommandRecord.MaxIdLength);
+        post.HasIndex(a => a.RunId).IsUnique(); // a run is one post's
         post.Property(a => a.Version).IsConcurrencyToken();
         foreach (var user in new[] { nameof(Post.AcceptedBy), nameof(Post.AssigneeId), nameof(Post.ReviewerId), nameof(Post.ScheduledBy), nameof(Post.PublishedBy) })
             post.Property(user).HasMaxLength(DataSchemaConstants.UserIdLength);
         post.Property(a => a.TransferredFromShift).HasMaxLength(DataSchemaConstants.SlugLength);
         post.Ignore(a => a.Scopes);
         post.Ignore(a => a.IsWorkflowManaged);
+        post.Ignore(a => a.IsRunOver);
+        post.Ignore(a => a.IsScheduleHeld);
         post.Ignore(a => a.Categories);
         post.HasIndex(a => new { a.State, a.PrimaryCategoryId });
         post.HasIndex(a => a.UnitId);

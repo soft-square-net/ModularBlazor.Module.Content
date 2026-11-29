@@ -243,7 +243,7 @@ public class PostActionsAndShifts
         _fixture.Stored(post);
 
         var result = await new AssignPostHandler(_fixture.Changes, _fixture.PostAccess,
-                new AssignmentRights(_fixture.PostAccess, _fixture.Options), _fixture.ReviewShifts)
+                new AssignmentRights(_fixture.PostAccess, _fixture.Options), _fixture.ReviewShifts, _fixture.Workflow)
             .Handle(new AssignPostCommand(7, post.Version, "reviewer-2"), Ct);
 
         result.IsSuccess.ShouldBeTrue(string.Join(" ", result.Errors));

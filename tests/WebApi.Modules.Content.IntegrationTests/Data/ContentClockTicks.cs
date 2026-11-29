@@ -14,6 +14,7 @@ using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 using soft.square.net.WebApi.Modules.Content.UseCases;
 using soft.square.net.WebApi.Modules.Content.UseCases.Clock;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts;
+using soft.square.net.WebApi.Modules.Content.UseCases.Workflow;
 using soft.square.net.WebApi.SharedKernel;
 
 namespace soft.square.net.WebApi.Modules.Content.IntegrationTests.Data;
@@ -52,14 +53,20 @@ public sealed class ContentClockTicks : IDisposable
         {
             var context = sp.GetRequiredService<ContentDbContext>();
             return new DuePublishing(new EfRepository<Post>(context), new EfRepository<Post>(context),
-                new PostAccess(access, TimeProvider.System), new PostContents(new ContentStore(context)));
+                new PostAccess(access, TimeProvider.System), new PostContents(new ContentStore(context)),
+                new WorkflowSwitch(new ContentStore(context)));
+        });
+        services.AddScoped(sp =>
+        {
+            var context = sp.GetRequiredService<ContentDbContext>();
+            return new LockExpiry(new ContentStore(context), new PostAccess(access, TimeProvider.System));
         });
         services.AddScoped(sp =>
         {
             var context = sp.GetRequiredService<ContentDbContext>();
             var options = Options.Create(new ContentOptions { Newsroom = new() { ReviewHandoverGrace = TimeSpan.Zero } });
             return new ReviewHandover(new EfRepository<Post>(context), new EfRepository<Post>(context),
-                new PostAccess(access, TimeProvider.System), options);
+                new PostAccess(access, TimeProvider.System), options, new WorkflowSwitch(new ContentStore(context)));
         });
 
         var directory = Substitute.For<ITenantDirectory>();
@@ -127,6 +134,38 @@ public sealed class ContentClockTicks : IDisposable
         var warning = _log.Messages.ShouldHaveSingleItem();
         warning.ShouldContain("will NOT be published automatically");
         warning.ShouldContain($": {legacy}. ");
+    }
+
+    [Fact]
+    public async Task ATickAndPublishDueLeaveTheScheduleOfAKilledRunAlone()
+    {
+        var then = DateTimeOffset.UtcNow.AddHours(-2);
+        int id;
+        await using (var context = _database.For("acme"))
+        {
+            var category = Category.Create("politics", "daily", "Politics");
+            context.AddRange(Press.Create("daily", "Daily"), category);
+            var post = Post.Create("owner-1", category, "A title", "A body", then);
+            var project = Guid.NewGuid();
+            post.FollowWorkflowProject(project, ended: false);
+            post.BindRun("elsa-workflows", "run-1", project, then);
+            post.Schedule("desk-1", then.AddHours(1), then, urlPrefix: "news", byRun: true);
+            post.NoteRunKilled(then);
+            context.Add(post);
+            await context.SaveChangesAsync(Ct);
+            id = post.Id;
+        }
+
+        await Clock(Acme.Id).RunOnceAsync(Ct);
+
+        var held = await ReadAsync(id);
+        held.State.ShouldBe(PostState.Scheduled);
+        held.ScheduledByRun.ShouldBeTrue();
+        _log.Messages.ShouldBeEmpty();
+        await using var check = _database.For("acme");
+        var posts = new EfRepository<Post>(check);
+        (await posts.ListAsync(new DueScheduledSpec(DateTimeOffset.UtcNow), Ct)).ShouldBeEmpty();
+        (await posts.ListAsync(new DuePostIdsSpec(DateTimeOffset.UtcNow, withPrefix: true, 0, 10), Ct)).ShouldBeEmpty();
     }
 
     [Fact]

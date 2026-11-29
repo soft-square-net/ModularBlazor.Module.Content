@@ -10,7 +10,8 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Clock;
 /// with its contents at the revisions pinned when it was scheduled, under the URL prefix kept then. A post scheduled before
 /// the prefix was kept stays scheduled until someone publishes it, schedules it again or calls <c>publish-due</c>.
 /// </summary>
-public sealed class DuePublishing(IReadRepository<Post> reads, IRepository<Post> posts, PostAccess access, PostContents contents)
+public sealed class DuePublishing(IReadRepository<Post> reads, IRepository<Post> posts, PostAccess access, PostContents contents,
+    WorkflowSwitch workflow)
 {
     public const int BatchSize = 200;
 
@@ -27,6 +28,7 @@ public sealed class DuePublishing(IReadRepository<Post> reads, IRepository<Post>
     {
         var post = await posts.FirstOrDefaultAsync(new PostByIdSpec(postId), ct);
         if (post is not { ScheduledUrlPrefix: { } prefix } || !post.IsDue(access.Now)) return false;
+        if (await workflow.OwnsAsync(post, ct)) return false; // its workflow run publishes it
         var document = post.ContentLinks.Count == 0 ? null : await contents.PinnedDocumentAsync(post, ct);
         if (!post.PublishIfDue(ReviewHandover.ClockActor, access.Now, document, prefix)) return false;
         await posts.UpdateAsync(post, ct); // the version is a concurrency token: a racing change wins or loses whole

@@ -76,11 +76,33 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     /// assignment (<c>Content:Newsroom:WorkflowOwnsAssignment</c>), only these Posts are the workflow's alone to assign.
     /// </summary>
     public bool IsWorkflowManaged => WorkflowProjectId is not null && !WorkflowProjectEnded;
+    /// <summary>
+    /// The workflow run that decides this Post's process (<see cref="BindRun"/>, accepted once); null for a Post without one,
+    /// which keeps the manual rules.
+    /// </summary>
+    public string? RunId { get; private set; }
+    /// <summary>The NewsRoom project the run was started for.</summary>
+    public Guid? RunProjectId { get; private set; }
+    /// <summary>When Content heard that the run's project was killed.</summary>
+    public DateTimeOffset? RunKilledAt { get; private set; }
+    /// <summary>
+    /// The run is over: its NewsRoom project was killed or finished. From then on the Post follows the manual rules again, and
+    /// the run may only take things back. A run that stops without NewsRoom ending the project is not known to be over.
+    /// </summary>
+    public bool IsRunOver => RunId is not null && (RunKilledAt is not null || (WorkflowProjectEnded && WorkflowProjectId == RunProjectId));
+
     public string? ReviewerId { get; private set; }
     public int? ApprovedVersion { get; private set; }
     public DateTimeOffset? ScheduledFor { get; private set; }
     public string? ScheduledBy { get; private set; }
     public int? ScheduledVersion { get; private set; }
+    /// <summary>The schedule was made by the Post's workflow run, not by hand. Cleared with the schedule.</summary>
+    public bool ScheduledByRun { get; private set; }
+    /// <summary>
+    /// The schedule is a killed run's: nothing publishes it on its own (neither the clock nor <c>publish-due</c>) until a
+    /// person schedules the Post again or publishes it.
+    /// </summary>
+    public bool IsScheduleHeld => State == PostState.Scheduled && ScheduledByRun && RunKilledAt is not null;
     /// <summary>
     /// The kind's URL prefix when the Post was scheduled: the module's clock publishes under it, without asking
     /// DynamicFields again. Cleared with the schedule; null for Posts scheduled before the prefix was kept.
@@ -476,13 +498,25 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         if (approved) ApprovedVersion = Version;
     }
 
-    private static readonly PostState[] AcceptableStates = [PostState.Submitted];
-    private static readonly PostState[] AssignableStates = [PostState.Submitted, PostState.Accepted];
+    // Processed is here too: such a Post is operated by hand when its tenant switches the workflow commands off.
+    private static readonly PostState[] AcceptableStates = [PostState.Submitted, PostState.Processed];
+    private static readonly PostState[] AssignableStates = [PostState.Submitted, PostState.Accepted, PostState.Processed];
     private static readonly PostState[] ReturnableStates = [PostState.Submitted, PostState.Accepted, PostState.InReview,
-        PostState.Approved, PostState.Scheduled, PostState.AwaitingDeskReapproval];
+        PostState.Approved, PostState.Scheduled, PostState.AwaitingDeskReapproval, PostState.Processed];
 
     private static readonly PostState[] SubmittableStates = [PostState.Draft, PostState.Returned];
     private static readonly PostState[] PublishableStates = [PostState.Approved, PostState.AwaitingDeskReapproval, PostState.Scheduled];
+
+    // The steps of a Post's workflow run. The workflow decides their order, so these lists only keep a step from undoing what
+    // someone else decided: nothing takes a scheduled Post off its schedule but a return or an unschedule.
+    private static readonly PostState[] RunSubmittableStates = [PostState.Draft, PostState.Returned, PostState.Processed];
+    private static readonly PostState[] RunAcceptableStates = [PostState.Draft, PostState.Submitted, PostState.Returned, PostState.Processed];
+    // No draft: nobody assigns one by hand either, and it would take the post from its owner, who submits it first.
+    // A post in review is here for a decided replacement only, which the application layer holds to the transfer right.
+    private static readonly PostState[] RunAssignableStates =
+        [PostState.Submitted, PostState.Accepted, PostState.InReview, PostState.Processed];
+    private static readonly PostState[] RunProcessableStates = [PostState.Draft, PostState.Submitted, PostState.Returned];
+    private static readonly PostState[] RunPublishableStates = [.. Enum.GetValues<PostState>().Where(s => s != PostState.Published)];
 
     /// <summary>Whether the state lets <see cref="Submit"/> happen (only the owner submits).</summary>
     public bool CanBeSubmitted => SubmittableStates.Contains(State);
@@ -500,10 +534,56 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     /// <summary>Whether the state lets <see cref="Return"/> happen.</summary>
     public bool CanBeReturned => ReturnableStates.Contains(State);
 
-    public void Submit(string actor, DateTimeOffset now)
+    /// <summary>
+    /// Gives the Post to a workflow run, once: only a draft that was never published, and only the draft of the NewsRoom
+    /// project the run was started for, which that project's events have named. False when it already is this run's.
+    /// </summary>
+    public bool BindRun(string actor, string runId, Guid projectId, DateTimeOffset now)
+    {
+        var run = Require(runId, "a run id");
+        if (RunId is not null)
+            return string.Equals(RunId, run, StringComparison.Ordinal) && RunProjectId == projectId
+                ? false
+                : throw new DomainException("This Post already belongs to a workflow run; a run is bound once.");
+        if (projectId == Guid.Empty || WorkflowProjectId != projectId)
+            throw new DomainException("This Post is not known as the draft of that NewsRoom project (yet); try again later.");
+        if (WorkflowProjectEnded) throw new DomainException("That NewsRoom project is over.");
+        if (State != PostState.Draft || PublishedAt is not null) throw new DomainException("Only a draft that was never published gets a workflow run.");
+        ChangeMetadata(actor, "workflow run bound", now, () =>
+        {
+            RunId = run;
+            RunProjectId = projectId;
+        }, run);
+        return true;
+    }
+
+    /// <summary>The run's NewsRoom project was killed. Not a change of the Post. False when it was already known.</summary>
+    public bool NoteRunKilled(DateTimeOffset now)
+    {
+        if (RunId is null || RunKilledAt is not null) return false;
+        RunKilledAt = now;
+        return true;
+    }
+
+    /// <summary>The run reports that the Post's content tasks are done.</summary>
+    public void MarkProcessed(string actor, DateTimeOffset now)
+    {
+        if (RunId is null) throw new DomainException("Only a Post of a workflow run is marked processed.");
+        Expect("mark processed", RunProcessableStates);
+        Change(actor, "processed", now, () =>
+        {
+            State = PostState.Processed;
+            AssigneeId = null;
+            AcceptedShiftId = null;
+            ReviewerAwaySince = null;
+        });
+    }
+
+    /// <param name="byRun">A step of the Post's workflow run, which decides the order of the states.</param>
+    public void Submit(string actor, DateTimeOffset now, bool byRun = false)
     {
         if (actor != OwnerId) throw new DomainException("Only the owner submits a Post.");
-        Expect("submit", SubmittableStates);
+        Expect("submit", byRun ? RunSubmittableStates : SubmittableStates);
         Change(actor, "submitted", now, () =>
         {
             State = PostState.Submitted;
@@ -513,9 +593,9 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
 
     /// <summary>The submission is accepted into the review queue: the owner is locked out from now on.</summary>
     /// <param name="shiftId">The shift whose queue it joins, when the caller names one (recorded only).</param>
-    public void Accept(string actor, string? shiftId, DateTimeOffset now)
+    public void Accept(string actor, string? shiftId, DateTimeOffset now, bool byRun = false)
     {
-        Expect("accept", AcceptableStates);
+        Expect("accept", byRun ? RunAcceptableStates : AcceptableStates);
         Change(actor, "accepted", now, () =>
         {
             State = PostState.Accepted;
@@ -528,9 +608,9 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     /// <summary>Assigns a reviewer (a manager, or the workflow after the manager's delay). Locks the owner out.</summary>
     /// <param name="reviewShiftId">The shift whose grant gives the reviewer the review, when one does: it holds the review
     /// from now on. Without one, the shift recorded at accept (if any) stays.</param>
-    public void Assign(string actor, string assigneeId, DateTimeOffset now, string? reviewShiftId = null)
+    public void Assign(string actor, string assigneeId, DateTimeOffset now, string? reviewShiftId = null, bool byRun = false)
     {
-        Expect("assign", AssignableStates);
+        Expect("assign", byRun ? RunAssignableStates : AssignableStates);
         Change(actor, "assigned", now, () =>
         {
             State = PostState.InReview;
@@ -630,9 +710,9 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     /// one to its accepted revision (<paramref name="pins"/>); the due publication assembles the document from them.
     /// </summary>
     public void Schedule(string actor, DateTimeOffset publishAt, DateTimeOffset now, IReadOnlyDictionary<Guid, int>? pins = null,
-        string? urlPrefix = null)
+        string? urlPrefix = null, bool byRun = false)
     {
-        Expect("schedule", PublishableStates);
+        Expect("schedule", byRun ? RunPublishableStates : PublishableStates);
         if (publishAt <= now) throw new DomainException("A scheduled publish time must be in the future.");
         var pinned = RequirePins(pins);
         var prefix = UrlPrefixOrNull(urlPrefix); // refused now rather than when it falls due
@@ -644,6 +724,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
             ScheduledBy = actor;
             ScheduledVersion = Version + 1;
             ScheduledUrlPrefix = prefix;
+            ScheduledByRun = byRun;
         }, publishAt.ToString("O"));
     }
 
@@ -667,9 +748,9 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     /// revision, and the document assembled from the pinned revisions.
     /// </summary>
     /// <param name="urlPrefix">The kind's URL prefix now (the application layer refuses to publish a kind without one).</param>
-    public void Publish(string actor, DateTimeOffset now, PublishPlan? plan = null, string? urlPrefix = null)
+    public void Publish(string actor, DateTimeOffset now, PublishPlan? plan = null, string? urlPrefix = null, bool byRun = false)
     {
-        Expect("publish", PublishableStates);
+        Expect("publish", byRun ? RunPublishableStates : PublishableStates);
         var pinned = RequirePins(plan?.Pins);
         var document = PublishedDocument(plan?.Document);
         var prefix = UrlPrefixOrNull(urlPrefix);
@@ -689,9 +770,9 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         return true;
     }
 
-    /// <summary>Scheduled, due, and unchanged since Desk scheduled it.</summary>
+    /// <summary>Scheduled, due, unchanged since it was scheduled, and not a schedule a killed run left behind.</summary>
     public bool IsDue(DateTimeOffset now) =>
-        State == PostState.Scheduled && ScheduledFor is { } due && due <= now && ScheduledVersion == Version;
+        State == PostState.Scheduled && ScheduledFor is { } due && due <= now && ScheduledVersion == Version && !IsScheduleHeld;
 
     /// <summary>
     /// The canonical path of the live version, <c>/{prefix}/{slug}</c> (the prefix kept when it was published); null until it
@@ -846,6 +927,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         ScheduledBy = null;
         ScheduledVersion = null;
         ScheduledUrlPrefix = null;
+        ScheduledByRun = false;
     }
 
     private void SetContents(IReadOnlyList<ContentRef> contents)

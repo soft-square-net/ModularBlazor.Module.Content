@@ -11,6 +11,11 @@ public static class FeedEventTypes
     public const string ContentStateChanged = "content.state-changed";
     /// <summary>A content got another section or assignee; <see cref="FeedEvent.Detail"/> is "section/assignee".</summary>
     public const string ContentAssigned = "content.assigned";
+    /// <summary>
+    /// A content was locked or unlocked for a workflow run; <see cref="FeedEvent.Detail"/> says which, and why. Refreshing a
+    /// lock raises nothing.
+    /// </summary>
+    public const string ContentLockChanged = "content.lock-changed";
     /// <summary>A content left the library (posts that use it keep it).</summary>
     public const string ContentArchived = "content.archived";
     /// <summary>A content was removed for good (nothing referenced it).</summary>

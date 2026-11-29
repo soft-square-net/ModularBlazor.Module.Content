@@ -97,7 +97,7 @@ public sealed class ContentEventPublisher(IIntegrationEvents events)
     {
         var unitPath = change.UnitPath;
         var item = new WorkItemSnapshot(new WorkItemRef(ContentWorkItems.Module, ContentWorkItems.Content, change.ContentId.ToString("D")),
-            change.Title, change.Stage, AssigneeOf(change.AssigneeId), DueAt: null,
+            change.Title, change.Stage, AssigneeOf(change.AssigneeId), change.DueAt,
             change.UnitId is { } unit ? UnitPathRules.Id(unit) : null);
         if (change.Change == ContentWorkItemChange.Assigned) events.PublishWorkItemAssigned(item, AssigneeOf(change.PreviousAssigneeId), unitPath);
         else events.PublishWorkItemStateChanged(item, change.PreviousStage, unitPath);

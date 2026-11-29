@@ -54,8 +54,9 @@ public sealed class ContentClockTenants : ITenantInitializer
 /// <summary>
 /// The module's clock (a hosted service of the module's container, stopped on unload). Every
 /// <see cref="ContentOptions.ClockInterval"/> it does the module's timed work for every active tenant it serves, under
-/// <see cref="IContentClockLock"/>: it publishes due posts (<see cref="DuePublishing"/>) and hands back reviews whose
-/// reviewer lost the review right (<see cref="ReviewHandover"/>). Each post is handled in a tenant scope of its own, so one that fails (a racing change,
+/// <see cref="IContentClockLock"/>: it publishes due posts (<see cref="DuePublishing"/>), hands back reviews whose
+/// reviewer lost the review right (<see cref="ReviewHandover"/>), both left to the workflow for the posts of its runs, and
+/// ends expired content locks (<see cref="LockExpiry"/>). Each post is handled in a tenant scope of its own, so one that fails (a racing change,
 /// say) is logged and tried again at the next tick without holding up the others; a tenant that fails likewise.
 /// </summary>
 public sealed class ContentClock(
@@ -106,6 +107,7 @@ public sealed class ContentClock(
             await PublishDueAsync(tenant, ct);
             await WarnOfUnpublishableAsync(tenant, ct);
             await HandOverReviewsAsync(tenant, ct);
+            await ReleaseExpiredLocksAsync(tenant, ct);
         }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
@@ -156,6 +158,27 @@ public sealed class ContentClock(
                             log.LogInformation("Content clock, tenant {Tenant}: post {Post} went back to the review queue.", tenant.Id, id);
                     }, ct);
             }, ct);
+
+    /// <summary>One batch a tick: an expired lock holds nothing back, this only ends it in the history and the feed.</summary>
+    private async Task ReleaseExpiredLocksAsync(TenantInfo tenant, CancellationToken ct)
+    {
+        IReadOnlyList<Guid> expired;
+        await using (var scope = services.CreateTenantScope(tenant))
+            expired = await scope.ServiceProvider.GetRequiredService<LockExpiry>().ExpiredAsync(ct);
+        foreach (var id in expired)
+        {
+            try
+            {
+                await using var scope = services.CreateTenantScope(tenant);
+                await scope.ServiceProvider.GetRequiredService<LockExpiry>().ReleaseAsync(id, ct);
+            }
+            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                log.LogWarning(e, "The content clock could not end the lock of content {Content} of tenant {Tenant}; it tries again at the next tick.",
+                    id, tenant.Id);
+            }
+        }
+    }
 
     /// <summary>Reads post ids in batches by id, each read in a tenant scope of its own, and hands each batch on.</summary>
     private async Task ForBatchesAsync(TenantInfo tenant, int batchSize, Func<IServiceProvider, int, Task<IReadOnlyList<int>>> read,

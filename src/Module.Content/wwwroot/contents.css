@@ -9,6 +9,7 @@
 .ct-grow { flex: 1 1 220px; }
 .ct-muted { color: var(--mud-palette-text-secondary); }
 .ct-error { color: var(--mud-palette-error); }
+.ct-lock { border-inline-start: 4px solid var(--mud-palette-warning); padding-inline-start: 12px; margin-bottom: 16px; }
 .ct-back { margin-bottom: 8px; }
 .ct-card { padding: 20px; margin-bottom: 16px; border-radius: var(--mud-default-borderradius, 8px); }
 .ct-card h2 { margin: 0 0 12px; }

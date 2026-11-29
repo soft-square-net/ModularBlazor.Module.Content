@@ -30,6 +30,9 @@ public static class ServiceConfigs
         services.AddScoped<PostAccess>();
         services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Clock.DuePublishing>(); // the clock's work
         services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Clock.ReviewHandover>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Clock.LockExpiry>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Workflow.WorkflowSwitch>(); // the tenant's, read once
+        services.AddScoped<ContentLockViews>();
         services.AddScoped<AssignmentRights>(); // the manual desk flow, or the workflow only (Content:Newsroom)
         services.AddScoped<ReviewShifts>(); // which shift gives a reviewer the review (the platform's grants)
         services.AddScoped<PostDetails>();

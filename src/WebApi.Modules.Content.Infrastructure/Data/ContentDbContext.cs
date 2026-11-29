@@ -9,6 +9,7 @@ using soft.square.net.WebApi.Modules.Content.Core.FeedAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PipelineAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PressAggregate;
+using soft.square.net.WebApi.Modules.Content.Core.WorkflowAggregate;
 
 namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data;
 
@@ -64,6 +65,9 @@ public sealed class ContentDbContext : TenantDbContext
     public DbSet<PostCreateKey> PostCreateKeys => Set<PostCreateKey>();
     public DbSet<Pipeline> Pipelines => Set<Pipeline>();
     public DbSet<FeedEntry> Events => Set<FeedEntry>();
+    public DbSet<WorkflowSettings> WorkflowSettings => Set<WorkflowSettings>();
+    public DbSet<WorkflowCommandRecord> WorkflowCommands => Set<WorkflowCommandRecord>();
+    public DbSet<SectionProcessingTime> SectionProcessingTimes => Set<SectionProcessingTime>();
 
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {

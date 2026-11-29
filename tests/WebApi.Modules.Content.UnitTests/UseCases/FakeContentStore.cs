@@ -2,6 +2,7 @@ using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.FeedAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PipelineAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
+using soft.square.net.WebApi.Modules.Content.Core.WorkflowAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 
 namespace soft.square.net.WebApi.Modules.Content.UnitTests.UseCases;
@@ -107,6 +108,54 @@ public sealed class FakeContentStore : IContentStore
         Transactions++;
         await work();
     }
+
+    public WorkflowSettings? Settings { get; set; }
+    public List<WorkflowCommandRecord> Commands { get; } = [];
+    public List<SectionProcessingTime> SectionTimes { get; } = [];
+
+    /// <summary>Turns the tenant's workflow switch on.</summary>
+    public void CommandsOn() => Settings = WorkflowSettings.Create(true, "admin", DateTimeOffset.UnixEpoch);
+
+    public Task<WorkflowSettings?> WorkflowSettingsAsync(CancellationToken ct) => Task.FromResult(Settings);
+    public void Add(WorkflowSettings settings) => Settings = settings;
+
+    public Task<WorkflowCommandRecord?> CommandAsync(int postId, string commandKey, CancellationToken ct) =>
+        Task.FromResult(Commands.FirstOrDefault(c => c.PostId == postId && c.CommandKey == commandKey));
+
+    public async Task<bool> SaveCommandAsync(WorkflowCommandRecord record, CancellationToken ct)
+    {
+        if (Commands.Any(c => c.PostId == record.PostId && c.CommandKey == record.CommandKey)) return false;
+        Commands.Add(record);
+        await SaveChangesAsync(ct);
+        return true;
+    }
+
+    private static bool Uses(Post post, Guid contentId, string? originPostId) =>
+        post.ContentLinks.Any(c => c.ContentId == contentId) || (originPostId != null && post.PublicId == originPostId);
+
+    public Task<string?> LockingRunAsync(Guid contentId, string? originPostId, int? postId, CancellationToken ct) =>
+        Task.FromResult(Posts.Where(p => p.RunId != null && p.RunKilledAt == null && (postId == null || p.Id == postId)
+                && !(p.WorkflowProjectEnded && p.WorkflowProjectId == p.RunProjectId) && Uses(p, contentId, originPostId))
+            .Select(p => p.RunId).FirstOrDefault());
+
+    public Task<bool> IsRunContentAsync(Guid contentId, string? originPostId, CancellationToken ct) =>
+        Task.FromResult(Posts.Any(p => p.RunId != null && Uses(p, contentId, originPostId)));
+
+    private Task<IReadOnlyList<ContentItem>> Where(Func<ContentItem, bool> match) =>
+        Task.FromResult<IReadOnlyList<ContentItem>>(Contents.Where(match).ToList());
+
+    public Task<IReadOnlyList<ContentItem>> LockedByAsync(string userId, CancellationToken ct) => Where(c => c.LockedBy == userId);
+    public Task<IReadOnlyList<ContentItem>> LockedByRunAsync(string runId, CancellationToken ct) => Where(c => c.LockRunId == runId);
+    public Task<IReadOnlyList<ContentItem>> LockedAsync(CancellationToken ct) => Where(c => c.LockedBy != null);
+
+    public Task<IReadOnlyList<Guid>> ExpiredLockIdsAsync(DateTimeOffset now, int take, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Guid>>(Contents.Where(c => c.LockExpiresAt <= now).Select(c => c.Id).Take(take).ToList());
+
+    public Task<IReadOnlyList<SectionProcessingTime>> SectionTimesAsync(string pressId, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<SectionProcessingTime>>(SectionTimes.Where(t => t.PressId == pressId).ToList());
+
+    public void Add(SectionProcessingTime time) => SectionTimes.Add(time);
+    public void Remove(SectionProcessingTime time) => SectionTimes.Remove(time);
 
     public Task SaveChangesAsync(CancellationToken ct)
     {

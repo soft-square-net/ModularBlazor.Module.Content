@@ -805,6 +805,408 @@
         }
       }
     },
+    "/api/content/contents/{id}/lock": {
+      "post": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Take the content's lock to work on it. `applies` is false where no workflow run locks it.",
+        "operationId": "Content_LockContent",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContentLockRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentLockState"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Content"
+        ],
+        "operationId": "Content_UnlockContent",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentLockState"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content/contents/{id}/lock/refresh": {
+      "post": {
+        "tags": [
+          "Content"
+        ],
+        "operationId": "Content_RefreshContentLock",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentLockState"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content/contents/{id}/lock/force": {
+      "post": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Take a content's lock away from its holder (the unit's manager or a tenant admin), with a reason.",
+        "operationId": "Content_ForceUnlockContent",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForceContentUnlock"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentLockState"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content/workflow-settings": {
+      "get": {
+        "tags": [
+          "Content"
+        ],
+        "operationId": "Content_GetWorkflowSettings",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowSettingsDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Turn the workflow commands on or off (a tenant admin). Turning them off releases every content lock.",
+        "operationId": "Content_SetWorkflowSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowSwitchSetting"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowSettingsDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content/posts/{id}/workflow/commands": {
+      "post": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "One command of the post's workflow run: idempotent by commandId, with the expected version.",
+        "description": "Only the workflow engine's service client. runId and pressId must be the post's. A command with a `decision` checks that person's right as if they took the step; set-state, schedule, unschedule and unpublish need one. 409 while the tenant's workflow commands are off or the version is old.",
+        "operationId": "Content_RunWorkflowCommand",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowCommandResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content/presses/{pressId}/processing-times": {
+      "get": {
+        "tags": [
+          "Content"
+        ],
+        "operationId": "Content_GetProcessingTimes",
+        "parameters": [
+          {
+            "name": "pressId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProcessingTimesDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content/presses/{pressId}/processing-time": {
+      "put": {
+        "tags": [
+          "Content"
+        ],
+        "operationId": "Content_SetPressProcessingTime",
+        "parameters": [
+          {
+            "name": "pressId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProcessingTimeSetting"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/content/presses/{pressId}/sections/{unitId}/processing-time": {
+      "put": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Set or clear a section's own processing time on a press (the unit's manager: org.units.manage on it).",
+        "operationId": "Content_SetSectionProcessingTime",
+        "parameters": [
+          {
+            "name": "pressId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "unitId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProcessingTimeSetting"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/content/processing-times/resolve": {
+      "get": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "The section's time on this press, else the press's, else the system default.",
+        "operationId": "Content_ResolveProcessingTime",
+        "parameters": [
+          {
+            "name": "pressId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "unitId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResolvedProcessingTime"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/content/posts": {
       "get": {
         "tags": [
@@ -2034,7 +2436,9 @@
           "unitId",
           "unitPath",
           "canAssign",
-          "title"
+          "title",
+          "dueAt",
+          "lock"
         ],
         "type": "object",
         "properties": {
@@ -2163,6 +2567,23 @@
           },
           "title": {
             "type": "string"
+          },
+          "dueAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lock": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ContentLockDto"
+              }
+            ]
           }
         }
       },
@@ -2209,6 +2630,73 @@
             "type": [
               "null",
               "string"
+            ]
+          }
+        }
+      },
+      "ContentLockDto": {
+        "required": [
+          "holderId",
+          "runId",
+          "since",
+          "expiresAt",
+          "mine",
+          "canForce"
+        ],
+        "type": "object",
+        "properties": {
+          "holderId": {
+            "type": "string"
+          },
+          "runId": {
+            "type": "string"
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "mine": {
+            "type": "boolean"
+          },
+          "canForce": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ContentLockRequest": {
+        "type": "object",
+        "properties": {
+          "postId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "ContentLockState": {
+        "required": [
+          "applies",
+          "lock"
+        ],
+        "type": "object",
+        "properties": {
+          "applies": {
+            "type": "boolean"
+          },
+          "lock": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ContentLockDto"
+              }
             ]
           }
         }
@@ -2317,7 +2805,9 @@
           "updatedAt",
           "archived",
           "unitId",
-          "title"
+          "title",
+          "dueAt",
+          "lock"
         ],
         "type": "object",
         "properties": {
@@ -2393,6 +2883,23 @@
           },
           "title": {
             "type": "string"
+          },
+          "dueAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lock": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ContentLockDto"
+              }
+            ]
           }
         }
       },
@@ -2503,6 +3010,17 @@
           },
           "more": {
             "type": "boolean"
+          }
+        }
+      },
+      "ForceContentUnlock": {
+        "required": [
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
           }
         }
       },
@@ -2902,7 +3420,9 @@
           "archived",
           "drift",
           "unitId",
-          "title"
+          "title",
+          "dueAt",
+          "lock"
         ],
         "type": "object",
         "properties": {
@@ -2985,6 +3505,23 @@
           },
           "title": {
             "type": "string"
+          },
+          "dueAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lock": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ContentLockDto"
+              }
+            ]
           }
         }
       },
@@ -3048,7 +3585,8 @@
           "categories",
           "unitId",
           "unitPath",
-          "actions"
+          "actions",
+          "runId"
         ],
         "type": "object",
         "properties": {
@@ -3247,6 +3785,12 @@
           },
           "actions": {
             "$ref": "#/components/schemas/PostActions"
+          },
+          "runId": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -3466,7 +4010,8 @@
           "Approved",
           "Scheduled",
           "AwaitingDeskReapproval",
-          "Published"
+          "Published",
+          "Processed"
         ],
         "type": "string"
       },
@@ -3678,6 +4223,47 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "ProcessingTimesDto": {
+        "required": [
+          "pressId",
+          "pressMinutes",
+          "sections"
+        ],
+        "type": "object",
+        "properties": {
+          "pressId": {
+            "type": "string"
+          },
+          "pressMinutes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SectionProcessingTimeDto"
+            }
+          }
+        }
+      },
+      "ProcessingTimeSetting": {
+        "required": [
+          "minutes"
+        ],
+        "type": "object",
+        "properties": {
+          "minutes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -3896,6 +4482,34 @@
           }
         }
       },
+      "ResolvedProcessingTime": {
+        "required": [
+          "pressId",
+          "unitId",
+          "minutes",
+          "source"
+        ],
+        "type": "object",
+        "properties": {
+          "pressId": {
+            "type": "string"
+          },
+          "unitId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "minutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      },
       "ReturnRequest": {
         "required": [
           "version",
@@ -3929,6 +4543,23 @@
           "publishAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "SectionProcessingTimeDto": {
+        "required": [
+          "unitId",
+          "minutes"
+        ],
+        "type": "object",
+        "properties": {
+          "unitId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "minutes": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -4027,6 +4658,203 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "WorkflowCommand": {
+        "required": [
+          "commandId",
+          "runId",
+          "pressId",
+          "type",
+          "expectedVersion"
+        ],
+        "type": "object",
+        "properties": {
+          "commandId": {
+            "type": "string"
+          },
+          "runId": {
+            "type": "string"
+          },
+          "pressId": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "contentId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "decision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WorkflowDecision"
+              }
+            ]
+          },
+          "projectId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "state": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "assigneeId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unitId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "publishAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "dueAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "WorkflowCommandResult": {
+        "required": [
+          "postId",
+          "version",
+          "state",
+          "contentId",
+          "contentVersion",
+          "stage",
+          "replayed"
+        ],
+        "type": "object",
+        "properties": {
+          "postId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "state": {
+            "$ref": "#/components/schemas/PostState"
+          },
+          "contentId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "contentVersion": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "stage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WorkflowDecision": {
+        "required": [
+          "userId",
+          "taskId"
+        ],
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": "string"
+          }
+        }
+      },
+      "WorkflowSettingsDto": {
+        "required": [
+          "commandsOnly",
+          "updatedBy",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "commandsOnly": {
+            "type": "boolean"
+          },
+          "updatedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "WorkflowSwitchSetting": {
+        "required": [
+          "commandsOnly"
+        ],
+        "type": "object",
+        "properties": {
+          "commandsOnly": {
+            "type": "boolean"
           }
         }
       }
