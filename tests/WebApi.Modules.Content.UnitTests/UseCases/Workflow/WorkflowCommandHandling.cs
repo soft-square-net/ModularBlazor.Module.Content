@@ -129,14 +129,14 @@ public class WorkflowCommandHandling
     public async Task ARepeatedCommandChangesNothingAndTheSameIdForSomethingElseIsRefused()
     {
         var post = _run.Bound();
-        var processed = _run.Command(post, WorkflowCommandTypes.MarkProcessed);
+        var processed = _run.Command(post, WorkflowCommandTypes.MarkProcessed, PostBuilder.Owner);
 
         (await _run.DoAsync(post, processed)).State.ShouldBe(PostState.Processed);
         var version = post.Version;
         (await _run.DoAsync(post, processed)).Replayed.ShouldBeTrue();
 
         post.Version.ShouldBe(version);
-        (await Status(post, processed with { Type = WorkflowCommandTypes.ReleaseLocks })).ShouldBe(ResultStatus.Conflict);
+        (await Status(post, processed with { Type = WorkflowCommandTypes.ReleaseLocks, Decision = null })).ShouldBe(ResultStatus.Conflict);
         _run.Posts.Store.Commands.Count.ShouldBe(1);
     }
 
@@ -158,7 +158,7 @@ public class WorkflowCommandHandling
     {
         var post = _run.Bound();
 
-        (await Status(post, _run.Command(post, WorkflowCommandTypes.MarkProcessed, PostBuilder.Owner))).ShouldBe(ResultStatus.Invalid);
+        (await Status(post, _run.Command(post, WorkflowCommandTypes.FileInUnit, PostBuilder.Owner))).ShouldBe(ResultStatus.Invalid);
         (await Status(post, _run.Command(post, WorkflowCommandTypes.SetState, RunFixture.Engine) with { State = "accepted" }))
             .ShouldBe(ResultStatus.Invalid);
     }
@@ -265,10 +265,10 @@ public class WorkflowCommandHandling
         var content = RunFixture.Content();
         var post = _run.Bound(content);
 
-        (await Status(post, _run.Command(post, WorkflowCommandTypes.MarkProcessed))).ShouldBe(ResultStatus.Conflict);
+        (await Status(post, _run.Command(post, WorkflowCommandTypes.MarkProcessed, PostBuilder.Owner))).ShouldBe(ResultStatus.Conflict);
         var pipeline = soft.square.net.WebApi.Modules.Content.Core.PipelineAggregate.PipelineDefinition.Default;
         content.Act(PostBuilder.Owner, pipeline.SubmitFrom(content.Stage)!, null, _run.Now);
-        await _run.DoAsync(post, _run.Command(post, WorkflowCommandTypes.MarkProcessed));
+        await _run.DoAsync(post, _run.Command(post, WorkflowCommandTypes.MarkProcessed, PostBuilder.Owner));
 
         post.State.ShouldBe(PostState.Processed);
     }
