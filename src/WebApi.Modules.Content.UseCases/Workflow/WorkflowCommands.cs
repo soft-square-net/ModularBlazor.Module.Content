@@ -34,8 +34,9 @@ public static class WorkflowCommandTypes
 
     /// <summary>These always carry out a person's decision.</summary>
     public static IReadOnlyList<string> NeedDecision { get; } = [SetState, Schedule, Unschedule, Unpublish];
-    /// <summary>These may: <see cref="Assign"/> chosen by a person, <see cref="Publish"/> decided now.</summary>
-    public static IReadOnlyList<string> MayHaveDecision { get; } = [Assign, Publish];
+    /// <summary>These may: <see cref="Assign"/> chosen by a person, <see cref="Publish"/> decided now,
+    /// <see cref="MarkProcessed"/> handed in by the owner.</summary>
+    public static IReadOnlyList<string> MayHaveDecision { get; } = [Assign, Publish, MarkProcessed];
     /// <summary>These may name a content of the post instead of the post.</summary>
     public static IReadOnlyList<string> MayTargetContent { get; } = [Assign, FileInUnit];
     /// <summary>What a run may still do once it is over (its NewsRoom project killed or finished): take things back.</summary>
@@ -74,7 +75,8 @@ public sealed record RunWorkflowCommand(int PostId, WorkflowCommand Command) : I
 /// (its user id is <c>Content:Workflow:ServiceSubject</c>, and it holds <c>content.unit.assign</c> on the scopes), and only
 /// for its own run and the post's press. A command that carries out a person's decision checks that person's right on the
 /// post as it is now, as if they took the step. Without one the engine may only bind its run, file, assign, report
-/// progress, publish a post whose scheduled time has come, and release its run's locks. Each command is recorded in the
+/// progress (but never take a post from an owner who may still edit it), publish a post whose scheduled time has come,
+/// and release its run's locks. Each command is recorded in the
 /// same save as its change.
 /// </summary>
 public sealed class RunWorkflowCommandHandler(IRepository<Post> posts, IContentStore store, PostAccess access, WorkflowSwitch workflow,
@@ -197,7 +199,9 @@ public sealed class RunWorkflowCommandHandler(IRepository<Post> posts, IContentS
                     && (!items.TryGetValue(link.ContentId, out var item)
                         || (item.AcceptedRevision is null && ContentPipelines.StageOf(pipeline, item).Kind == StageKind.Work)));
                 if (open > 0) return Result.Conflict($"{open} required content(s) of post {post.Id} have not been handed in yet.");
-                post.MarkProcessed(access.Me, now);
+                var handedIn = MayMarkProcessed(post, command.Decision);
+                if (!handedIn.IsSuccess) return handedIn;
+                post.MarkProcessed(actor, now);
                 return Result.Success();
             }
 
@@ -296,6 +300,22 @@ public sealed class RunWorkflowCommandHandler(IRepository<Post> posts, IContentS
         var assigner = await DeciderAsync(decision.UserId, ContentPermissions.Assign, post.Scopes, "assign reviewers here", ct);
         if (!assigner.IsSuccess || !inReview) return assigner;
         return await DeciderAsync(decision.UserId, ContentPermissions.Transfer, post.Scopes, "hand over work in this category now", ct);
+    }
+
+    /// <summary>
+    /// Processing a post takes it from its owner, after which the workflow may give it to a reviewer without anyone's
+    /// decision. So while the owner may still edit it (a draft, a returned post, or a submitted one within the edit
+    /// window) the command carries out the owner's own decision. A decision on it is never anyone else's.
+    /// </summary>
+    private Result MayMarkProcessed(Post post, WorkflowDecision? decision)
+    {
+        if (decision is not null)
+            return string.Equals(decision.UserId, post.OwnerId, StringComparison.Ordinal)
+                ? Result.Success()
+                : Result.Forbidden("Only the owner hands a Post in.");
+        return post.OwnerMayEdit(access.Now, options.Value.OwnerEditWindow)
+            ? Result.Conflict("Without the owner's decision the workflow does not take a post from its owner while they may still edit it.")
+            : Result.Success();
     }
 
     /// <summary>The two commands about one content of the post.</summary>

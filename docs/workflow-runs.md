@@ -43,7 +43,7 @@ The engine needs `dynamicfields.read` too: kinds and values are checked with the
 | `set-state` `accepted` | required | `content.accept` |
 | `set-state` `approved` | required | to be the assigned reviewer, with `content.review` |
 | `set-state` `returned` (`reason`) | required | what returning by hand needs |
-| `mark-processed` | none | refused while a required content has not been handed in |
+| `mark-processed` | optional: the owner's only | refused while a required content has not been handed in (see [Handing a post in](#handing-a-post-in)) |
 | `assign` (`assigneeId`; for a content also `dueAt`) | optional (see [Assigning a reviewer](#assigning-a-reviewer)) | `content.assign`; also `content.transfer` to replace or remove the reviewer of a post in review. A reviewer must hold `content.review` |
 | `file-in-unit` (`unitId`; for a content also `dueAt`) | none | |
 | `schedule` (`publishAt`) | required | what publishing by hand needs |
@@ -52,6 +52,19 @@ The engine needs `dynamicfields.read` too: kinds and values are checked with the
 | `release-locks` | none | |
 
 Once the run is over the run may only `unschedule`, `unpublish` and `release-locks`.
+
+## Handing a post in
+
+`mark-processed` takes the post from its owner, and a processed post may then be given a reviewer without anyone's
+decision. So it never takes a post from an owner who may still edit it unless the owner said so:
+
+| The post is | With the owner's decision | Without a decision |
+| --- | --- | --- |
+| `Draft`, `Returned` | allowed | refused (409) |
+| `Submitted`, the owner may still edit it | allowed | refused (409) |
+| `Submitted`, the owner's edit window has closed | allowed | allowed |
+
+Another person's decision is refused (403), whatever rights they hold.
 
 ## Assigning a reviewer
 
