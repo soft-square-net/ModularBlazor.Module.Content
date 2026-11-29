@@ -137,6 +137,38 @@ public sealed class ContentClockTicks : IDisposable
     }
 
     [Fact]
+    public async Task ATickAndPublishDueLeaveTheScheduleOfAKilledRunAlone()
+    {
+        var then = DateTimeOffset.UtcNow.AddHours(-2);
+        int id;
+        await using (var context = _database.For("acme"))
+        {
+            var category = Category.Create("politics", "daily", "Politics");
+            context.AddRange(Press.Create("daily", "Daily"), category);
+            var post = Post.Create("owner-1", category, "A title", "A body", then);
+            var project = Guid.NewGuid();
+            post.FollowWorkflowProject(project, ended: false);
+            post.BindRun("elsa-workflows", "run-1", project, then);
+            post.Schedule("desk-1", then.AddHours(1), then, urlPrefix: "news", byRun: true);
+            post.NoteRunKilled(then);
+            context.Add(post);
+            await context.SaveChangesAsync(Ct);
+            id = post.Id;
+        }
+
+        await Clock(Acme.Id).RunOnceAsync(Ct);
+
+        var held = await ReadAsync(id);
+        held.State.ShouldBe(PostState.Scheduled);
+        held.ScheduledByRun.ShouldBeTrue();
+        _log.Messages.ShouldBeEmpty();
+        await using var check = _database.For("acme");
+        var posts = new EfRepository<Post>(check);
+        (await posts.ListAsync(new DueScheduledSpec(DateTimeOffset.UtcNow), Ct)).ShouldBeEmpty();
+        (await posts.ListAsync(new DuePostIdsSpec(DateTimeOffset.UtcNow, withPrefix: true, 0, 10), Ct)).ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task ADuePostAnotherReplicaIsPublishingIsLeftToIt()
     {
         var (due, _, _) = await SeedScheduledAsync();

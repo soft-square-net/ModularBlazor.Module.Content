@@ -6,9 +6,10 @@ using soft.square.net.WebApi.Modules.Content.UseCases.Posts;
 namespace soft.square.net.WebApi.Modules.Content.UseCases.Workflow;
 
 /// <summary>
-/// The tenant's workflow switch, read once per scope. While it is on, a post with a run belongs to the run: its state moves
-/// only through the workflow commands (<see cref="RunWorkflowCommandHandler"/>), except taking its live version down.
-/// While it is off every post keeps the manual rules, and there are no commands and no locks.
+/// The tenant's workflow switch, read once per scope. While it is on, a post whose run is live belongs to the run: its state
+/// moves only through the workflow commands (<see cref="RunWorkflowCommandHandler"/>), except taking its live version down.
+/// Once the run is over (<see cref="Post.IsRunOver"/>), and while the switch is off, a post keeps the manual rules. While it
+/// is off there are no commands and no locks.
 /// </summary>
 public sealed class WorkflowSwitch(IContentStore store)
 {
@@ -18,7 +19,7 @@ public sealed class WorkflowSwitch(IContentStore store)
         _on ??= (await store.WorkflowSettingsAsync(ct))?.CommandsOnly ?? false;
 
     /// <summary>Whether the post's workflow run alone moves it now.</summary>
-    public async Task<bool> OwnsAsync(Post post, CancellationToken ct) => post.RunId is not null && await OnAsync(ct);
+    public async Task<bool> OwnsAsync(Post post, CancellationToken ct) => post.RunId is not null && !post.IsRunOver && await OnAsync(ct);
 
     /// <summary>The refusal of a manual step on a post its run owns; success on any other post.</summary>
     public async Task<Result> RequireManualAsync(Post post, string what, CancellationToken ct) =>

@@ -2,8 +2,8 @@
 
 [العربية](workflow-runs.ar.md)
 
-The workflow engine (Elsa) decides the process; Content keeps the record. A post a run is bound to changes its state only
-through the run's commands, and its contents are locked while someone works on them. All of it sits behind a per-tenant
+The workflow engine (Elsa) decides the process; Content keeps the record. While its run is live, a post a run is bound to
+changes its state only through the run's commands, and its contents are locked while someone works on them. All of it sits behind a per-tenant
 switch that is **off** until the workflows that send the commands are installed.
 
 ## The switch
@@ -51,11 +51,28 @@ The engine needs `dynamicfields.read` too: kinds and values are checked with the
 | `unschedule`, `unpublish` | required | `content.publish` |
 | `release-locks` | none | |
 
-Once the run's NewsRoom project is killed the run may only `unschedule`, `unpublish` and `release-locks`.
+Once the run is over the run may only `unschedule`, `unpublish` and `release-locks`.
+
+## When the run is over
+
+A run is over once Content hears that its NewsRoom project was **killed** or **finished** (published). From then on:
+
+- the post follows the manual rules and rights again, like any post: nothing in the table below is refused, and nobody
+  gets a right they would not have on a post without a run. A published post can be corrected and published again.
+- the run may only `unschedule`, `unpublish` and `release-locks`; every other command gets 409. Send what the run still
+  has to do before its project finishes.
+- its locks end, and it takes no new ones.
+- a schedule **a killed run made** is not published on its own, neither by the clock nor by `publish-due`. The post stays
+  `Scheduled` until a person schedules it again, publishes it or takes it off the schedule (or the run does, with
+  `unschedule`). The pages do not mark such a schedule as held. A schedule made by hand, and one of a run that finished,
+  still falls due.
+
+Content learns this only from NewsRoom's events. A run that faults or is cancelled while its project stays open is
+**not** detected: its post stays with the run until the project is killed or finished, or the switch is turned off.
 
 ## What stops being manual
 
-While the switch is on, a post with a run refuses these with 409 (after the usual rights checks):
+While the switch is on and the run is live, its post refuses these with 409 (after the usual rights checks):
 
 | Refused by hand | Goes through |
 | --- | --- |

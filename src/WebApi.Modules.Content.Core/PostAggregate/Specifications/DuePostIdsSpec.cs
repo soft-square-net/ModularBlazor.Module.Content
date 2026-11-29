@@ -9,6 +9,6 @@ public sealed class DuePostIdsSpec : Specification<Post, int>
 {
     public DuePostIdsSpec(DateTimeOffset now, bool withPrefix, int afterId, int take) =>
         Query.Where(a => a.State == PostState.Scheduled && a.ScheduledFor <= now && (a.ScheduledUrlPrefix != null) == withPrefix
-                && a.Id > afterId)
+                && a.Id > afterId && !(a.ScheduledByRun && a.RunKilledAt != null))
             .OrderBy(a => a.Id).Take(take).Select(a => a.Id);
 }

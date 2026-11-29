@@ -38,8 +38,8 @@ public static class WorkflowCommandTypes
     public static IReadOnlyList<string> MayHaveDecision { get; } = [Assign, Publish];
     /// <summary>These may name a content of the post instead of the post.</summary>
     public static IReadOnlyList<string> MayTargetContent { get; } = [Assign, FileInUnit];
-    /// <summary>What a run may still do once its NewsRoom project was killed: take things back.</summary>
-    public static IReadOnlyList<string> AfterKill { get; } = [Unschedule, Unpublish, ReleaseLocks];
+    /// <summary>What a run may still do once it is over (its NewsRoom project killed or finished): take things back.</summary>
+    public static IReadOnlyList<string> AfterEnd { get; } = [Unschedule, Unpublish, ReleaseLocks];
 
     /// <summary>The states <see cref="SetState"/> takes.</summary>
     public static IReadOnlyList<string> States { get; } = ["submitted", "accepted", "approved", "returned"];
@@ -116,8 +116,9 @@ public sealed class RunWorkflowCommandHandler(IRepository<Post> posts, IContentS
         // The same run bound again under another command id: nothing to do, and no version to compare.
         if (command.Type == WorkflowCommandTypes.BindRun && post.RunId is not null && post.RunProjectId == command.ProjectId)
             return await ResultAsync(post, null, replayed: true, ct);
-        if (post.RunKilledAt is not null && !WorkflowCommandTypes.AfterKill.Contains(command.Type))
-            return Result<WorkflowCommandResult>.Conflict("The run's NewsRoom project was killed: the run may only take things back.");
+        if (post.IsRunOver && !WorkflowCommandTypes.AfterEnd.Contains(command.Type))
+            return Result<WorkflowCommandResult>.Conflict(
+                "The run is over (its NewsRoom project was killed or finished): it may only take things back.");
 
         ContentItem? content = null;
         if (command.ContentId is { } contentId)

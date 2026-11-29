@@ -41,6 +41,8 @@ public sealed class PostConfiguration : IEntityTypeConfiguration<Post>
         post.Property(a => a.TransferredFromShift).HasMaxLength(DataSchemaConstants.SlugLength);
         post.Ignore(a => a.Scopes);
         post.Ignore(a => a.IsWorkflowManaged);
+        post.Ignore(a => a.IsRunOver);
+        post.Ignore(a => a.IsScheduleHeld);
         post.Ignore(a => a.Categories);
         post.HasIndex(a => new { a.State, a.PrimaryCategoryId });
         post.HasIndex(a => a.UnitId);

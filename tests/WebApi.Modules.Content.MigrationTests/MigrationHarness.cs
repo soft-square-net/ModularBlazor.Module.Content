@@ -316,6 +316,25 @@ public abstract class MigrationHarness
             context.Add(twin);
             await Should.ThrowAsync<DbUpdateException>(() => context.SaveChangesAsync(Ct));
         }
+        // A schedule a killed run left is kept, and neither due query returns it.
+        await using (var context = Context(connection))
+        {
+            var post = await context.Posts.SingleAsync(p => p.Id == postId, Ct);
+            post.Schedule("desk-1", Now.AddHours(1), Now, new Dictionary<Guid, int> { [contentId] = 1 }, "news", byRun: true);
+            await context.SaveChangesAsync(Ct);
+        }
+        await using (var context = Context(connection))
+        {
+            var posts = new EfRepository<Post>(context);
+            var later = Now.AddHours(2);
+            (await posts.ListAsync(new DueScheduledSpec(later), Ct)).ShouldContain(p => p.Id == postId);
+            (await posts.ListAsync(new DuePostIdsSpec(later, withPrefix: true, 0, 100), Ct)).ShouldContain(postId);
+            var post = await context.Posts.SingleAsync(p => p.Id == postId, Ct);
+            post.NoteRunKilled(Now);
+            await context.SaveChangesAsync(Ct);
+            (await posts.ListAsync(new DueScheduledSpec(later), Ct)).ShouldNotContain(p => p.Id == postId);
+            (await posts.ListAsync(new DuePostIdsSpec(later, withPrefix: true, 0, 100), Ct)).ShouldNotContain(postId);
+        }
     }
 
     private async Task AddressesAsync(string connection)

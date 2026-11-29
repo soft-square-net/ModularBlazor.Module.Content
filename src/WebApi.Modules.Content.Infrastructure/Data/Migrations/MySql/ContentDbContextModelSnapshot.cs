@@ -553,6 +553,9 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                         .HasMaxLength(128)
                         .HasColumnType("varchar(128)");
 
+                    b.Property<bool>("ScheduledByRun")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<DateTime?>("ScheduledFor")
                         .HasColumnType("datetime(6)");
 

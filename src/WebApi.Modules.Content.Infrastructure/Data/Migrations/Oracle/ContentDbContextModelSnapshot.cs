@@ -565,6 +565,9 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                         .HasMaxLength(128)
                         .HasColumnType("NVARCHAR2(128)");
 
+                    b.Property<bool>("ScheduledByRun")
+                        .HasColumnType("BOOLEAN");
+
                     b.Property<DateTimeOffset?>("ScheduledFor")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
 

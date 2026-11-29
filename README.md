@@ -390,8 +390,8 @@ another user is a 409.
 
 ## Workflow runs
 
-Posts the workflow engine works on move only through its commands, their contents are locked while someone edits them,
-and each press (and section) has a processing time. All of it is behind a per-tenant switch that is off by default:
+While a workflow run is live its post moves only through its commands and its contents are locked while someone edits
+them; once the run is over the post is operated by hand again. Each press (and section) has a processing time. All of it is behind a per-tenant switch that is off by default:
 [docs/workflow-runs.md](docs/workflow-runs.md).
 
 ## Work items, checks and events

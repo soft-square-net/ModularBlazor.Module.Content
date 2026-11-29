@@ -83,14 +83,26 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     public string? RunId { get; private set; }
     /// <summary>The NewsRoom project the run was started for.</summary>
     public Guid? RunProjectId { get; private set; }
-    /// <summary>When Content heard that the run's project was killed: from then on the run may only take things back.</summary>
+    /// <summary>When Content heard that the run's project was killed.</summary>
     public DateTimeOffset? RunKilledAt { get; private set; }
+    /// <summary>
+    /// The run is over: its NewsRoom project was killed or finished. From then on the Post follows the manual rules again, and
+    /// the run may only take things back. A run that stops without NewsRoom ending the project is not known to be over.
+    /// </summary>
+    public bool IsRunOver => RunId is not null && (RunKilledAt is not null || (WorkflowProjectEnded && WorkflowProjectId == RunProjectId));
 
     public string? ReviewerId { get; private set; }
     public int? ApprovedVersion { get; private set; }
     public DateTimeOffset? ScheduledFor { get; private set; }
     public string? ScheduledBy { get; private set; }
     public int? ScheduledVersion { get; private set; }
+    /// <summary>The schedule was made by the Post's workflow run, not by hand. Cleared with the schedule.</summary>
+    public bool ScheduledByRun { get; private set; }
+    /// <summary>
+    /// The schedule is a killed run's: nothing publishes it on its own (neither the clock nor <c>publish-due</c>) until a
+    /// person schedules the Post again or publishes it.
+    /// </summary>
+    public bool IsScheduleHeld => State == PostState.Scheduled && ScheduledByRun && RunKilledAt is not null;
     /// <summary>
     /// The kind's URL prefix when the Post was scheduled: the module's clock publishes under it, without asking
     /// DynamicFields again. Cleared with the schedule; null for Posts scheduled before the prefix was kept.
@@ -710,6 +722,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
             ScheduledBy = actor;
             ScheduledVersion = Version + 1;
             ScheduledUrlPrefix = prefix;
+            ScheduledByRun = byRun;
         }, publishAt.ToString("O"));
     }
 
@@ -755,9 +768,9 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         return true;
     }
 
-    /// <summary>Scheduled, due, and unchanged since Desk scheduled it.</summary>
+    /// <summary>Scheduled, due, unchanged since it was scheduled, and not a schedule a killed run left behind.</summary>
     public bool IsDue(DateTimeOffset now) =>
-        State == PostState.Scheduled && ScheduledFor is { } due && due <= now && ScheduledVersion == Version;
+        State == PostState.Scheduled && ScheduledFor is { } due && due <= now && ScheduledVersion == Version && !IsScheduleHeld;
 
     /// <summary>
     /// The canonical path of the live version, <c>/{prefix}/{slug}</c> (the prefix kept when it was published); null until it
@@ -912,6 +925,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         ScheduledBy = null;
         ScheduledVersion = null;
         ScheduledUrlPrefix = null;
+        ScheduledByRun = false;
     }
 
     private void SetContents(IReadOnlyList<ContentRef> contents)

@@ -36,7 +36,7 @@ public sealed class NewsRoomProjectEventsHandler(IContentStore store, TimeProvid
         var ended = data.State is "Killed" or "Published";
         post.FollowWorkflowProject(data.ProjectId, ended);
         if (!ended || post.RunId is not { } runId || post.RunProjectId != data.ProjectId) return;
-        // The run's project is over: its locks end. Once killed, the run may only take things back.
+        // The run is over: its locks end, the post follows the manual rules again and the run may only take things back.
         if (data.State == "Killed") post.NoteRunKilled(clock.GetUtcNow());
         foreach (var content in await store.LockedByRunAsync(runId, ct))
             content.ReleaseLock("system", data.State == "Killed" ? "the project was killed" : "the project was published", clock.GetUtcNow());
