@@ -44,7 +44,7 @@ The engine needs `dynamicfields.read` too: kinds and values are checked with the
 | `set-state` `approved` | required | to be the assigned reviewer, with `content.review` |
 | `set-state` `returned` (`reason`) | required | what returning by hand needs |
 | `mark-processed` | none | refused while a required content has not been handed in |
-| `assign` (`assigneeId`; for a content also `dueAt`) | optional | `content.assign`; a reviewer must hold `content.review` |
+| `assign` (`assigneeId`; for a content also `dueAt`) | optional (see [Assigning a reviewer](#assigning-a-reviewer)) | `content.assign`; also `content.transfer` to replace or remove the reviewer of a post in review. A reviewer must hold `content.review` |
 | `file-in-unit` (`unitId`; for a content also `dueAt`) | none | |
 | `schedule` (`publishAt`) | required | what publishing by hand needs |
 | `publish` | optional | what publishing by hand needs; without a decision only a post whose scheduled time has come |
@@ -52,6 +52,24 @@ The engine needs `dynamicfields.read` too: kinds and values are checked with the
 | `release-locks` | none | |
 
 Once the run is over the run may only `unschedule`, `unpublish` and `release-locks`.
+
+## Assigning a reviewer
+
+For the post (no `contentId`), `assign` is no looser than assigning and handing over by hand. An empty `assigneeId`
+removes the reviewer and puts the review back in the queue.
+
+| The post is | With a person's decision | Without one |
+| --- | --- | --- |
+| `Draft` | refused (409): the owner submits it first (`set-state` `submitted`) | refused |
+| `Submitted`, the owner may still edit it | `content.assign` | refused (409): it would take the post from its owner |
+| `Submitted`, the owner's edit window has closed (`Content:OwnerEditWindow`) | `content.assign` | allowed |
+| `Accepted`, `Processed` | `content.assign` | allowed |
+| `InReview`, another reviewer | `content.assign` **and** `content.transfer` | refused (409) |
+| `InReview`, removing the reviewer | `content.assign` **and** `content.transfer` | refused (409) |
+| any other state | refused (409) | refused (409) |
+
+There is nothing to remove outside `InReview` (409). By hand, removing a reviewer needs only `content.transfer`; a run's
+decision also needs `content.assign`.
 
 ## When the run is over
 
@@ -80,7 +98,7 @@ While the switch is on and the run is live, its post refuses these with 409 (aft
 | schedule, unschedule, publish | `schedule`, `unschedule`, `publish` |
 | changing the post's unit | `file-in-unit` |
 | `POST /posts/publish-due` and the clock's due publishing | skip the post; the workflow publishes it with `publish` |
-| the clock's review handover | skips the post; the workflow reassigns |
+| the clock's review handover | skips the post; the workflow reassigns with a person's decision |
 
 The engine's client can no longer change a run's contents through `PUT /contents/{id}/unit` and
 `POST /contents/{id}/assign`: it sends commands. People keep those routes.

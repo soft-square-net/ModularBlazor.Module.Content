@@ -511,8 +511,10 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     // someone else decided: nothing takes a scheduled Post off its schedule but a return or an unschedule.
     private static readonly PostState[] RunSubmittableStates = [PostState.Draft, PostState.Returned, PostState.Processed];
     private static readonly PostState[] RunAcceptableStates = [PostState.Draft, PostState.Submitted, PostState.Returned, PostState.Processed];
+    // No draft: nobody assigns one by hand either, and it would take the post from its owner, who submits it first.
+    // A post in review is here for a decided replacement only, which the application layer holds to the transfer right.
     private static readonly PostState[] RunAssignableStates =
-        [PostState.Draft, PostState.Submitted, PostState.Accepted, PostState.InReview, PostState.Processed];
+        [PostState.Submitted, PostState.Accepted, PostState.InReview, PostState.Processed];
     private static readonly PostState[] RunProcessableStates = [PostState.Draft, PostState.Submitted, PostState.Returned];
     private static readonly PostState[] RunPublishableStates = [.. Enum.GetValues<PostState>().Where(s => s != PostState.Published)];
 

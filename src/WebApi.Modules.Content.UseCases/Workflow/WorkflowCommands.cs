@@ -203,11 +203,8 @@ public sealed class RunWorkflowCommandHandler(IRepository<Post> posts, IContentS
 
             case WorkflowCommandTypes.Assign:
             {
-                if (command.Decision is { } decision)
-                {
-                    var assigner = await DeciderAsync(decision.UserId, ContentPermissions.Assign, post.Scopes, "assign reviewers here", ct);
-                    if (!assigner.IsSuccess) return assigner;
-                }
+                var allowed = await MayAssignReviewerAsync(post, command.Decision, ct);
+                if (!allowed.IsSuccess) return allowed;
                 if (string.IsNullOrWhiteSpace(command.AssigneeId))
                 {
                     post.Transfer(actor, null, now); // back to the review queue
@@ -277,6 +274,28 @@ public sealed class RunWorkflowCommandHandler(IRepository<Post> posts, IContentS
             default:
                 return Result.Invalid(new ValidationError($"Unknown command '{command.Type}'."));
         }
+    }
+
+    /// <summary>
+    /// A run's <c>assign</c> is no looser than the manual steps. A person's decision needs their right to assign, and to
+    /// replace or remove the reviewer of a post in review also their right to hand work over, as the manual transfer does.
+    /// Without a decision the workflow takes nothing from anyone: no review from its reviewer, no post from an owner who may
+    /// still edit it.
+    /// </summary>
+    private async Task<Result> MayAssignReviewerAsync(Post post, WorkflowDecision? decision, CancellationToken ct)
+    {
+        var inReview = post.State == PostState.InReview;
+        if (decision is null)
+        {
+            if (inReview)
+                return Result.Conflict("Without a person's decision the workflow does not replace or remove the reviewer of a post in review.");
+            return post.OwnerMayEdit(access.Now, options.Value.OwnerEditWindow)
+                ? Result.Conflict("Without a person's decision the workflow does not take a post from its owner while they may still edit it.")
+                : Result.Success();
+        }
+        var assigner = await DeciderAsync(decision.UserId, ContentPermissions.Assign, post.Scopes, "assign reviewers here", ct);
+        if (!assigner.IsSuccess || !inReview) return assigner;
+        return await DeciderAsync(decision.UserId, ContentPermissions.Transfer, post.Scopes, "hand over work in this category now", ct);
     }
 
     /// <summary>The two commands about one content of the post.</summary>
