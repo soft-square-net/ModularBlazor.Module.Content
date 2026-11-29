@@ -1,0 +1,112 @@
+# Posts of workflow runs
+
+[العربية](workflow-runs.ar.md)
+
+The workflow engine (Elsa) decides the process; Content keeps the record. A post a run is bound to changes its state only
+through the run's commands, and its contents are locked while someone works on them. All of it sits behind a per-tenant
+switch that is **off** until the workflows that send the commands are installed.
+
+## The switch
+
+| Route | Who |
+| --- | --- |
+| `GET /workflow-settings` | any content permission that works on posts |
+| `PUT /workflow-settings { "commandsOnly": true }` | a tenant admin (`access.grants.manage`) |
+
+While it is off every post keeps the manual rules, commands get 409 and there are no locks. Turning it off releases every
+lock and gives the posts of runs back to the manual rules.
+
+## The run of a post
+
+`bind-run` stores the run's id on the post, once. Only the draft of the NewsRoom project the run was started for can be
+bound (Content knows the project from NewsRoom's events, so the command is refused with 409 until the event has arrived),
+and only while that project is open and the post was never published. A run belongs to one post.
+
+## Commands
+
+`POST /posts/{id}/workflow/commands`, from the engine's service client only (`Content:Workflow:ServiceSubject`,
+`elsa-workflows` by default), which also needs `content.unit.assign` on the post (and on the content a command names).
+The engine needs `dynamicfields.read` too: kinds and values are checked with the caller's token.
+
+| Field | |
+| --- | --- |
+| `commandId` | the engine's id; sending the same command again changes nothing (`replayed`), another command under it gets 409 |
+| `runId`, `pressId` | must be the post's (403) |
+| `expectedVersion` | the post's version, or the content's when `contentId` is given (409) |
+| `contentId` | `assign` and `file-in-unit` only; the content must be one the post uses, of its press (403) |
+| `decision { userId, taskId }` | the person whose decision this is. The engine takes it from the answered task, never from a workflow's inputs. Content checks **that person's** right as if they took the step; the engine's own rights never stand in |
+
+| `type` | Decision | The decider needs |
+| --- | --- | --- |
+| `bind-run` (`projectId`) | none | |
+| `set-state` `submitted` | required | to be the owner |
+| `set-state` `accepted` | required | `content.accept` |
+| `set-state` `approved` | required | to be the assigned reviewer, with `content.review` |
+| `set-state` `returned` (`reason`) | required | what returning by hand needs |
+| `mark-processed` | none | refused while a required content has not been handed in |
+| `assign` (`assigneeId`; for a content also `dueAt`) | optional | `content.assign`; a reviewer must hold `content.review` |
+| `file-in-unit` (`unitId`; for a content also `dueAt`) | none | |
+| `schedule` (`publishAt`) | required | what publishing by hand needs |
+| `publish` | optional | what publishing by hand needs; without a decision only a post whose scheduled time has come |
+| `unschedule`, `unpublish` | required | `content.publish` |
+| `release-locks` | none | |
+
+Once the run's NewsRoom project is killed the run may only `unschedule`, `unpublish` and `release-locks`.
+
+## What stops being manual
+
+While the switch is on, a post with a run refuses these with 409 (after the usual rights checks):
+
+| Refused by hand | Goes through |
+| --- | --- |
+| submit, accept, assign, approve, return, transfer | `set-state`, `assign` |
+| schedule, unschedule, publish | `schedule`, `unschedule`, `publish` |
+| changing the post's unit | `file-in-unit` |
+| `POST /posts/publish-due` and the clock's due publishing | skip the post; the workflow publishes it with `publish` |
+| the clock's review handover | skips the post; the workflow reassigns |
+
+The engine's client can no longer change a run's contents through `PUT /contents/{id}/unit` and
+`POST /contents/{id}/assign`: it sends commands. People keep those routes.
+
+Unchanged: taking a published post down (`unpublish`) for whoever may today, editing values, categories, slugs and
+translations, and the content pipeline's actions (the locks guard them). Posts without a run keep every rule as before.
+
+A post whose editing is finished and which waits for the next step is `Processed`.
+
+## Content locks
+
+A lock keeps the holder, the run, since when and until when. It ends after 30 minutes without activity
+(`Content:Locks:Timeout`).
+
+| Route | Who |
+| --- | --- |
+| `POST /contents/{id}/lock { postId? }` | whoever may edit the content in its stage, when they start working (viewing takes nothing). `applies: false` when no live run uses the content |
+| `POST /contents/{id}/lock/refresh` | the holder |
+| `DELETE /contents/{id}/lock` | the holder |
+| `POST /contents/{id}/lock/force { reason }` | the unit's manager (`org.units.manage` on the unit or one above) or a tenant admin; the reason is kept in the history |
+
+While it holds, edits, pipeline actions, assignment, deadline and unit changes by anyone else are refused with
+"This content is locked by X until T." (workflows included), checked in the same save: of two racing requests one gets 409.
+A lock also ends when the holder hands the content in, checks out or their shift ends (that shift's unit and below), the
+content is archived, the run releases it, the project is killed or published, or the switch is turned off. Each change is
+in the content's history, the feed (`content.lock-changed`) and the integration event
+`content.content-lock-changed.v1`.
+
+## Processing times and deadlines
+
+How long a task gets: the section's own time on the press, else the press's, else `Content:Processing:Default` (24 hours).
+A section is an Organization unit.
+
+| Route | Who |
+| --- | --- |
+| `GET /presses/{pressId}/processing-times`, `GET /processing-times/resolve?pressId=&unitId=` | as `GET /workflow-settings` |
+| `PUT /presses/{pressId}/processing-time { minutes }` | `content.manage` on the press |
+| `PUT /presses/{pressId}/sections/{unitId}/processing-time { minutes }` | the unit's manager |
+
+The workflow turns the time into a deadline and sends it as `dueAt`; the content's work-item events carry it (`dueAt`).
+
+## Run records
+
+`GET /api/content/run-records/post/{id}/runs/{runId}` is the platform's check before it shows something of a run: 204 only
+when the caller may see the post as Content's own pages decide it and the post's stored run is that one, otherwise 404 for
+both reasons.

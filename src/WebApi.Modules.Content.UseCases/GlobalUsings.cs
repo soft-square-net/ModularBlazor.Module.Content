@@ -3,3 +3,4 @@ global using Ardalis.Specification;
 global using Mediator;
 global using soft.square.net.WebApi.Contracts.Security;
 global using soft.square.net.WebApi.SharedKernel;
+global using soft.square.net.WebApi.Modules.Content.UseCases.Workflow;

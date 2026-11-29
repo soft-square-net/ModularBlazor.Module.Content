@@ -6,26 +6,28 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 
 /// <summary>Reads one content as the caller may see it, with the actions the caller may take now.</summary>
 public sealed class ContentDetails(IReadRepository<ContentItem> reader, ContentAccess access, ContentPipelines pipelines,
-    ContentAssignmentRights assignment)
+    ContentAssignmentRights assignment, ContentLockViews locks)
 {
     public async Task<Result<ContentDetail>> GetAsync(Guid id, CancellationToken ct)
     {
         var content = await reader.FirstOrDefaultAsync(new ContentDetailSpec(id), ct);
         if (content is null || !await access.SeesAsync(content, ct)) return NotFound(id);
         var pipeline = await pipelines.CurrentAsync(ct);
+        var held = await locks.ViewAsync(content, ct);
+        var open = !content.IsArchived && held is not { Mine: false }; // nobody else's lock in the way
         var actions = new List<string>();
-        if (!content.IsArchived)
+        if (open)
             foreach (var action in pipeline.Actions.Where(a => a.From.Contains(content.Stage)))
                 if (await access.MatchesAsync(content, action.Who, ct)) actions.Add(action.Key);
-        var canEdit = !content.IsArchived && await access.MatchesAsync(content, ContentPipelines.StageOf(pipeline, content).Editors, ct);
-        var canAssign = !content.IsArchived && (await assignment.RequireAsync(content, ct)).IsSuccess;
+        var canEdit = open && await access.MatchesAsync(content, ContentPipelines.StageOf(pipeline, content).Editors, ct);
+        var canAssign = open && (await assignment.RequireAsync(content, ct)).IsSuccess;
         return new ContentDetail(content.Id, content.NodeId, content.FieldKey, content.FieldVersion, content.PostKind, content.Node,
             content.PressId, content.CategoryId, content.OriginPostId, content.SectionId, content.AssigneeId, content.CreatedBy,
             content.CreatedAt, content.UpdatedAt, content.Stage, content.Revision, content.AcceptedRevision, content.ReviewNote,
             content.ArchivedAt, content.Version,
             content.Revisions.OrderBy(r => r.Revision).Select(r => new ContentRevisionInfo(r.Revision, r.FieldKey, r.FieldVersion, r.By, r.At)).ToList(),
             content.History.OrderBy(h => h.At).ThenBy(h => h.Id).Select(h => new ContentHistoryDto(h.At, h.Actor, h.Action, h.Stage, h.Detail)).ToList(),
-            actions, canEdit, content.UnitId, content.UnitPath, canAssign, content.Title);
+            actions, canEdit, content.UnitId, content.UnitPath, canAssign, content.Title, content.DueAt, held);
     }
 
     public static Result<ContentDetail> NotFound(Guid id) => Result<ContentDetail>.NotFound($"Content {id} was not found.");
@@ -63,7 +65,7 @@ public sealed class GetContentRevisionHandler(IReadRepository<ContentItem> reade
 public sealed record ListContentsQuery(string? SectionId = null, string? Stage = null, string? AssigneeId = null, string? FieldKey = null,
     bool Archived = false, int Skip = 0, int Take = 50, Guid? UnitId = null) : IQuery<Result<IReadOnlyList<ContentSummary>>>;
 
-public sealed class ListContentsHandler(IReadRepository<ContentItem> reader, ContentAccess access)
+public sealed class ListContentsHandler(IReadRepository<ContentItem> reader, ContentAccess access, ContentLockViews locks)
     : IQueryHandler<ListContentsQuery, Result<IReadOnlyList<ContentSummary>>>
 {
     public const int MaxTake = 200;
@@ -80,7 +82,8 @@ public sealed class ListContentsHandler(IReadRepository<ContentItem> reader, Con
                 c => c.CreatedBy == me || c.AssigneeId == me || presses.Contains(c.PressId) || categories.Contains(c.CategoryId),
                 places.Units, c => c.UnitPath);
         var contents = await reader.ListAsync(new ContentListSpec(visible, query with { Take = Math.Clamp(query.Take, 1, MaxTake) }), ct);
-        return (contents ?? []).Select(ContentSummary.From).ToList();
+        var held = await locks.ViewsAsync(contents ?? [], ct);
+        return (contents ?? []).Select(c => ContentSummary.From(c, held.GetValueOrDefault(c.Id))).ToList();
     }
 }
 

@@ -53,7 +53,7 @@ public class PostFilingHandlers
     }
 
     private Task<Result<PostDetail>> SetUnitAsync(Post post, Guid? unit) =>
-        new SetPostUnitHandler(_fixture.Changes, _fixture.PostAccess, Rules, new ContentEventPublisher(_events))
+        new SetPostUnitHandler(_fixture.Changes, _fixture.PostAccess, Rules, new ContentEventPublisher(_events), _fixture.Workflow)
             .Handle(new SetPostUnitCommand(post.Id, post.Version, unit), Ct).AsTask();
 
     private Task<Result<PostDetail>> SetCategoriesAsync(Post post, string primary, params string[] others) =>
@@ -186,7 +186,7 @@ public class PostFilingHandlers
         _fixture.Store.Add(content);
         _fixture.SignIn("workflow");
         _fixture.Allow(ContentPermissions.UnitAssign);
-        var handler = new SetContentUnitHandler(_fixture.ContentChanges, _fixture.ContentAccess, Rules);
+        var handler = new SetContentUnitHandler(_fixture.ContentChanges, _fixture.ContentAccess, Rules, _fixture.Workflow, _fixture.Store, _fixture.Options);
 
         var result = await handler.Handle(new SetContentUnitCommand(content.Id, content.Version, Desk), Ct);
 

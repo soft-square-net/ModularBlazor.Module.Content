@@ -69,6 +69,23 @@ public sealed class ContentItem : AggregateRoot<Guid>, ITenantOwned
     public DateTimeOffset? ArchivedAt { get; private set; }
     public bool IsArchived => ArchivedAt is not null;
 
+    /// <summary>When the task of its assignee is due, as the workflow set it; null when it has no deadline.</summary>
+    public DateTimeOffset? DueAt { get; private set; }
+
+    /// <summary>
+    /// The lock (<see cref="TakeLock"/>): its holder, the run it was taken for, since when, and when it expires without
+    /// activity. An expired lock counts as none: read it through <see cref="ActiveLock"/>.
+    /// </summary>
+    public string? LockedBy { get; private set; }
+    public string? LockRunId { get; private set; }
+    public DateTimeOffset? LockedAt { get; private set; }
+    public DateTimeOffset? LockExpiresAt { get; private set; }
+    /// <summary>
+    /// Counts every change of the lock. A second concurrency token, so that a save made while the lock changed loses. The lock
+    /// itself changes no <see cref="Version"/>: an editor's token stays good while the lock is taken and refreshed.
+    /// </summary>
+    public int LockStamp { get; private set; }
+
     public IReadOnlyList<ContentRevision> Revisions => _revisions;
     public IReadOnlyList<ContentHistoryEntry> History => _history;
 
@@ -156,6 +173,7 @@ public sealed class ContentItem : AggregateRoot<Guid>, ITenantOwned
         if (current.Key != Stage) throw new DomainException($"The content is in stage '{Stage}', not '{current.Key}'.");
         var node = values with { NodeId = NodeId };
         if (JsonSerializer.Serialize(node, PostJson.Options) == ValuesJson) return false;
+        RequireUnlocked(actor, now);
         SetValues(actor, node, now);
         Change(actor, "edited", now, $"revision {Revision}");
         Emit(FeedEventTypes.ContentChanged, actor, now);
@@ -170,6 +188,7 @@ public sealed class ContentItem : AggregateRoot<Guid>, ITenantOwned
     public void Act(string actor, PipelineAction action, string? note, DateTimeOffset now)
     {
         RequireActive(action.Key);
+        RequireUnlocked(actor, now);
         if (!action.From.Contains(Stage)) throw new DomainException($"Cannot {action.Key} a content in stage '{Stage}'.");
         note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
         if (action.RequiresNote && note is null) throw new DomainException($"'{action.Key}' needs a note.");
@@ -186,6 +205,7 @@ public sealed class ContentItem : AggregateRoot<Guid>, ITenantOwned
     public void Assign(string actor, string? sectionId, string? assigneeId, DateTimeOffset now)
     {
         RequireActive("assign");
+        RequireUnlocked(actor, now);
         // A content of a unit has no section any more (the unit replaced it): a legacy section id given with it is dropped.
         var previous = AssigneeId;
         SectionId = UnitId is null ? Optional(sectionId) : null;
@@ -194,6 +214,18 @@ public sealed class ContentItem : AggregateRoot<Guid>, ITenantOwned
         Change(actor, "assigned", now, detail);
         Emit(FeedEventTypes.ContentAssigned, actor, now, detail);
         RaiseWorkItem(ContentWorkItemChange.Assigned, Stage, previous);
+    }
+
+    /// <summary>
+    /// A workflow's task: the assignee (the section stays) and when it is due, as one change whose work-item event carries
+    /// the deadline.
+    /// </summary>
+    public void AssignTask(string actor, string? assigneeId, DateTimeOffset? dueAt, DateTimeOffset now)
+    {
+        RequireActive("assign");
+        RequireUnlocked(actor, now);
+        DueAt = dueAt?.ToUniversalTime();
+        Assign(actor, SectionId, assigneeId, now);
     }
 
     /// <summary>
@@ -206,6 +238,7 @@ public sealed class ContentItem : AggregateRoot<Guid>, ITenantOwned
         RequireActive("give to a unit");
         var path = UnitPathRules.Require(unitId, unitPath);
         if (unitId == UnitId && path == UnitPath && (unitId is null || SectionId is null)) return false;
+        RequireUnlocked(actor, now);
         var detail = unitId is null ? null : UnitPathRules.Id(unitId.Value);
         Change(actor, unitId is null ? "unit removed" : "unit set", now, detail, () =>
         {
@@ -242,10 +275,100 @@ public sealed class ContentItem : AggregateRoot<Guid>, ITenantOwned
         return true;
     }
 
+    /// <summary>The lock that holds now, if any.</summary>
+    public ContentLock? ActiveLock(DateTimeOffset now) =>
+        LockedBy is { } holder && LockExpiresAt is { } expires && expires > now
+            ? new ContentLock(holder, LockRunId ?? "", LockedAt ?? now, expires)
+            : null;
+
+    /// <summary>Refuses a change by anyone but the holder while it is locked.</summary>
+    public void RequireUnlocked(string actor, DateTimeOffset now)
+    {
+        if (ActiveLock(now) is { } held && held.HolderId != actor) throw new DomainException(LockedMessage(held));
+    }
+
+    public static string LockedMessage(ContentLock held) =>
+        $"This content is locked by {held.HolderId} until {held.ExpiresAt.UtcDateTime:yyyy-MM-dd'T'HH:mm:ss'Z'}.";
+
+    /// <summary>
+    /// Locks it for <paramref name="holder"/> and the run, for <paramref name="lifetime"/> without activity. Taking it again
+    /// refreshes it. Refused while someone else holds it. Who may is the caller's check.
+    /// </summary>
+    public void TakeLock(string holder, string runId, DateTimeOffset now, TimeSpan lifetime)
+    {
+        RequireActive("lock");
+        holder = Require(holder, "a lock holder");
+        runId = Require(runId, "a run");
+        RequireUnlocked(holder, now);
+        if (ActiveLock(now) is { } held && held.RunId == runId)
+        {
+            RefreshLock(holder, now, lifetime);
+            return;
+        }
+        // A lock that expired and was not swept yet ends in the history before the new one starts.
+        if (LockedBy is not null) ReleaseLock("system", "expired", now);
+        LockedBy = holder;
+        LockRunId = runId;
+        LockedAt = now;
+        LockExpiresAt = now + lifetime;
+        LockStamp++;
+        Record(holder, "locked", now, $"run {runId}");
+        Emit(FeedEventTypes.ContentLockChanged, holder, now, "locked");
+    }
+
+    /// <summary>The holder is still working: the lock lasts <paramref name="lifetime"/> from now. Raises nothing.</summary>
+    public void RefreshLock(string holder, DateTimeOffset now, TimeSpan lifetime)
+    {
+        if (ActiveLock(now) is not { } held || held.HolderId != holder)
+            throw new DomainException("You no longer hold the lock of this content.");
+        LockExpiresAt = now + lifetime;
+        LockStamp++;
+    }
+
+    /// <summary>Releases the lock (expired or not), keeping why in the history. False when it had none.</summary>
+    public bool ReleaseLock(string actor, string reason, DateTimeOffset now)
+    {
+        if (LockedBy is not { } holder) return false;
+        LockedBy = null;
+        LockRunId = null;
+        LockedAt = null;
+        LockExpiresAt = null;
+        LockStamp++;
+        Record(actor, "unlocked", now, $"{reason} (held by {holder})");
+        Emit(FeedEventTypes.ContentLockChanged, actor, now, $"unlocked: {reason}");
+        return true;
+    }
+
+    /// <summary>
+    /// After a step of <paramref name="actor"/>: handing the content in (a stage that waits for review, or accepts it) ends
+    /// their own lock.
+    /// </summary>
+    public void ReleaseIfHandedIn(string actor, PipelineDefinition pipeline, DateTimeOffset now)
+    {
+        if (LockedBy == actor && pipeline.FindStage(Stage)?.Kind is StageKind.Review or StageKind.Accepted)
+            ReleaseLock(actor, "submitted", now);
+    }
+
+    /// <summary>
+    /// Sets when the assignee's task is due (the workflow's deadline), or none, and tells the lists of work items. False when
+    /// nothing changes.
+    /// </summary>
+    public bool SetDue(string actor, DateTimeOffset? dueAt, DateTimeOffset now)
+    {
+        RequireActive("set the deadline of");
+        var due = dueAt?.ToUniversalTime();
+        if (due == DueAt) return false;
+        RequireUnlocked(actor, now);
+        Change(actor, "deadline set", now, due?.ToString("O"), () => DueAt = due);
+        RaiseWorkItem(ContentWorkItemChange.Assigned, Stage, AssigneeId);
+        return true;
+    }
+
     /// <summary>Takes it out of the library: no new post can use it and nobody works on it; the posts that use it keep it.</summary>
     public void Archive(string actor, DateTimeOffset now)
     {
         RequireActive("archive");
+        ReleaseLock(actor, "archived", now);
         Change(actor, "archived", now, null, () => ArchivedAt = now);
         Emit(FeedEventTypes.ContentArchived, actor, now);
         Raise(new ContentWorkItemRemoved(Id, "archived", UnitPath));
@@ -289,7 +412,7 @@ public sealed class ContentItem : AggregateRoot<Guid>, ITenantOwned
 
     /// <summary>The work item it is to other modules (its stage is the state): raised on a move and on an assignment.</summary>
     private void RaiseWorkItem(ContentWorkItemChange change, string previousStage, string? previousAssignee) =>
-        Raise(new ContentWorkItemChanged(change, Id, Title, Stage, previousStage, AssigneeId, previousAssignee, UnitId, UnitPath));
+        Raise(new ContentWorkItemChanged(change, Id, Title, Stage, previousStage, AssigneeId, previousAssignee, UnitId, UnitPath, DueAt));
 
     private void RequireActive(string what)
     {
@@ -317,6 +440,9 @@ public sealed class ContentItem : AggregateRoot<Guid>, ITenantOwned
 
     private static string? Optional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }
+
+/// <summary>A content's lock as it holds now.</summary>
+public sealed record ContentLock(string HolderId, string RunId, DateTimeOffset Since, DateTimeOffset ExpiresAt);
 
 /// <summary>One revision of a content's values (the version history). Append-only.</summary>
 public sealed class ContentRevision : EntityBase<int>

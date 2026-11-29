@@ -45,6 +45,12 @@ public static class ContentEventTypes
     public const string ContentAssigned = "content.content-assigned.v1";
     /// <summary><see cref="ContentFeedEvent"/> of feed type <c>content.archived</c>.</summary>
     public const string ContentArchived = "content.content-archived.v1";
+    /// <summary>
+    /// <see cref="ContentFeedEvent"/> of feed type <c>content.lock-changed</c>: a content was locked or unlocked for a
+    /// workflow run (its detail says which, and why). Refreshing a lock raises nothing.
+    /// </summary>
+    public const string ContentLockChanged = "content.content-lock-changed.v1";
+
     /// <summary><see cref="ContentFeedEvent"/> of feed type <c>content.deleted</c>.</summary>
     public const string ContentDeleted = "content.content-deleted.v1";
     /// <summary><see cref="ContentValidationFailed"/>: DynamicFields refused a content or a post (the action was refused with 422).</summary>
@@ -71,6 +77,7 @@ public static class ContentEventTypes
         ["content.assigned"] = ContentAssigned,
         ["content.archived"] = ContentArchived,
         ["content.deleted"] = ContentDeleted,
+        ["content.lock-changed"] = ContentLockChanged,
         ["content.attached"] = ContentAttached,
         ["content.detached"] = ContentDetached,
         ["post.changed"] = PostChanged,
@@ -82,6 +89,7 @@ public static class ContentEventTypes
     [
         PostCreated, PostChanged, PostStateChanged, ContentAttached, ContentDetached, PostCategoriesChanged, PostUnitChanged,
         ContentCreated, ContentChanged, ContentStateChanged, ContentAssigned, ContentArchived, ContentDeleted, ValidationFailed,
+        ContentLockChanged,
         WorkItemAssigned, WorkItemStateChanged, WorkItemRemoved, PostPublished, PostUpdated, PostUnpublished
     ];
 

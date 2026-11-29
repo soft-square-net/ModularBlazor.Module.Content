@@ -11,7 +11,7 @@ public enum ContentWorkItemChange { Assigned, StateChanged }
 /// adds <c>content.work-item-state-changed.v1</c> or <c>content.work-item-assigned.v1</c> to the outbox of the same save.
 /// </summary>
 public sealed record ContentWorkItemChanged(ContentWorkItemChange Change, Guid ContentId, string Title, string Stage, string PreviousStage,
-    string? AssigneeId, string? PreviousAssigneeId, Guid? UnitId, string? UnitPath) : IDomainEvent;
+    string? AssigneeId, string? PreviousAssigneeId, Guid? UnitId, string? UnitPath, DateTimeOffset? DueAt = null) : IDomainEvent;
 
 /// <summary>
 /// Raised by <see cref="ContentItem"/> when it is archived or deleted: it leaves the work, and a handler adds

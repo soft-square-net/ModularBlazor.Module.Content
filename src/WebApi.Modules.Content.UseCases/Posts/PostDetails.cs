@@ -12,7 +12,8 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts;
 
 /// <summary>Reads one Post as the caller may see it, and maps it to <see cref="PostDetail"/>.</summary>
 public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<ContentItem> contents, PostAccess access, IOptions<ContentOptions> options,
-    PostKindRules kinds, AssignmentRights rights, PostEditors editors, PostTranslators translators)
+    PostKindRules kinds, AssignmentRights rights, PostEditors editors, PostTranslators translators, WorkflowSwitch workflow,
+    ContentLockViews locks)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -26,7 +27,7 @@ public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<Co
         var ids = post.ContentLinks.Select(c => c.ContentId).ToList();
         var items = ids.Count == 0 ? [] : (await contents.ListAsync(new ContentsByIdsSpec(ids), ct) ?? []).ToDictionary(c => c.Id);
         var prefix = await kinds.UrlPrefixOrNullAsync(post.PostKind, ct) ?? post.PublishedUrlPrefix;
-        return ToDetail(post, items, prefix, await ActionsAsync(post, ct));
+        return ToDetail(post, items, await locks.ViewsAsync(items.Values, ct), prefix, await ActionsAsync(post, ct));
     }
 
     /// <summary>
@@ -38,7 +39,7 @@ public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<Co
         // Publishing and scheduling ask the same of the same states.
         var publish = post.CanBePublished && (await access.RequirePublisherAsync(post, ct)).IsSuccess;
         var edit = (await editors.RequireEditAsync(post, ct)).IsSuccess;
-        return new PostActions(
+        var actions = new PostActions(
             Accept: post.CanBeAccepted && (await rights.RequireAcceptAsync(post, ct)).IsSuccess,
             Assign: post.CanBeAssigned && (await rights.RequireAssignAsync(post, ct)).IsSuccess,
             Return: post.CanBeReturned && (await rights.RequireReturnAsync(post, ct)).IsSuccess,
@@ -55,7 +56,23 @@ public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<Co
             AddContent: edit && await access.HasAsync(ContentPermissions.Author,
                 [AccessScope.Press(post.PressId), AccessScope.Category(post.PrimaryCategoryId)], ct),
             Unpublish: post.CanBeUnpublished && await access.HasAsync(ContentPermissions.Publish, post.Scopes, ct));
+        // A post of a run moves only through the run; taking it down stays.
+        return await workflow.OwnsAsync(post, ct)
+            ? actions with
+            {
+                Accept = false, Assign = false, Return = false, Submit = false, Approve = false, Publish = false, Schedule = false,
+                Unschedule = false
+            }
+            : actions;
     }
+
+    /// <summary>
+    /// Whether the caller may see the post, as its pages decide it, and the post is bound to this run (the platform's
+    /// run-record check).
+    /// </summary>
+    public async Task<bool> SeesRunAsync(int id, string runId, CancellationToken ct) =>
+        await reader.FirstOrDefaultAsync(new PostByIdReadSpec(id), ct) is { } post && await SeesAsync(post, ct)
+        && string.Equals(post.RunId, runId, StringComparison.Ordinal);
 
     /// <summary>Whether the caller may see the post (for its feed).</summary>
     public async Task<bool> SeesAsync(int id, CancellationToken ct) =>
@@ -74,13 +91,15 @@ public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<Co
             ? PostDocument.FromLegacy(title, body)
             : JsonSerializer.Deserialize<PostDocument>(json, Json) ?? throw new InvalidOperationException(invalidMessage);
 
-    private static PostContentDto ToDto(PostContent link, ContentItem? c) => c is null
-        ? new(link.ContentId, link.Order, link.Required, link.PinnedRevision, "", "", 0, "", null, null, 0, null, null, 0, true, false, null, "")
+    private static PostContentDto ToDto(PostContent link, ContentItem? c, ContentLockDto? held) => c is null
+        ? new(link.ContentId, link.Order, link.Required, link.PinnedRevision, "", "", 0, "", null, null, 0, null, null, 0, true, false, null, "",
+            null, null)
         : new(link.ContentId, link.Order, link.Required, link.PinnedRevision, c.NodeId, c.FieldKey, c.FieldVersion, c.Stage, c.SectionId,
             c.AssigneeId, c.Revision, c.AcceptedRevision, c.ReviewNote, c.Version, c.IsArchived,
-            link.PinnedRevision is { } pinned && c.AcceptedRevision is { } accepted && accepted > pinned, c.UnitId, c.Title);
+            link.PinnedRevision is { } pinned && c.AcceptedRevision is { } accepted && accepted > pinned, c.UnitId, c.Title, c.DueAt, held);
 
-    private PostDetail ToDetail(Post a, IReadOnlyDictionary<Guid, ContentItem> items, string? urlPrefix, PostActions actions) => new(a.Id, a.PostKind, a.PressId, a.PrimaryCategoryId, a.Title, a.Body, a.OwnerId, a.State, a.Version,
+    private PostDetail ToDetail(Post a, IReadOnlyDictionary<Guid, ContentItem> items, IReadOnlyDictionary<Guid, ContentLockDto> held,
+        string? urlPrefix, PostActions actions) => new(a.Id, a.PostKind, a.PressId, a.PrimaryCategoryId, a.Title, a.Body, a.OwnerId, a.State, a.Version,
         a.CreatedAt, a.UpdatedAt, a.SubmittedAt, a.OwnerMayEdit(access.Now, options.Value.OwnerEditWindow), a.AcceptedBy,
         a.AcceptedAt, a.AcceptedShiftId, a.AssigneeId,
         a.ReviewerId, a.ScheduledFor, a.ScheduledBy, a.PublishedAt, a.PublishedBy,
@@ -89,7 +108,7 @@ public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<Co
         a.StablePublicId, Permalink(a.StablePublicId), a.SchemaId, a.SchemaVersion,
         ReadDocument(a.DocumentJson, a.Title, a.Body, $"Post {a.Id} has an invalid document."),
         a.Translations,
-        a.Contents.Select(link => ToDto(link, items.GetValueOrDefault(link.ContentId))).ToList(),
+        a.Contents.Select(link => ToDto(link, items.GetValueOrDefault(link.ContentId), held.GetValueOrDefault(link.ContentId))).ToList(),
         a.Slugs.OrderBy(s => s.Culture).ToDictionary(s => s.Culture, s => s.Slug),
-        urlPrefix, a.CanonicalPath(), a.Categories, a.UnitId, a.UnitPath, actions);
+        urlPrefix, a.CanonicalPath(), a.Categories, a.UnitId, a.UnitPath, actions, a.RunId);
 }

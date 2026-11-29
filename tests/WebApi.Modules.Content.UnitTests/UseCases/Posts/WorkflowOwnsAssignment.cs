@@ -80,7 +80,7 @@ public class WorkflowOwnsAssignment
                 _fixture.Store.Posts.Add(draft);
             }
             var before = content.Version;
-            var assigned = await new AssignContentHandler(_fixture.ContentChanges, _fixture.ContentAccess, _fixture.AssignContentRights(rights))
+            var assigned = await new AssignContentHandler(_fixture.ContentChanges, _fixture.ContentAccess, _fixture.AssignContentRights(rights), _fixture.Workflow, _fixture.Store, _fixture.Options)
                 .Handle(new AssignContentCommand(content.Id, before, null, "writer-2"), Ct);
             return (assigned.Status, string.Join(" ", assigned.Errors), content.Version != before);
         }
@@ -99,13 +99,13 @@ public class WorkflowOwnsAssignment
         var version = post.Version;
         var result = step switch
         {
-            Step.Accept => await new AcceptPostHandler(_fixture.Changes, _fixture.PostAccess, rights)
+            Step.Accept => await new AcceptPostHandler(_fixture.Changes, _fixture.PostAccess, rights, _fixture.Workflow)
                 .Handle(new AcceptPostCommand(7, version, PostBuilder.Shift), Ct),
-            Step.Assign => await new AssignPostHandler(_fixture.Changes, _fixture.PostAccess, rights, _fixture.ReviewShifts)
+            Step.Assign => await new AssignPostHandler(_fixture.Changes, _fixture.PostAccess, rights, _fixture.ReviewShifts, _fixture.Workflow)
                 .Handle(new AssignPostCommand(7, version, PostBuilder.Reviewer), Ct),
-            Step.Transfer => await new TransferPostHandler(_fixture.Changes, _fixture.PostAccess, rights)
+            Step.Transfer => await new TransferPostHandler(_fixture.Changes, _fixture.PostAccess, rights, _fixture.Workflow)
                 .Handle(new TransferPostCommand(7, version, PostBuilder.Shift), Ct),
-            _ => await new ReturnPostHandler(_fixture.Changes, _fixture.PostAccess, rights)
+            _ => await new ReturnPostHandler(_fixture.Changes, _fixture.PostAccess, rights, _fixture.Workflow)
                 .Handle(new ReturnPostCommand(7, version, "Fix the headline."), Ct)
         };
         return (result.Status, string.Join(" ", result.Errors), post.Version != version);
@@ -170,7 +170,7 @@ public class WorkflowOwnsAssignment
         WithId(post, 7);
         post.FollowWorkflowProject(Guid.NewGuid(), ended: false);
         _fixture.Stored(post);
-        var result = await new ReturnPostHandler(_fixture.Changes, _fixture.PostAccess, Rights(true))
+        var result = await new ReturnPostHandler(_fixture.Changes, _fixture.PostAccess, Rights(true), _fixture.Workflow)
             .Handle(new ReturnPostCommand(7, post.Version, "Fix the headline."), Ct);
         return (result, post);
     }
@@ -227,7 +227,7 @@ public class WorkflowOwnsAssignment
         if (project) post.FollowWorkflowProject(Guid.NewGuid(), ended: false);
         _fixture.Stored(post);
 
-        var result = await new ReturnPostHandler(_fixture.Changes, _fixture.PostAccess, Rights(workflowOwns))
+        var result = await new ReturnPostHandler(_fixture.Changes, _fixture.PostAccess, Rights(workflowOwns), _fixture.Workflow)
             .Handle(new ReturnPostCommand(7, post.Version, null), Ct);
 
         result.Status.ShouldBe(ResultStatus.Forbidden);
@@ -257,7 +257,7 @@ public class WorkflowOwnsAssignment
         WithId(post, 7);
         _fixture.Stored(post);
 
-        var result = await new AssignPostHandler(_fixture.Changes, _fixture.PostAccess, Rights(true), _fixture.ReviewShifts)
+        var result = await new AssignPostHandler(_fixture.Changes, _fixture.PostAccess, Rights(true), _fixture.ReviewShifts, _fixture.Workflow)
             .Handle(new AssignPostCommand(7, post.Version, "someone-off-shift"), Ct);
 
         result.Status.ShouldBe(ResultStatus.Conflict);

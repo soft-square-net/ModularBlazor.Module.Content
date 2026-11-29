@@ -39,6 +39,22 @@ public sealed class ContentAccess(PostAccess access)
         return false;
     }
 
+    /// <summary>
+    /// <see cref="MatchesAsync"/> for this user: the caller with their own rights, or another person (a workflow command's
+    /// decider) with their grants.
+    /// </summary>
+    public async Task<bool> UserMatchesAsync(ContentItem content, IReadOnlyList<string> who, string userId, CancellationToken ct)
+    {
+        if (userId == Me) return await MatchesAsync(content, who, ct);
+        foreach (var token in who)
+        {
+            if (content.Matches(token, userId)) return true;
+            if (token is PipelineDefinition.Assignee or PipelineDefinition.Creator) continue;
+            if (await access.UserHasAsync(userId, token, content.Scopes, ct)) return true;
+        }
+        return false;
+    }
+
     public async Task<Result> RequireAsync(ContentItem content, IReadOnlyList<string> who, string what, CancellationToken ct) =>
         await MatchesAsync(content, who, ct) ? Result.Success() : Result.Forbidden($"You may not {what} ({string.Join(" or ", who)}).");
 

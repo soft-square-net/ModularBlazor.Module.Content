@@ -11,7 +11,8 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.PublishDue;
 /// and is published by a later run. Nothing needs to call this: the module's clock publishes due posts
 /// (<c>Clock.DuePublishing</c>). It remains for posts the clock can't publish.
 /// </summary>
-public sealed class PublishDuePostsHandler(IRepository<Post> posts, PostAccess access, PostContents contents, PostKindRules kinds)
+public sealed class PublishDuePostsHandler(IRepository<Post> posts, PostAccess access, PostContents contents, PostKindRules kinds,
+    WorkflowSwitch workflow)
     : ICommandHandler<PublishDuePostsCommand, Result<IReadOnlyList<int>>>
 {
     public async ValueTask<Result<IReadOnlyList<int>>> Handle(PublishDuePostsCommand command, CancellationToken ct)
@@ -23,7 +24,7 @@ public sealed class PublishDuePostsHandler(IRepository<Post> posts, PostAccess a
         var published = new List<int>();
         foreach (var post in await posts.ListAsync(new DueScheduledSpec(access.Now), ct))
         {
-            if (!post.IsDue(access.Now)) continue;
+            if (!post.IsDue(access.Now) || await workflow.OwnsAsync(post, ct)) continue; // a run publishes its own posts
             var kind = await kinds.ForPublishingAsync(post, ct);
             if (!kind.IsSuccess) continue; // logged by the rules when DynamicFields is down; retried by the next run
             var document = post.ContentLinks.Count == 0 ? null : await contents.PinnedDocumentAsync(post, ct);

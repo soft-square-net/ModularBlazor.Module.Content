@@ -13,4 +13,9 @@ public sealed class Press : AggregateRoot<string>, ITenantOwned
     public static Press Create(string id, string name) => new() { Id = Slugs.Require(id, "press"), Name = Names.Require(name, "press") };
 
     public void Rename(string name) => Name = Names.Require(name, "press");
+
+    /// <summary>How long the press gives a task, in minutes, where a section sets nothing else; null: the system default.</summary>
+    public int? ProcessingMinutes { get; private set; }
+
+    public void SetProcessingMinutes(int? minutes) => ProcessingMinutes = ProcessingTimeRules.Require(minutes);
 }

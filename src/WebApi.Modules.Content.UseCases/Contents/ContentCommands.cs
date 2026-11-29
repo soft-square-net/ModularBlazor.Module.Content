@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Options;
 using soft.square.net.WebApi.Modules.Content.Core.CategoryAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
@@ -122,6 +123,7 @@ public sealed class ActOnContentHandler(ContentChanges changes, ContentAccess ac
             var valid = await validation.CheckContentAsync(content, pipeline, action, ct);
             if (!valid.IsSuccess) return valid;
             content.Act(access.Me, action, command.Note, access.Now);
+            content.ReleaseIfHandedIn(access.Me, pipeline, access.Now);
             return Result.Success();
         }, ct);
 }
@@ -133,6 +135,17 @@ public sealed class ActOnContentHandler(ContentChanges changes, ContentAccess ac
 /// </summary>
 public sealed class ContentAssignmentRights(ContentAccess access, AssignmentRights rights, IContentStore store)
 {
+    /// <summary>
+    /// The workflow engine files and assigns the contents of a run's post through the workflow commands, which check the run:
+    /// these routes refuse it while the tenant's workflow commands are on.
+    /// </summary>
+    public static async Task<Result> RequireNotEngineAsync(ContentItem content, ContentAccess access, WorkflowSwitch workflow,
+        IContentStore store, ContentOptions options, CancellationToken ct) =>
+        access.Me == options.Workflow.ServiceSubject && await workflow.OnAsync(ct)
+        && await store.IsRunContentAsync(content.Id, content.OriginPostId, ct)
+            ? Result.Conflict("This content belongs to a post of a workflow run: file and assign it with the post's workflow commands.")
+            : Result.Success();
+
     public async Task<Result> RequireAsync(ContentItem content, CancellationToken ct)
     {
         var managed = rights.WorkflowOwns && await store.IsWorkflowContentAsync(content.Id, content.OriginPostId, ct);
@@ -147,7 +160,8 @@ public sealed class ContentAssignmentRights(ContentAccess access, AssignmentRigh
 /// </summary>
 public sealed record AssignContentCommand(Guid Id, int Version, string? SectionId, string? AssigneeId) : ICommand<Result<ContentDetail>>;
 
-public sealed class AssignContentHandler(ContentChanges changes, ContentAccess access, ContentAssignmentRights rights)
+public sealed class AssignContentHandler(ContentChanges changes, ContentAccess access, ContentAssignmentRights rights,
+    WorkflowSwitch workflow, IContentStore store, IOptions<ContentOptions> options)
     : ICommandHandler<AssignContentCommand, Result<ContentDetail>>
 {
     public async ValueTask<Result<ContentDetail>> Handle(AssignContentCommand command, CancellationToken ct) =>
@@ -155,6 +169,8 @@ public sealed class AssignContentHandler(ContentChanges changes, ContentAccess a
         {
             var allowed = await rights.RequireAsync(content, ct);
             if (!allowed.IsSuccess) return allowed;
+            var manual = await ContentAssignmentRights.RequireNotEngineAsync(content, access, workflow, store, options.Value, ct);
+            if (!manual.IsSuccess) return manual;
             content.Assign(access.Me, command.SectionId, command.AssigneeId, access.Now);
             return Result.Success();
         }, ct);

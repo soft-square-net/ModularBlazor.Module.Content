@@ -10,6 +10,7 @@ using soft.square.net.WebApi.Modules.Content.UseCases.Events;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Kinds;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Translate;
 using soft.square.net.WebApi.Modules.Content.UseCases.Validation;
+using soft.square.net.WebApi.Modules.Content.UseCases.Workflow;
 
 namespace soft.square.net.WebApi.Modules.Content.UnitTests.UseCases.Posts;
 
@@ -35,6 +36,9 @@ public sealed class PostFixture
     public PostKindRules Kinds { get; }
 
     public PostAccess PostAccess { get; }
+    /// <summary>The tenant's switch, read afresh each time so that a test may turn it on (<c>Store.CommandsOn()</c>).</summary>
+    public WorkflowSwitch Workflow => new(Store);
+    public ContentLockViews Locks => new(PostAccess, Workflow);
     public PostDetails Details { get; }
     public PostChanges Changes { get; }
     public ContentPipelines Pipelines { get; }
@@ -57,7 +61,7 @@ public sealed class PostFixture
         Editors = new PostEditors(PostAccess, Options);
         // Reads the settings when it is asked, so a test may switch the workflow's ownership on.
         Details = new PostDetails(Reader, ContentReader, PostAccess, Options, Kinds, new AssignmentRights(PostAccess, Options), Editors,
-            new PostTranslators(PostAccess, Options));
+            new PostTranslators(PostAccess, Options), Workflow, Locks);
         Changes = new PostChanges(Posts, Details);
         ReviewShifts = new ReviewShifts(Grants, Clock);
         Pipelines = new ContentPipelines(Store);
@@ -67,7 +71,7 @@ public sealed class PostFixture
         Desk = new DeskPublishing(PostContents, Pipelines, ContentAccess);
         Editing = new PostContentEditing(Store, PostContents, Editors, ContentAccess);
         ContentDetails = new ContentDetails(ContentReader, ContentAccess, Pipelines,
-            AssignContentRights(new AssignmentRights(PostAccess, Options)));
+            AssignContentRights(new AssignmentRights(PostAccess, Options)), Locks);
         ContentChanges = new ContentChanges(Store, ContentAccess, ContentDetails);
         Publisher = new ContentEventPublisher(Events);
         Store.Publisher = Publisher;

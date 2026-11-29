@@ -15,6 +15,7 @@ using soft.square.net.WebApi.Modules.Content.Core.PipelineAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate.Specifications;
 using soft.square.net.WebApi.Modules.Content.Core.PressAggregate;
+using soft.square.net.WebApi.Modules.Content.Core.WorkflowAggregate;
 using soft.square.net.WebApi.Modules.Content.Infrastructure.Data;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.ListPublished;
 
@@ -37,6 +38,8 @@ namespace soft.square.net.WebApi.Modules.Content.MigrationTests;
 /// (rejected → returned in both);</item>
 /// <item>the newsroom cutover: its queries translate, a create key is written once, and the clock's try-lock is held by
 /// one at a time;</item>
+/// <item>runs, content locks (racing changes of one lock), the workflow commands and the processing times: their
+/// queries translate on this engine, a run belongs to one post and a command is recorded once;</item>
 /// <item>the integration outbox and inbox tables exist (Content publishes and subscribes);</item>
 /// <item>every migration's Down runs (down to an empty schema), and every Up again.</item>
 /// </list>
@@ -235,6 +238,9 @@ public abstract class MigrationHarness
         // 5d. The public addresses: their queries translate on this engine, and the backfill records them.
         await AddressesAsync(connection);
 
+        // 5e. Runs, content locks, the workflow commands and the processing times.
+        await WorkflowAsync(connection);
+
         // 6. Every Down, then every Up again.
         await using (var context = Context(connection))
         {
@@ -242,6 +248,73 @@ public abstract class MigrationHarness
             (await context.Database.GetAppliedMigrationsAsync(Ct)).ShouldBeEmpty();
             await context.Database.MigrateAsync(Ct);
             (await context.Database.GetPendingMigrationsAsync(Ct)).ShouldBeEmpty();
+        }
+    }
+
+    private async Task WorkflowAsync(string connection)
+    {
+        int postId;
+        Guid contentId;
+        var project = Guid.NewGuid();
+        var lifetime = TimeSpan.FromMinutes(30);
+        await using (var context = Context(connection))
+        {
+            // The earlier posts have no run: many nulls in the unique index.
+            (await context.Posts.CountAsync(p => p.RunId == null, Ct)).ShouldBeGreaterThan(1);
+            var content = await context.Contents.SingleAsync(Ct);
+            contentId = content.Id;
+            content.SetDue("elsa-workflows", Now.AddHours(4), Now);
+            content.TakeLock("writer-1", "run-1", Now, lifetime);
+            var category = await context.Categories.SingleAsync(c => c.Id == "politics", Ct);
+            var post = Post.Create("owner-1", category, "A run's post", "", Now, contents: [new ContentRef(contentId)]);
+            post.FollowWorkflowProject(project, ended: false);
+            post.BindRun("elsa-workflows", "run-1", project, Now);
+            context.Add(post);
+            var store = new ContentStore(context);
+            store.Add(WorkflowSettings.Create(true, "admin", Now));
+            store.Add(SectionProcessingTime.Create("daily", Desk, 90, "chief", Now));
+            await store.SaveChangesAsync(Ct);
+            postId = post.Id;
+        }
+        await using (var context = Context(connection))
+        {
+            var store = new ContentStore(context);
+            (await store.WorkflowSettingsAsync(Ct))!.CommandsOnly.ShouldBeTrue();
+            (await store.SectionTimesAsync("daily", Ct)).ShouldHaveSingleItem().Minutes.ShouldBe(90);
+            (await store.LockingRunAsync(contentId, null, null, Ct)).ShouldBe("run-1");
+            (await store.IsRunContentAsync(contentId, null, Ct)).ShouldBeTrue();
+            (await store.LockedByAsync("writer-1", Ct)).ShouldHaveSingleItem().DueAt.ShouldBe(Now.AddHours(4));
+            (await store.LockedByRunAsync("run-1", Ct)).ShouldHaveSingleItem();
+            (await store.LockedAsync(Ct)).ShouldHaveSingleItem();
+            (await store.ExpiredLockIdsAsync(Now.AddMinutes(29), 10, Ct)).ShouldBeEmpty();
+            (await store.ExpiredLockIdsAsync(Now.AddMinutes(31), 10, Ct)).ShouldBe([contentId]);
+        }
+        // Of two racing changes of one lock, one loses.
+        await using (var first = Context(connection))
+        await using (var second = Context(connection))
+        {
+            var a = await first.Contents.SingleAsync(Ct);
+            var b = await second.Contents.SingleAsync(Ct);
+            a.ReleaseLock("writer-1", "released", Now);
+            b.RefreshLock("writer-1", Now.AddMinutes(1), lifetime);
+            await first.SaveChangesAsync(Ct);
+            await Should.ThrowAsync<DbUpdateConcurrencyException>(() => second.SaveChangesAsync(Ct));
+        }
+        // A command is recorded once; a run belongs to one post.
+        WorkflowCommandRecord Record() => new(postId, "cmd-1", "hash", "run-1", "mark-processed", null, "elsa-workflows", null, null, Now);
+        await using (var context = Context(connection))
+            (await new ContentStore(context).SaveCommandAsync(Record(), Ct)).ShouldBeTrue();
+        await using (var context = Context(connection))
+            (await new ContentStore(context).SaveCommandAsync(Record(), Ct)).ShouldBeFalse();
+        await using (var context = Context(connection))
+        {
+            var otherProject = Guid.NewGuid();
+            var category = await context.Categories.SingleAsync(c => c.Id == "politics", Ct);
+            var twin = Post.Create("owner-1", category, "The same run", "", Now);
+            twin.FollowWorkflowProject(otherProject, ended: false);
+            twin.BindRun("elsa-workflows", "run-1", otherProject, Now);
+            context.Add(twin);
+            await Should.ThrowAsync<DbUpdateException>(() => context.SaveChangesAsync(Ct));
         }
     }
 

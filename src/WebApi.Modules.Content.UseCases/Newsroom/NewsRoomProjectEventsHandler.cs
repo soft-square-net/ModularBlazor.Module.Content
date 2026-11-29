@@ -15,7 +15,8 @@ public sealed record NewsRoomProjectEvent(Guid ProjectId, int? PostId, string? S
 /// that names it with a project, until the project is Killed or Published. Runs in the platform's inbox transaction, so it
 /// never saves.
 /// </summary>
-public sealed class NewsRoomProjectEventsHandler(IContentStore store, ILogger<NewsRoomProjectEventsHandler> log) : IIntegrationEventHandler
+public sealed class NewsRoomProjectEventsHandler(IContentStore store, TimeProvider clock, ILogger<NewsRoomProjectEventsHandler> log)
+    : IIntegrationEventHandler
 {
     public const string Approved = "newsroom.project-approved.v1";
     public const string Reapproved = "newsroom.project-reapproved.v1";
@@ -32,6 +33,12 @@ public sealed class NewsRoomProjectEventsHandler(IContentStore store, ILogger<Ne
             log.LogWarning("Event {Id} ({Type}) names post {Post}, which this tenant does not have", envelope.Id, envelope.Type, postId);
             return;
         }
-        post.FollowWorkflowProject(data.ProjectId, ended: data.State is "Killed" or "Published");
+        var ended = data.State is "Killed" or "Published";
+        post.FollowWorkflowProject(data.ProjectId, ended);
+        if (!ended || post.RunId is not { } runId || post.RunProjectId != data.ProjectId) return;
+        // The run's project is over: its locks end. Once killed, the run may only take things back.
+        if (data.State == "Killed") post.NoteRunKilled(clock.GetUtcNow());
+        foreach (var content in await store.LockedByRunAsync(runId, ct))
+            content.ReleaseLock("system", data.State == "Killed" ? "the project was killed" : "the project was published", clock.GetUtcNow());
     }
 }

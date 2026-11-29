@@ -11,14 +11,17 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts;
 /// </summary>
 public sealed class DeskPublishing(PostContents contents, ContentPipelines pipelines, ContentAccess access)
 {
-    public async Task<PublishPlan> PlanAsync(Post post, CancellationToken ct)
+    /// <param name="actingAs">The person whose decision a workflow command carries out: the contents are accepted by them,
+    /// with their rights. Null: the caller.</param>
+    public async Task<PublishPlan> PlanAsync(Post post, CancellationToken ct, string? actingAs = null)
     {
+        var by = actingAs ?? access.Me;
         var items = await contents.LoadAsync(post, ct);
         var pipeline = await pipelines.CurrentAsync(ct);
         foreach (var content in items.Values.Where(c => !c.IsArchived))
             if (ContentPipelines.StageOf(pipeline, content).Kind == StageKind.Review && pipeline.AcceptFrom(content.Stage) is { } accept
-                && await access.MatchesAsync(content, accept.Who, ct))
-                content.Act(access.Me, accept, null, access.Now);
+                && await access.UserMatchesAsync(content, accept.Who, by, ct))
+                content.Act(by, accept, null, access.Now);
         return await contents.PlanAsync(post, items, ct);
     }
 }

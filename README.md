@@ -42,9 +42,9 @@ dotnet test
 The platform packages come from the soft-square-net GitHub Packages feed, which needs a token to restore even though
 the packages are public: create a personal access token (classic) with `read:packages` and put it in the environment
 as `GITHUB_PACKAGES_TOKEN` (`NuGet.Config` reads it). The platform version is pinned in `global.json` (the Module SDK),
-and the tests use the same one (`tests/Directory.Build.props`). It is **1.0.0-preview.9**, and the host must run
-preview.9 or later: the declared work-item type and the work-item removal need it (and the post live topic needs
-`LiveTopic.AnyOf`). A Platform checkout used for the playground or
+and the tests use the same one (`tests/Directory.Build.props`). It is **1.0.0-preview.11**, and the host must run
+preview.11 or later: the run-record check needs it (as do the declared work-item type, the work-item removal and the
+post live topic's `LiveTopic.AnyOf`). A Platform checkout used for the playground or
 the scripts below must be at that tag or later.
 
 Tools that need the platform's source run from a checkout of
@@ -387,6 +387,12 @@ published earlier stays live. 409 when the post is not scheduled.
 **Repeating a create.** `POST /posts` takes an optional `idempotencyKey` (at most 200 characters), unique in the tenant.
 A repeat by the same user answers with the post made first (the rest of the request is not compared); the key from
 another user is a 409.
+
+## Workflow runs
+
+Posts the workflow engine works on move only through its commands, their contents are locked while someone edits them,
+and each press (and section) has a processing time. All of it is behind a per-tenant switch that is off by default:
+[docs/workflow-runs.md](docs/workflow-runs.md).
 
 ## Work items, checks and events
 

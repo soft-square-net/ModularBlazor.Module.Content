@@ -43,7 +43,7 @@ public class PostChangesChangeAsync
     {
         var post = PostBuilder.Draft(_fixture.Clock.Now);
         _fixture.Stored(post);
-        var handler = new SubmitPostHandler(_fixture.Changes, _fixture.PostAccess);
+        var handler = new SubmitPostHandler(_fixture.Changes, _fixture.PostAccess, _fixture.Workflow);
 
         var result = await handler.Handle(new SubmitPostCommand(1, 0), TestContext.Current.CancellationToken);
 

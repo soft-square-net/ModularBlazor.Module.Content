@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Options;
 using soft.square.net.WebApi.Modules.Content.Core.CategoryAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
@@ -65,8 +66,8 @@ public sealed class ChangePostCategoriesHandler(PostChanges changes, PostAccess 
 /// </summary>
 public sealed record SetPostUnitCommand(int Id, int Version, Guid? UnitId) : ICommand<Result<PostDetail>>;
 
-public sealed class SetPostUnitHandler(PostChanges changes, PostAccess access, UnitRules units, ContentEventPublisher events)
-    : ICommandHandler<SetPostUnitCommand, Result<PostDetail>>
+public sealed class SetPostUnitHandler(PostChanges changes, PostAccess access, UnitRules units, ContentEventPublisher events,
+    WorkflowSwitch workflow) : ICommandHandler<SetPostUnitCommand, Result<PostDetail>>
 {
     public async ValueTask<Result<PostDetail>> Handle(SetPostUnitCommand command, CancellationToken ct) =>
         await changes.ChangeAsync(command.Id, command.Version, async post =>
@@ -74,6 +75,8 @@ public sealed class SetPostUnitHandler(PostChanges changes, PostAccess access, U
             var allowed = await access.RequireAsync(ContentPermissions.UnitAssign, post.Scopes,
                 "put posts in an Organization unit: the workflow does, from the moderator's choice", ct);
             if (!allowed.IsSuccess) return allowed;
+            var manual = await workflow.RequireManualAsync(post, "file", ct);
+            if (!manual.IsSuccess) return manual;
             string? path = null;
             if (command.UnitId is { } unitId)
             {
@@ -93,8 +96,8 @@ public sealed class SetPostUnitHandler(PostChanges changes, PostAccess access, U
 /// </summary>
 public sealed record SetContentUnitCommand(Guid Id, int Version, Guid? UnitId) : ICommand<Result<ContentDetail>>;
 
-public sealed class SetContentUnitHandler(ContentChanges changes, ContentAccess access, UnitRules units)
-    : ICommandHandler<SetContentUnitCommand, Result<ContentDetail>>
+public sealed class SetContentUnitHandler(ContentChanges changes, ContentAccess access, UnitRules units, WorkflowSwitch workflow,
+    IContentStore store, IOptions<ContentOptions> options) : ICommandHandler<SetContentUnitCommand, Result<ContentDetail>>
 {
     public async ValueTask<Result<ContentDetail>> Handle(SetContentUnitCommand command, CancellationToken ct) =>
         await changes.ChangeAsync(command.Id, command.Version, async content =>
@@ -102,6 +105,8 @@ public sealed class SetContentUnitHandler(ContentChanges changes, ContentAccess 
             var allowed = await access.Posts.RequireAsync(ContentPermissions.UnitAssign, content.Scopes,
                 "give contents to an Organization unit: the workflow does", ct);
             if (!allowed.IsSuccess) return allowed;
+            var manual = await ContentAssignmentRights.RequireNotEngineAsync(content, access, workflow, store, options.Value, ct);
+            if (!manual.IsSuccess) return manual;
             string? path = null;
             if (command.UnitId is { } unitId)
             {

@@ -33,6 +33,39 @@ public sealed class ContentOptions
 
     /// <summary>The newsroom workflow's settings (section <c>Content:Newsroom</c>).</summary>
     public NewsroomOptions Newsroom { get; set; } = new();
+
+    /// <summary>The workflow commands (section <c>Content:Workflow</c>).</summary>
+    public WorkflowOptions Workflow { get; set; } = new();
+
+    /// <summary>The content locks (section <c>Content:Locks</c>).</summary>
+    public LockOptions Locks { get; set; } = new();
+
+    /// <summary>The processing times (section <c>Content:Processing</c>).</summary>
+    public ProcessingOptions Processing { get; set; } = new();
+}
+
+/// <summary>Section <c>Content:Workflow</c>. Whether the commands are on is a setting of each tenant, not of the module.</summary>
+public sealed class WorkflowOptions
+{
+    /// <summary>
+    /// The user id of the workflow engine's service client (a client's id is its subject): the only caller of the workflow
+    /// commands, which also needs <c>content.unit.assign</c>. Default <c>elsa-workflows</c>.
+    /// </summary>
+    public string ServiceSubject { get; set; } = "elsa-workflows";
+}
+
+/// <summary>Section <c>Content:Locks</c>.</summary>
+public sealed class LockOptions
+{
+    /// <summary>How long a content's lock lasts without activity. Default 30 minutes.</summary>
+    public TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(30);
+}
+
+/// <summary>Section <c>Content:Processing</c>.</summary>
+public sealed class ProcessingOptions
+{
+    /// <summary>How long a task gets where neither its section nor its press says. Default 24 hours.</summary>
+    public TimeSpan Default { get; set; } = TimeSpan.FromHours(24);
 }
 
 /// <summary>Section <c>Content:Newsroom</c>.</summary>

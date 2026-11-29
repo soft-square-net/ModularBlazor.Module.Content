@@ -36,6 +36,8 @@ public static class InfrastructureServiceExtensions
         services.AddIntegrationHandler<OrgUnitEventsHandler>(OrgUnitEventsHandler.Pattern);
         foreach (var type in NewsRoomProjectEventsHandler.Types)
             services.AddIntegrationHandler<NewsRoomProjectEventsHandler>(type);
+        foreach (var type in soft.square.net.WebApi.Modules.Content.UseCases.Shifts.ShiftLockReleaseHandler.Types)
+            services.AddIntegrationHandler<soft.square.net.WebApi.Modules.Content.UseCases.Shifts.ShiftLockReleaseHandler>(type);
 
         // The module's clock (a hosted service of this container). Its tenants are registered last: migrated and backfilled.
         services.AddSingleton<ContentClockTenants>();

@@ -146,7 +146,7 @@ public class CutoverHandlers
         post.Schedule(PostBuilder.Desk, TestClock.Start.AddHours(1), TestClock.Start);
         WithId(post, 7);
         _fixture.Stored(post);
-        var handler = new UnschedulePostHandler(_fixture.Changes, _fixture.PostAccess);
+        var handler = new UnschedulePostHandler(_fixture.Changes, _fixture.PostAccess, _fixture.Workflow);
 
         (await handler.Handle(new UnschedulePostCommand(7, post.Version), Ct)).Status.ShouldBe(ResultStatus.Forbidden);
         _fixture.Allow(ContentPermissions.Publish);
@@ -160,7 +160,7 @@ public class CutoverHandlers
     private ReviewHandover Handover(Post post)
     {
         _fixture.Stored(post);
-        return new ReviewHandover(_fixture.Reader, _fixture.Posts, _fixture.PostAccess, Microsoft.Extensions.Options.Options.Create(new ContentOptions()));
+        return new ReviewHandover(_fixture.Reader, _fixture.Posts, _fixture.PostAccess, Microsoft.Extensions.Options.Options.Create(new ContentOptions()), _fixture.Workflow);
     }
 
     [Fact]
@@ -203,7 +203,7 @@ public class CutoverHandlers
         var post = PostBuilder.Submitted(TestClock.Start);
         WithId(post, 7);
         _fixture.Stored(post);
-        var handler = new NewsRoomProjectEventsHandler(_fixture.Store, NullLogger<NewsRoomProjectEventsHandler>.Instance);
+        var handler = new NewsRoomProjectEventsHandler(_fixture.Store, _fixture.Clock, NullLogger<NewsRoomProjectEventsHandler>.Instance);
         var project = Guid.NewGuid();
 
         // The shapes of NewsRoom's records, with fields this module ignores.
@@ -227,7 +227,7 @@ public class CutoverHandlers
     [InlineData(404)]
     public async Task AProjectEventWithoutAKnownPostIsIgnored(int? postId)
     {
-        var handler = new NewsRoomProjectEventsHandler(_fixture.Store, NullLogger<NewsRoomProjectEventsHandler>.Instance);
+        var handler = new NewsRoomProjectEventsHandler(_fixture.Store, _fixture.Clock, NullLogger<NewsRoomProjectEventsHandler>.Instance);
 
         await handler.HandleAsync(Envelope(NewsRoomProjectEventsHandler.StateChanged,
             new { ProjectId = Guid.NewGuid(), State = "Approved", PostId = postId }), Ct);

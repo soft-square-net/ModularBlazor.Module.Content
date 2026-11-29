@@ -16,6 +16,8 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts;
 /// <para><see cref="CategoryId"/> is the primary category, the first of <see cref="Categories"/> (all of the post's press).
 /// <see cref="UnitId"/>/<see cref="UnitPath"/>: the Organization unit the post belongs to, set by the workflow only (read-only
 /// for everyone else); null when it has none.</para>
+/// <para><see cref="RunId"/>: the workflow run the post is bound to, if any; while the tenant's workflow commands are on,
+/// only that run moves its state, and <see cref="Actions"/> says so.</para>
 /// </summary>
 public sealed record PostDetail(int Id, string PostKind, string PressId, string CategoryId, string Title, string Body, string OwnerId, PostState State,
     int Version, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? SubmittedAt, bool OwnerMayEdit, string? AcceptedBy,
@@ -25,7 +27,7 @@ public sealed record PostDetail(int Id, string PostKind, string PressId, string 
     string? TransferredFromShift, IReadOnlyList<PostEventDto> History, string PublicId, string Permalink,
     string SchemaId, int SchemaVersion, PostDocument Document, IReadOnlyList<PostTranslation> Translations,
     IReadOnlyList<PostContentDto> Contents, IReadOnlyDictionary<string, string> Slugs, string? UrlPrefix, string? CanonicalPath,
-    IReadOnlyList<string> Categories, Guid? UnitId, string? UnitPath, PostActions Actions);
+    IReadOnlyList<string> Categories, Guid? UnitId, string? UnitPath, PostActions Actions, string? RunId);
 
 /// <summary>
 /// What the caller may do with a Post now (<see cref="PostDetail.Actions"/>): its state allows the step and they hold the

@@ -14,6 +14,7 @@ using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 using soft.square.net.WebApi.Modules.Content.UseCases;
 using soft.square.net.WebApi.Modules.Content.UseCases.Clock;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts;
+using soft.square.net.WebApi.Modules.Content.UseCases.Workflow;
 using soft.square.net.WebApi.SharedKernel;
 
 namespace soft.square.net.WebApi.Modules.Content.IntegrationTests.Data;
@@ -52,14 +53,20 @@ public sealed class ContentClockTicks : IDisposable
         {
             var context = sp.GetRequiredService<ContentDbContext>();
             return new DuePublishing(new EfRepository<Post>(context), new EfRepository<Post>(context),
-                new PostAccess(access, TimeProvider.System), new PostContents(new ContentStore(context)));
+                new PostAccess(access, TimeProvider.System), new PostContents(new ContentStore(context)),
+                new WorkflowSwitch(new ContentStore(context)));
+        });
+        services.AddScoped(sp =>
+        {
+            var context = sp.GetRequiredService<ContentDbContext>();
+            return new LockExpiry(new ContentStore(context), new PostAccess(access, TimeProvider.System));
         });
         services.AddScoped(sp =>
         {
             var context = sp.GetRequiredService<ContentDbContext>();
             var options = Options.Create(new ContentOptions { Newsroom = new() { ReviewHandoverGrace = TimeSpan.Zero } });
             return new ReviewHandover(new EfRepository<Post>(context), new EfRepository<Post>(context),
-                new PostAccess(access, TimeProvider.System), options);
+                new PostAccess(access, TimeProvider.System), options, new WorkflowSwitch(new ContentStore(context)));
         });
 
         var directory = Substitute.For<ITenantDirectory>();

@@ -38,7 +38,15 @@
       <span class="ct-chip">@L["Revision"] <strong>@_item.Revision</strong></span>
       @if (_item.AcceptedRevision is not null) { <span class="ct-chip">@L["Accepted revision"] <strong>@_item.AcceptedRevision</strong></span> }
       @if (_item.ArchivedAt is not null) { <span class="ct-chip">@L["Archived"] <strong>@When(_item.ArchivedAt)</strong></span> }
+      @if (_item.DueAt is { } due) { <span class="ct-chip">@L["Due"] <strong>@When(due)</strong></span> }
     </div>
+    @if (_item.Lock is { } held)
+    {
+      <p class="mud-typography mud-typography-body2 ct-lock" role="status">
+        @if (held.Mine) { @L["You hold the lock of this content until {0}.", When(held.ExpiresAt)] }
+        else { @L["Locked by {0} until {1}.", held.HolderId, When(held.ExpiresAt)] }
+      </p>
+    }
   }
 
   @if (Error is not null)

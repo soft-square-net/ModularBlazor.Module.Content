@@ -12,7 +12,8 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Clock;
 /// back to the review queue (Accepted). A desk review that is still deciding moves the post first, within the grace.
 /// Rights held through a platform role are not seen for another user, so assignment asks for a grant too.
 /// </summary>
-public sealed class ReviewHandover(IReadRepository<Post> reads, IRepository<Post> posts, PostAccess access, IOptions<ContentOptions> options)
+public sealed class ReviewHandover(IReadRepository<Post> reads, IRepository<Post> posts, PostAccess access, IOptions<ContentOptions> options,
+    WorkflowSwitch workflow)
 {
     /// <summary>Who the clock's changes are by, in the post's history and the change feed.</summary>
     public const string ClockActor = "content:clock";
@@ -27,6 +28,7 @@ public sealed class ReviewHandover(IReadRepository<Post> reads, IRepository<Post
     {
         var post = await posts.FirstOrDefaultAsync(new PostByIdSpec(postId), ct);
         if (post is not { State: PostState.InReview, AssigneeId: { } assignee }) return ReviewerCheck.Unchanged;
+        if (await workflow.OwnsAsync(post, ct)) return ReviewerCheck.Unchanged; // its workflow run reassigns it
         var holds = await access.UserHasAsync(assignee, ContentPermissions.Review, post.Scopes, ct);
         var result = post.CheckReviewer(ClockActor, holds, access.Now, options.Value.Newsroom.ReviewHandoverGrace);
         if (result != ReviewerCheck.Unchanged) await posts.UpdateAsync(post, ct);

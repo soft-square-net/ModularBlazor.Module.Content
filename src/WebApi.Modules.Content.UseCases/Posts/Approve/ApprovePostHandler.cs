@@ -10,7 +10,7 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.Approve;
 /// DynamicFields first checks the whole post (<see cref="ContentValidation.CheckPostAsync"/>).
 /// </summary>
 public sealed class ApprovePostHandler(PostChanges changes, PostAccess access, PostContents contents, ContentPipelines pipelines,
-    ContentValidation validation)
+    ContentValidation validation, WorkflowSwitch workflow)
     : ICommandHandler<ApprovePostCommand, Result<PostDetail>>
 {
     public async ValueTask<Result<PostDetail>> Handle(ApprovePostCommand command, CancellationToken ct) =>
@@ -20,6 +20,8 @@ public sealed class ApprovePostHandler(PostChanges changes, PostAccess access, P
             if (!reviewer.IsSuccess) return reviewer;
             if (post.State != Core.PostAggregate.PostState.InReview || post.AssigneeId != access.Me)
                 return Result.Conflict("Only the assigned reviewer approves a Post in review.");
+            var manual = await workflow.RequireManualAsync(post, "approve", ct);
+            if (!manual.IsSuccess) return manual;
             var valid = await validation.CheckPostAsync(post, "approve", ct);
             if (!valid.IsSuccess) return valid;
             post.Approve(access.Me, access.Now);
@@ -28,7 +30,10 @@ public sealed class ApprovePostHandler(PostChanges changes, PostAccess access, P
             foreach (var content in (await contents.LoadAsync(post, ct)).Values)
                 if (content.OriginPostId == post.StablePublicId && !content.IsArchived
                     && ContentPipelines.StageOf(pipeline, content).Kind == StageKind.Work && pipeline.SubmitFrom(content.Stage) is { } submit)
+                {
                     content.Act(access.Me, submit, null, access.Now);
+                    content.ReleaseIfHandedIn(access.Me, pipeline, access.Now);
+                }
             return Result.Success();
         }, ct);
 }
