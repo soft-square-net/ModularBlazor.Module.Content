@@ -10,7 +10,7 @@ using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Kinds;
 
 namespace soft.square.net.WebApi.Modules.Content.IntegrationTests.Http;
 
-/// <summary>The post kinds read from DynamicFields' root post fields over HTTP, with the caller's token and tenant, cached per tenant.</summary>
+/// <summary>The post kinds read from DynamicFields' root post fields over HTTP, with the caller's token and tenant, cached per tenant and caller.</summary>
 public sealed class DynamicFieldsPostKindsTests
 {
     private const string Body = """
@@ -55,6 +55,25 @@ public sealed class DynamicFieldsPostKindsTests
         await Catalog("globex").ListAsync(Ct);
 
         _handler.Requests.Select(r => r.Tenant).ShouldBe(["acme", "globex"]);
+    }
+
+    [Fact]
+    public async Task ACallerDynamicFieldsRefusesNeverGetsAnotherCallersCachedAnswer()
+    {
+        _handler.Respond(HttpStatusCode.OK, Body);
+        await Catalog(token: "Bearer editor").ListAsync(Ct);
+        _handler.Respond(HttpStatusCode.OK, """{ "field": { "key": "post.news", "version": 2, "properties": [ { "key": "headline" } ] } }""");
+        await Catalog(token: "Bearer editor").ValueKeysAsync("post.news", 2, Ct);
+
+        _handler.Respond(HttpStatusCode.Forbidden, "{}");
+
+        await Should.ThrowAsync<PostKindCatalogUnavailableException>(() => Catalog(token: "Bearer grantless").ListAsync(Ct));
+        await Should.ThrowAsync<PostKindCatalogUnavailableException>(() => Catalog(token: null).ListAsync(Ct));
+        await Should.ThrowAsync<PostKindCatalogUnavailableException>(() => Catalog(token: "Bearer grantless").ValueKeysAsync("post.news", 2, Ct));
+        // The caller who was allowed still reads from the cache.
+        (await Catalog(token: "Bearer editor").ListAsync(Ct)).Count.ShouldBe(2);
+        (await Catalog(token: "Bearer editor").ValueKeysAsync("post.news", 2, Ct)).ShouldBe(["headline"]);
+        _handler.Requests.Count.ShouldBe(5);
     }
 
     [Theory]

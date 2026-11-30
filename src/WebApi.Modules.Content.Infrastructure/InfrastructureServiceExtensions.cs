@@ -46,7 +46,7 @@ public static class InfrastructureServiceExtensions
         services.AddSingleton<ContentClock>();
         services.AddHostedService(sp => sp.GetRequiredService<ContentClock>());
 
-        // The post kinds, from DynamicFields over HTTP (cached per tenant in the module's own cache).
+        // The post kinds, from DynamicFields over HTTP (cached per tenant and caller in the module's own cache).
         services.AddHttpContextAccessor();
         services.AddSingleton<IMemoryCache>(_ => new MemoryCache(new MemoryCacheOptions { SizeLimit = 1024 }));
         services.AddHttpClient<IPostKindCatalog, DynamicFieldsPostKinds>(client => client.Timeout = TimeSpan.FromSeconds(10));

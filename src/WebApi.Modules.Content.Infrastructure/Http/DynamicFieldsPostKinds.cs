@@ -1,4 +1,6 @@
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Caching.Memory;
@@ -13,8 +15,8 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Http;
 /// <see cref="IPostKindCatalog"/> over DynamicFields' API, through the gateway (<c>Content:ApiBaseUrl</c>), never in
 /// process (modules load in isolated contexts): <c>GET /api/dynamicfields/catalog/root-post-fields</c>
 /// (<c>DynamicFields_ListRootPostFields</c>, permission <c>dynamicfields.read</c>). The call carries the caller's access
-/// token and tenant. The list is cached per tenant for <see cref="ContentOptions.PostKindCacheSeconds"/>; failures are not
-/// cached.
+/// token and tenant. DynamicFields decides who may read, so an answer is cached only for the access token it was given to
+/// (and its tenant), for <see cref="ContentOptions.PostKindCacheSeconds"/>; failures are not cached.
 /// </summary>
 public sealed class DynamicFieldsPostKinds(HttpClient http, IHttpContextAccessor accessor, ITenantContext tenant, IMemoryCache cache,
     IOptions<ContentOptions> options) : IPostKindCatalog
@@ -36,7 +38,7 @@ public sealed class DynamicFieldsPostKinds(HttpClient http, IHttpContextAccessor
 
     public async Task<IReadOnlyList<PostKindInfo>> ListAsync(CancellationToken ct)
     {
-        var cacheKey = $"content-post-kinds|{TenantId()}";
+        var cacheKey = $"content-post-kinds|{TenantId()}|{CallerKey()}";
         if (cache.TryGetValue(cacheKey, out IReadOnlyList<PostKindInfo>? hit) && hit is not null) return hit;
 
         var wire = await GetAsync<List<RootPostFieldWire>>(Path, ct);
@@ -49,7 +51,7 @@ public sealed class DynamicFieldsPostKinds(HttpClient http, IHttpContextAccessor
 
     public async Task<IReadOnlyList<string>> ValueKeysAsync(string key, int version, CancellationToken ct)
     {
-        var cacheKey = $"content-post-kind-values|{TenantId()}|{key}|{version}";
+        var cacheKey = $"content-post-kind-values|{TenantId()}|{CallerKey()}|{key}|{version}";
         if (cache.TryGetValue(cacheKey, out IReadOnlyList<string>? hit) && hit is not null) return hit;
 
         var wire = await GetAsync<FieldVersionWire>(VersionPath(key, version), ct);
@@ -63,6 +65,13 @@ public sealed class DynamicFieldsPostKinds(HttpClient http, IHttpContextAccessor
     private string? TenantId() =>
         accessor.HttpContext?.Request.Headers[TenancyNames.Header].ToString() is { Length: > 0 } header ? header : tenant.TenantId;
 
+    private string? Authorization() =>
+        accessor.HttpContext?.Request.Headers.Authorization.ToString() is { Length: > 0 } value ? value : null;
+
+    /// <summary>Whose answer a cache entry is: a hash of the access token (never the token itself).</summary>
+    private string CallerKey() =>
+        Authorization() is { } value ? Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))) : "";
+
     private void Keep<T>(string key, T value)
     {
         var seconds = options.Value.PostKindCacheSeconds;
@@ -75,7 +84,7 @@ public sealed class DynamicFieldsPostKinds(HttpClient http, IHttpContextAccessor
         var o = options.Value;
         if (string.IsNullOrWhiteSpace(o.ApiBaseUrl)) throw new PostKindCatalogUnavailableException("Content:ApiBaseUrl is not set");
         using var request = new HttpRequestMessage(HttpMethod.Get, o.ApiBaseUrl.TrimEnd('/') + path);
-        if (accessor.HttpContext?.Request.Headers.Authorization.ToString() is { Length: > 0 } authorization)
+        if (Authorization() is { } authorization)
             request.Headers.TryAddWithoutValidation("Authorization", authorization);
         if (TenantId() is { } tenantId) request.Headers.TryAddWithoutValidation(TenancyNames.Header, tenantId);
 

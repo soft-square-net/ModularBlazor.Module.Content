@@ -10,7 +10,7 @@ public sealed record PostKindInfo(string Key, string Title, string UrlPrefix, st
 /// <summary>
 /// The current tenant's post kinds: DynamicFields' published root post fields
 /// (<c>GET /api/dynamicfields/catalog/root-post-fields</c>). A key missing from the list is unknown, unpublished or no
-/// longer a root. Implementations cache the list per tenant for a short time.
+/// longer a root. Implementations may cache an answer for a short time, only for the caller it was given to.
 /// </summary>
 public interface IPostKindCatalog
 {
