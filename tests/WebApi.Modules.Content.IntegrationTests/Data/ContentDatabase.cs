@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using soft.square.net.WebApi.Contracts.Live;
+using soft.square.net.WebApi.Contracts.Security;
 using soft.square.net.WebApi.Contracts.Tenancy;
 using soft.square.net.WebApi.Contracts.Messaging;
 using soft.square.net.WebApi.Data;
@@ -39,7 +40,8 @@ public sealed class ContentDatabase : IDisposable
     }
 
     /// <param name="live">Receives the live nudges of committed feed rows (the module's <c>LivePostPublisher</c>), when given.</param>
-    public ContentDbContext For(string? tenantId, ILiveNotifier? live = null)
+    /// <param name="access">The caller, as the application's container gives it to the context (who acts as whom), when given.</param>
+    public ContentDbContext For(string? tenantId, ILiveNotifier? live = null, IAccessScopes? access = null)
     {
         ContentDbContext? context = null;
         var services = new ServiceCollection();
@@ -59,7 +61,9 @@ public sealed class ContentDatabase : IDisposable
         if (live is not null) services.AddSingleton(live);
         var provider = services.BuildServiceProvider().CreateScope().ServiceProvider;
         var options = new DbContextOptionsBuilder<ContentDbContext>(_options).UseApplicationServiceProvider(provider).Options;
-        return context = new ContentDbContext(options, new TestTenant(tenantId));
+        return context = access is null
+            ? new ContentDbContext(options, new TestTenant(tenantId))
+            : new ContentDbContext(options, new TestTenant(tenantId), access);
     }
 
     public void Dispose() => _connection.Dispose();

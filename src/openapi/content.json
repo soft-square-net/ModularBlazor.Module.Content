@@ -2631,6 +2631,12 @@
               "null",
               "string"
             ]
+          },
+          "actedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -3882,6 +3888,12 @@
             "$ref": "#/components/schemas/PostState"
           },
           "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "actedBy": {
             "type": [
               "null",
               "string"

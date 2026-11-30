@@ -26,7 +26,7 @@ public sealed class ContentDetails(IReadRepository<ContentItem> reader, ContentA
             content.CreatedAt, content.UpdatedAt, content.Stage, content.Revision, content.AcceptedRevision, content.ReviewNote,
             content.ArchivedAt, content.Version,
             content.Revisions.OrderBy(r => r.Revision).Select(r => new ContentRevisionInfo(r.Revision, r.FieldKey, r.FieldVersion, r.By, r.At)).ToList(),
-            content.History.OrderBy(h => h.At).ThenBy(h => h.Id).Select(h => new ContentHistoryDto(h.At, h.Actor, h.Action, h.Stage, h.Detail)).ToList(),
+            content.History.OrderBy(h => h.At).ThenBy(h => h.Id).Select(h => new ContentHistoryDto(h.At, h.Actor, h.Action, h.Stage, h.Detail) { ActedBy = h.ActedBy }).ToList(),
             actions, canEdit, content.UnitId, content.UnitPath, canAssign, content.Title, content.DueAt, held);
     }
 

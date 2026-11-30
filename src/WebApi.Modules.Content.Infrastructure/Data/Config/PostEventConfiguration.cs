@@ -13,5 +13,6 @@ public sealed class PostEventConfiguration : IEntityTypeConfiguration<PostEvent>
         e.Property(x => x.Action).HasMaxLength(64);
         e.Property(x => x.State).HasConversion<string>().HasMaxLength(32);
         e.Property(x => x.Detail).HasMaxLength(500);
+        e.Property(x => x.ActedBy).HasMaxLength(DataSchemaConstants.UserIdLength);
     }
 }

@@ -19,4 +19,10 @@ public sealed class PostEvent : EntityBase<int>
     public string Action { get; private set; } = "";
     public PostState State { get; private set; }
     public string? Detail { get; private set; }
+
+    /// <summary>
+    /// The real person when <see cref="Actor"/> was acted as (impersonation); null when the actor did it themselves. Set
+    /// by the data layer when the entry is saved, from the request's acting token.
+    /// </summary>
+    public string? ActedBy { get; private set; }
 }

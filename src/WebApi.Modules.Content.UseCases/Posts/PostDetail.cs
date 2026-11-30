@@ -43,4 +43,8 @@ public sealed record PostActions(bool Accept, bool Assign, bool Return, bool Sav
     bool Approve, bool Publish, bool Schedule, bool Unschedule, bool Translate, bool AddContent, bool Unpublish);
 
 /// <summary>One entry of <see cref="PostDetail.History"/>.</summary>
-public sealed record PostEventDto(DateTimeOffset At, string Actor, string Action, PostState State, string? Detail);
+/// <remarks><c>ActedBy</c>: the real person when <c>Actor</c> was acted as (impersonation).</remarks>
+public sealed record PostEventDto(DateTimeOffset At, string Actor, string Action, PostState State, string? Detail)
+{
+    public string? ActedBy { get; init; }
+}
