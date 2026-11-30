@@ -52,6 +52,7 @@ public static class InfrastructureServiceExtensions
         services.AddHttpClient<IPostKindCatalog, DynamicFieldsPostKinds>(client => client.Timeout = TimeSpan.FromSeconds(10));
         // DynamicFields' content checks (validate-node, validate) before review, acceptance and publication.
         services.AddHttpClient<IContentValidator, DynamicFieldsContentValidator>(client => client.Timeout = TimeSpan.FromSeconds(10));
+        // The units, from Organization over HTTP (cached per tenant and caller too).
         services.AddHttpClient(OrganizationUnitLookup.ClientName, client => client.Timeout = TimeSpan.FromSeconds(10));
         services.AddScoped<IUnitLookup, OrganizationUnitLookup>();
         return services;
