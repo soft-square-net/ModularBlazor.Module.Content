@@ -32,8 +32,8 @@
   {
     <div class="ct-facts">
       <span class="ct-chip ct-state">@L["Stage"] <strong>@StageName(_item.Stage)</strong></span>
-      <span class="ct-chip">@L["Assignee"] <strong>@(_item.AssigneeId ?? L["none"].Value)</strong></span>
-      <span class="ct-chip">@L["Created by"] <strong>@_item.CreatedBy</strong></span>
+      <span class="ct-chip">@L["Assignee"] <strong>@(_item.AssigneeId is { } assignee ? Person(assignee) : L["none"].Value)</strong></span>
+      <span class="ct-chip">@L["Created by"] <strong>@Person(_item.CreatedBy)</strong></span>
       <span class="ct-chip" title="@_item.UnitId">@L["Unit"] <strong>@(_item.UnitId is { } unit ? UnitName(unit) : L["none"].Value)</strong></span>
       <span class="ct-chip">@L["Revision"] <strong>@_item.Revision</strong></span>
       @if (_item.AcceptedRevision is not null) { <span class="ct-chip">@L["Accepted revision"] <strong>@_item.AcceptedRevision</strong></span> }
@@ -44,7 +44,7 @@
     {
       <p class="mud-typography mud-typography-body2 ct-lock" role="status">
         @if (held.Mine) { @L["You hold the lock of this content until {0}.", When(held.ExpiresAt)] }
-        else { @L["Locked by {0} until {1}.", held.HolderId, When(held.ExpiresAt)] }
+        else { @L["Locked by {0} until {1}.", Person(held.HolderId), When(held.ExpiresAt)] }
       </p>
     }
   }
@@ -149,7 +149,7 @@
         {
           <li>
             <span class="ct-muted">@When(e.At)</span>
-            <strong>@e.Action</strong> · @e.Actor@if (e.ActedBy is { } by) {<span class="ct-acted-by"> @L["(by {0})", by]</span>} · @StageName(e.Stage)
+            <strong>@e.Action</strong> · @Person(e.Actor)@if (e.ActedBy is { } by) {<span class="ct-acted-by"> @L["(by {0})", Person(by)]</span>} · @StageName(e.Stage)
             @if (!string.IsNullOrWhiteSpace(e.Detail)) { <span class="ct-muted" dir="auto">(@e.Detail)</span> }
           </li>
         }
@@ -197,6 +197,7 @@
     // What the user typed stays, unless the assignee itself changed.
     if (_item is null || _item.AssigneeId != item.AssigneeId) _assigneeId = item.AssigneeId;
     _item = item;
+    _ = LoadPeopleAsync([item.AssigneeId, item.CreatedBy, item.Lock?.HolderId, .. item.History.SelectMany(e => new[] { e.Actor, e.ActedBy })]);
   }
 
   /// <summary>The item's field, with its kind's name when that says more (a block's kind is known by its key only).</summary>
