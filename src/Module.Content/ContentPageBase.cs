@@ -148,7 +148,7 @@ public abstract class ContentPageBase : ComponentBase
     protected string Person(string? id) => id is null ? "" : _names.GetValueOrDefault(id) ?? id;
 
     private static readonly System.Text.RegularExpressions.Regex IdPattern =
-        new(@"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+        new(@"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b");
 
     /// <summary>The ids (GUIDs) a history entry's detail text mentions, such as "to {user id}" or "{section}/{user id}".</summary>
     protected static IEnumerable<string> IdsIn(string? text) =>
