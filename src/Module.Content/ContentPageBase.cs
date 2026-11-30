@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Components.WebAssembly.Authentication;
 using Microsoft.Extensions.Localization;
 using soft.square.net.ModularBlazor.Abstractions;
 using soft.square.net.ModularBlazor.Abstractions.MudTail;
+using soft.square.net.ModularBlazor.Abstractions.Users;
 using soft.square.net.WebApi.Modules.Content.Client;
 
 namespace soft.square.net.Module.Content;
@@ -23,6 +24,7 @@ public abstract class ContentPageBase : ComponentBase
     [Inject] protected NavigationManager Nav { get; set; } = default!;
     [Inject] protected IStringLocalizerFactory Texts { get; set; } = default!;
     [Inject] protected IModuleDialogs ModuleDialogs { get; set; } = default!;
+    [Inject] private IUserNameService UserNames { get; set; } = default!;
     [CascadingParameter] private Task<AuthenticationState>? Authentication { get; set; }
 
     private IStringLocalizer? _l;
@@ -132,6 +134,28 @@ public abstract class ContentPageBase : ComponentBase
         if (Authentication is null) return null;
         var user = (await Authentication).User;
         return user.FindFirst("sub")?.Value ?? user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+    }
+
+    // ------------------------------------------------------------ people
+
+    private readonly Dictionary<string, string> _names = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _askedNames = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// A person's name for a user id the page shows (owner, assignee, history actor...); the id itself while it has no
+    /// name the user may see (not a member any more, names not readable just now, or not a person: "system").
+    /// </summary>
+    protected string Person(string? id) => id is null ? "" : _names.GetValueOrDefault(id) ?? id;
+
+    /// <summary>Reads the names of a page's user ids in one call (the host's <see cref="IUserNameService"/>, which never throws).</summary>
+    protected async Task LoadNamesAsync(IEnumerable<string?> ids)
+    {
+        // Each id is asked once per page: one without a name ("system", a former member) is not asked again.
+        var missing = ids.OfType<string>().Where(id => id.Length > 0 && _askedNames.Add(id)).ToList();
+        if (missing.Count == 0) return;
+        var names = await UserNames.ResolveAsync(missing);
+        foreach (var (id, name) in names) _names[id] = name;
+        if (names.Count > 0) StateHasChanged();
     }
 
     // ------------------------------------------------------------ units
