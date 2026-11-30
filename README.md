@@ -157,8 +157,9 @@ A post's kind (`postKind`) is the key of a **DynamicFields root post field**: `p
 field the tenant publishes. Its static URL prefix comes from that field.
 
 - **Reading the kinds.** Content reads them through the gateway (`Content:ApiBaseUrl`) from DynamicFields'
-  `GET /api/dynamicfields/catalog/root-post-fields`, with the caller's token and tenant. The list is cached per tenant
-  for `Content:PostKindCacheSeconds` (default 60). A failure isn't cached.
+  `GET /api/dynamicfields/catalog/root-post-fields`, with the caller's token and tenant. The answer is cached for
+  `Content:PostKindCacheSeconds` (default 60), only for the access token and tenant it was given to, so a caller without
+  `dynamicfields.read` never gets a list read by someone else. A failure isn't cached.
 - **Creating a post.** Its kind must be in that list. Otherwise the answer is 400; if DynamicFields can't be reached, it's 503.
 - **The picker.** `GET /kinds` returns that list (`key`, `title`, `urlPrefix`, `schemaType`, `version`), or 503. The
   new-post form offers it. It translates the starter library's titles and shows any other title as the tenant wrote it.
