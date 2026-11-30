@@ -33,7 +33,7 @@
   {
     <div class="ct-facts">
       <span class="ct-chip ct-state">@L["State"] <strong>@Words(_post.State)</strong></span>
-      <span class="ct-chip">@L["Owner"] <strong>@_post.OwnerId</strong></span>
+      <span class="ct-chip">@L["Owner"] <strong>@Person(_post.OwnerId)</strong></span>
       <span class="ct-chip" title="@L["Set by the workflow from the moderator's choice; it cannot be changed here."] @_post.UnitId">
         @L["Unit"] <strong>@(_post.UnitId is { } unit ? UnitName(unit) : L["none"].Value)</strong>
       </span>
@@ -613,7 +613,7 @@
   private void Show(PostDetail post)
   {
     _post = post;
-    _ = LoadPeopleAsync([post.AssigneeId, .. post.Contents.Select(c => c.AssigneeId), .. post.Translations.Select(t => t.UpdatedBy),
+    _ = LoadPeopleAsync([post.OwnerId, post.AssigneeId, .. post.Contents.Select(c => c.AssigneeId), .. post.Translations.Select(t => t.UpdatedBy),
       .. post.History.SelectMany(e => new[] { e.Actor, e.ActedBy })]);
     _title = post.Title;
     _body = post.Body;
