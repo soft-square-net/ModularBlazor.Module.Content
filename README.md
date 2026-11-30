@@ -278,7 +278,8 @@ scopes; no second pair of eyes is needed to take something offline) removes the 
   Organization can't be reached, 503.
 - **Reading units.** Content reads a unit through the gateway (`Content:ApiBaseUrl`) from Organization's local directory
   (`GET /api/organization/local/units/{id}` and `.../categories`, with `HttpUnitDirectory`), with the caller's token and
-  tenant. It's cached per tenant for `Content:UnitCacheSeconds` (default 60), and dropped on any `org.unit-*.v1` event.
+  tenant. Organization decides who may read, so a unit is cached per tenant and access token for
+  `Content:UnitCacheSeconds` (default 60). Any `org.unit-*.v1` event about the unit drops it for every caller.
 - **Paths.** The unit's path (`/{root}/.../{unit}`, N-form ids) is stored with the post and the content, so rights checks
   and the live hub need no call to Organization. `org.unit-moved.v1` rebases the stored paths at and below the unit.
 - **Scopes.** A post's scopes are `press:{p}`, `category:{c}` for every category, and `unit:{id}` for its unit and each

@@ -11,7 +11,7 @@ public sealed record UnitInfo(Guid Id, string Path, string TypeKey, string NameE
 
 /// <summary>
 /// The current tenant's Organization units, read from the deployment's directory (Organization's local read API, over HTTP:
-/// <see cref="HttpUnitDirectory"/>), cached per tenant for a short time and forgotten on <c>org.unit-*</c> events.
+/// <see cref="HttpUnitDirectory"/>), cached per tenant and caller for a short time and forgotten on <c>org.unit-*</c> events.
 /// </summary>
 public interface IUnitLookup
 {
