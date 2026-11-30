@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Components.WebAssembly.Authentication;
 using Microsoft.Extensions.Localization;
 using soft.square.net.ModularBlazor.Abstractions;
 using soft.square.net.ModularBlazor.Abstractions.MudTail;
+using soft.square.net.ModularBlazor.Abstractions.Users;
 using soft.square.net.WebApi.Modules.Content.Client;
 
 namespace soft.square.net.Module.Content;
@@ -23,6 +24,7 @@ public abstract class ContentPageBase : ComponentBase
     [Inject] protected NavigationManager Nav { get; set; } = default!;
     [Inject] protected IStringLocalizerFactory Texts { get; set; } = default!;
     [Inject] protected IModuleDialogs ModuleDialogs { get; set; } = default!;
+    [Inject] protected IUserNameService UserNames { get; set; } = default!;
     [CascadingParameter] private Task<AuthenticationState>? Authentication { get; set; }
 
     private IStringLocalizer? _l;
@@ -145,6 +147,28 @@ public abstract class ContentPageBase : ComponentBase
     {
         var names = _unit is { } known && known.Id == id ? known.Names : null;
         return ContentNames.Unit(id, names?.NameEn, names?.NameAr, CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
+    }
+
+    private readonly Dictionary<string, string> _people = new(StringComparer.Ordinal);
+
+    /// <summary>A person's display name, or the id itself while it has none the caller may see (or is not read yet).</summary>
+    protected string Person(string? userId) =>
+        userId is null ? "" : _people.TryGetValue(userId, out var name) ? name : userId;
+
+    /// <summary>
+    /// Reads the display names of <paramref name="userIds"/> (members of the tenant only; the host keeps answers for a
+    /// few minutes) and shows them. Never throws: an id without a name stays an id.
+    /// </summary>
+    protected async Task LoadPeopleAsync(IEnumerable<string?> userIds)
+    {
+        var missing = userIds.Where(id => !string.IsNullOrWhiteSpace(id) && !_people.ContainsKey(id!)).Distinct(StringComparer.Ordinal).ToArray();
+        if (missing.Length == 0) return;
+        IReadOnlyDictionary<string, string> found;
+        try { found = await UserNames.ResolveAsync(missing); }
+        catch (AccessTokenNotAvailableException) { return; }
+        if (found.Count == 0) return;
+        foreach (var (id, name) in found) _people[id] = name;
+        await InvokeAsync(StateHasChanged);
     }
 
     /// <summary>

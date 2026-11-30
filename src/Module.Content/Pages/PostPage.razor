@@ -37,7 +37,7 @@
       <span class="ct-chip" title="@L["Set by the workflow from the moderator's choice; it cannot be changed here."] @_post.UnitId">
         @L["Unit"] <strong>@(_post.UnitId is { } unit ? UnitName(unit) : L["none"].Value)</strong>
       </span>
-      @if (_post.AssigneeId is not null) { <span class="ct-chip">@L["Assignee"] <strong>@_post.AssigneeId</strong></span> }
+      @if (_post.AssigneeId is not null) { <span class="ct-chip">@L["Assignee"] <strong>@Person(_post.AssigneeId)</strong></span> }
       @if (_post.AcceptedShiftId is not null) { <span class="ct-chip">@L["Shift"] <strong>@_post.AcceptedShiftId</strong></span> }
       @if (_post.ScheduledFor is not null) { <span class="ct-chip">@L["Scheduled for"] <strong>@When(_post.ScheduledFor)</strong></span> }
       @if (_post.PublishedAt is not null) { <span class="ct-chip">@L["Published"] <strong>@When(_post.PublishedAt)</strong></span> }
@@ -230,7 +230,7 @@
             <li>
               <a href="contents/items/@item.ContentId"><strong dir="auto">@(string.IsNullOrWhiteSpace(item.Title) ? item.NodeId : item.Title)</strong></a>
               <span class="ct-chip">@StageName(item.Stage)</span>
-              <span class="ct-muted">@item.FieldKey · @(item.AssigneeId is { } who ? L["Assignee: {0}", who] : L["not assigned"])</span>
+              <span class="ct-muted">@item.FieldKey · @(item.AssigneeId is { } who ? L["Assignee: {0}", Person(who)] : L["not assigned"])</span>
               @if (item.Archived) { <span class="ct-chip">@L["Archived"]</span> }
             </li>
           }
@@ -339,7 +339,7 @@
             var language = t.Language;
             <li>
               <strong>@LanguageName(language)</strong>
-              <span class="ct-muted">@L["{0} values · {1} by {2}", t.Nodes.Sum(n => n.Value.Count), When(t.UpdatedAt), t.UpdatedBy]</span>
+              <span class="ct-muted">@L["{0} values · {1} by {2}", t.Nodes.Sum(n => n.Value.Count), When(t.UpdatedAt), Person(t.UpdatedBy)]</span>
               @if (Actions.Translate)
               {
                 @if (CanTranslate)
@@ -415,7 +415,7 @@
           {
             <li>
               <span class="ct-muted">@When(e.At)</span>
-              <strong>@e.Action</strong> by @e.Actor@if (e.ActedBy is { } by) {<span class="ct-acted-by"> @L["(by {0})", by]</span>} → @Words(e.State)
+              <strong>@e.Action</strong> by @Person(e.Actor)@if (e.ActedBy is { } by) {<span class="ct-acted-by"> @L["(by {0})", Person(by)]</span>} → @Words(e.State)
               @if (!string.IsNullOrWhiteSpace(e.Detail)) { <span class="ct-muted">(@e.Detail)</span> }
             </li>
           }
@@ -613,6 +613,8 @@
   private void Show(PostDetail post)
   {
     _post = post;
+    _ = LoadPeopleAsync([post.AssigneeId, .. post.Contents.Select(c => c.AssigneeId), .. post.Translations.Select(t => t.UpdatedBy),
+      .. post.History.SelectMany(e => new[] { e.Actor, e.ActedBy })]);
     _title = post.Title;
     _body = post.Body;
     _primary = post.CategoryId;
