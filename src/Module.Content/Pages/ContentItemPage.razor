@@ -153,7 +153,7 @@
           <li>
             <span class="ct-muted">@When(e.At)</span>
             <strong>@e.Action</strong> · <bdi>@Person(e.Actor)</bdi>@if (e.ActedBy is { } by) {<span class="ct-acted-by"> @L["(by {0})", Person(by)]</span>} · @StageName(e.Stage)
-            @if (!string.IsNullOrWhiteSpace(e.Detail)) { <span class="ct-muted" dir="auto">(@e.Detail)</span> }
+            @if (!string.IsNullOrWhiteSpace(e.Detail)) { <span class="ct-muted" dir="auto">(@PeopleIn(e.Detail))</span> }
           </li>
         }
       </ol>
@@ -200,7 +200,7 @@
 
   /// <summary>Names for the item's user ids (assignee, creator, lock holder, history).</summary>
   private Task LoadPeopleAsync() => _item is not { } item ? Task.CompletedTask : LoadNamesAsync(
-    item.History.SelectMany(e => new[] { e.Actor, e.ActedBy }).Prepend(item.Lock?.HolderId).Prepend(item.CreatedBy).Prepend(item.AssigneeId));
+    item.History.SelectMany(e => IdsIn(e.Detail).Prepend(e.ActedBy).Prepend(e.Actor)).Prepend(item.Lock?.HolderId).Prepend(item.CreatedBy).Prepend(item.AssigneeId));
 
   private void Show(ContentDetail item)
   {

@@ -147,6 +147,17 @@ public abstract class ContentPageBase : ComponentBase
     /// </summary>
     protected string Person(string? id) => id is null ? "" : _names.GetValueOrDefault(id) ?? id;
 
+    private static readonly System.Text.RegularExpressions.Regex IdPattern =
+        new(@"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+
+    /// <summary>The ids (GUIDs) a history entry's detail text mentions, such as "to {user id}" or "{section}/{user id}".</summary>
+    protected static IEnumerable<string> IdsIn(string? text) =>
+        string.IsNullOrEmpty(text) ? [] : IdPattern.Matches(text).Select(m => m.Value);
+
+    /// <summary>A history entry's detail with the people it names by id shown by name; other ids (units...) stay.</summary>
+    protected string PeopleIn(string? text) =>
+        string.IsNullOrEmpty(text) ? "" : IdPattern.Replace(text, m => _names.GetValueOrDefault(m.Value) ?? m.Value);
+
     /// <summary>Reads the names of a page's user ids in one call (the host's <see cref="IUserNameService"/>, which never throws).</summary>
     protected async Task LoadNamesAsync(IEnumerable<string?> ids)
     {

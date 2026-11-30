@@ -419,7 +419,7 @@
             <li>
               <span class="ct-muted">@When(e.At)</span>
               <strong>@e.Action</strong> by <bdi>@Person(e.Actor)</bdi>@if (e.ActedBy is { } by) {<span class="ct-acted-by"> @L["(by {0})", Person(by)]</span>} → @Words(e.State)
-              @if (!string.IsNullOrWhiteSpace(e.Detail)) { <span class="ct-muted">(@e.Detail)</span> }
+              @if (!string.IsNullOrWhiteSpace(e.Detail)) { <span class="ct-muted">(@PeopleIn(e.Detail))</span> }
             </li>
           }
         </ol>
@@ -560,7 +560,7 @@
 
   /// <summary>Names for the post's user ids (owner, assignee, its content items' assignees, history).</summary>
   private Task LoadPeopleAsync() => _post is not { } post ? Task.CompletedTask : LoadNamesAsync(
-    post.History.SelectMany(e => new[] { e.Actor, e.ActedBy }).Concat(post.Contents.Select(c => c.AssigneeId))
+    post.History.SelectMany(e => IdsIn(e.Detail).Prepend(e.ActedBy).Prepend(e.Actor)).Concat(post.Contents.Select(c => c.AssigneeId))
       .Prepend(post.AssigneeId).Prepend(post.OwnerId));
 
   /// <summary>What the caller may do with the post now, as the API says; nothing while it does not say.</summary>
