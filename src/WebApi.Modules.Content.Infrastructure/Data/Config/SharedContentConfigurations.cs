@@ -70,6 +70,7 @@ public sealed class ContentHistoryConfiguration : IEntityTypeConfiguration<Conte
         h.Property(x => x.Action).HasMaxLength(64);
         h.Property(x => x.Stage).HasMaxLength(ContentItem.StageLength);
         h.Property(x => x.Detail).HasMaxLength(ContentItem.NoteLength + 100);
+        h.Property(x => x.ActedBy).HasMaxLength(DataSchemaConstants.UserIdLength);
     }
 }
 

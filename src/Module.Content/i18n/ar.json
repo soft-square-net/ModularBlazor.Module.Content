@@ -204,5 +204,6 @@
   "Takedown (legal or editorial)": "سحب (لسبب قانوني أو تحريري)",
   "Note for the history (optional)": "ملاحظة للسجل (اختيارية)",
   "Take it offline": "إزالة من النشر",
-  "Unpublished.": "أُلغي النشر."
+  "Unpublished.": "أُلغي النشر.",
+  "(by {0})": "(بواسطة {0})"
 }

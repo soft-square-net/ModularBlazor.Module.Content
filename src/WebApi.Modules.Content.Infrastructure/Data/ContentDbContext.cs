@@ -1,6 +1,7 @@
 using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using soft.square.net.WebApi.Contracts.Security;
 using soft.square.net.WebApi.Contracts.Tenancy;
 using soft.square.net.WebApi.Data;
 using soft.square.net.WebApi.Modules.Content.Core.CategoryAggregate;
@@ -21,9 +22,21 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data;
 public sealed class ContentDbContext : TenantDbContext
 {
     private readonly FeedCommits _feed;
+    private readonly ActedByStamp? _actedBy;
 
     public ContentDbContext(DbContextOptions<ContentDbContext> options, ITenantContext tenant) : base(options, tenant)
     {
+        _feed = new FeedCommits(this);
+        _feed.Follow();
+    }
+
+    /// <summary>
+    /// The request's context: with the caller's access, so history entries written while acting as someone name the
+    /// real person (<see cref="ActedByStamp"/>). The container picks this constructor.
+    /// </summary>
+    public ContentDbContext(DbContextOptions<ContentDbContext> options, ITenantContext tenant, IAccessScopes access) : base(options, tenant)
+    {
+        _actedBy = new ActedByStamp(access); // first: following the feed configures the context
         _feed = new FeedCommits(this);
         _feed.Follow();
     }
@@ -40,6 +53,7 @@ public sealed class ContentDbContext : TenantDbContext
     {
         base.OnConfiguring(optionsBuilder);
         optionsBuilder.AddInterceptors(_feed); // commits and rollbacks of explicit transactions
+        if (_actedBy is not null) optionsBuilder.AddInterceptors(_actedBy);
     }
 
     /// <summary>

@@ -415,7 +415,7 @@
           {
             <li>
               <span class="ct-muted">@When(e.At)</span>
-              <strong>@e.Action</strong> by @e.Actor → @Words(e.State)
+              <strong>@e.Action</strong> by @e.Actor@if (e.ActedBy is { } by) {<span class="ct-acted-by"> @L["(by {0})", by]</span>} → @Words(e.State)
               @if (!string.IsNullOrWhiteSpace(e.Detail)) { <span class="ct-muted">(@e.Detail)</span> }
             </li>
           }

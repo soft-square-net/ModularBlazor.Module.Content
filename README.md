@@ -498,6 +498,13 @@ privately) holds the event records and type names, `ContentWorkItems` (the type 
 pull request (`<VersionPrefix>-ci.<run>`), and publishes it to GitHub Packages only on a tag `v<Version>` that matches
 the version in its project.
 
+## Acting as someone
+
+With the impersonation module (platform 1.0.0-preview.12), an admin may act as a member for a while. Commands then run
+as the member, with the member's rights; every post and content history entry they write also names the real person
+in `actedBy` (columns `article_history.ActedBy`, `content_history.ActedBy`), so the history pages read
+"mona (by ahmed)". `ContentDbContext` stamps it as the save begins (`Data/ActedByStamp.cs`); no command passes it.
+
 ## Migrations
 
 There is one migration set per engine (`Infrastructure/Data/Migrations/<Provider>`). `tests/WebApi.Modules.Content.MigrationTests`

@@ -36,7 +36,11 @@ public sealed record ContentRevisionInfo(int Revision, string FieldKey, int Fiel
 public sealed record ContentRevisionDetail(Guid ContentId, int Revision, string FieldKey, int FieldVersion, PostNode Values, string By, DateTimeOffset At);
 
 /// <summary>One entry of a content's audit trail.</summary>
-public sealed record ContentHistoryDto(DateTimeOffset At, string Actor, string Action, string Stage, string? Detail);
+/// <summary>One entry of a content's history. <c>ActedBy</c>: the real person when <c>Actor</c> was acted as (impersonation).</summary>
+public sealed record ContentHistoryDto(DateTimeOffset At, string Actor, string Action, string Stage, string? Detail)
+{
+    public string? ActedBy { get; init; }
+}
 
 /// <summary>
 /// One content of a post, in reading order: the reference (required, pinned revision) and the content's state.

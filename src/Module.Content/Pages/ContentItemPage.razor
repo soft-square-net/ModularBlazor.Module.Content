@@ -149,7 +149,7 @@
         {
           <li>
             <span class="ct-muted">@When(e.At)</span>
-            <strong>@e.Action</strong> · @e.Actor · @StageName(e.Stage)
+            <strong>@e.Action</strong> · @e.Actor@if (e.ActedBy is { } by) {<span class="ct-acted-by"> @L["(by {0})", by]</span>} · @StageName(e.Stage)
             @if (!string.IsNullOrWhiteSpace(e.Detail)) { <span class="ct-muted" dir="auto">(@e.Detail)</span> }
           </li>
         }
