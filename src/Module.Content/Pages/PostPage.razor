@@ -21,7 +21,7 @@
       @if (_post is not null)
       {
         <p class="mud-typography mud-typography-body1 ct-muted">
-          #@_post.Id · @KindName(_post.PostKind) · @_post.PressId / @CategoryLabel(_post.CategoryId) · @L["version {0}", _post.Version]
+          #@_post.Id · @KindName(_post.PostKind) · @PressName(_post.PressId) / @CategoryLabel(_post.CategoryId) · @L["version {0}", _post.Version]
         </p>
       }
     </div>
@@ -543,6 +543,10 @@
     else if (!done) await ReadAfterRefusalAsync(async () => Show(await Content.GetPostAsync(Id)));
   }
 
+  private List<PressDto> _presses = [];
+
+  private string PressName(string id) => _presses.FirstOrDefault(p => p.Id == id)?.Name ?? id;
+
   private async Task LoadAsync()
   {
     await RunAsync(async () =>
@@ -550,6 +554,7 @@
       await LoadKindsAsync();
       var client = Content;
       _categories = (await client.ListCategoriesAsync()).ToList();
+      _presses = (await client.ListPressesAsync()).ToList();
       Show(await client.GetPostAsync(Id));
     });
     await LoadUnitNameAsync(_post?.UnitId);
