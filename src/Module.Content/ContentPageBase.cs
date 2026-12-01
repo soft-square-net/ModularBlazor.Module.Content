@@ -24,7 +24,7 @@ public abstract class ContentPageBase : ComponentBase
     [Inject] protected NavigationManager Nav { get; set; } = default!;
     [Inject] protected IStringLocalizerFactory Texts { get; set; } = default!;
     [Inject] protected IModuleDialogs ModuleDialogs { get; set; } = default!;
-    [Inject] protected IUserNameService UserNames { get; set; } = default!;
+    [Inject] private IUserNameService UserNames { get; set; } = default!;
     [CascadingParameter] private Task<AuthenticationState>? Authentication { get; set; }
 
     private IStringLocalizer? _l;
@@ -136,6 +136,39 @@ public abstract class ContentPageBase : ComponentBase
         return user.FindFirst("sub")?.Value ?? user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
     }
 
+    // ------------------------------------------------------------ people
+
+    private readonly Dictionary<string, string> _names = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _askedNames = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// A person's name for a user id the page shows (owner, assignee, history actor...); the id itself while it has no
+    /// name the user may see (not a member any more, names not readable just now, or not a person: "system").
+    /// </summary>
+    protected string Person(string? id) => id is null ? "" : _names.GetValueOrDefault(id) ?? id;
+
+    private static readonly System.Text.RegularExpressions.Regex IdPattern =
+        new(@"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b");
+
+    /// <summary>The ids (GUIDs) a history entry's detail text mentions, such as "to {user id}" or "{section}/{user id}".</summary>
+    protected static IEnumerable<string> IdsIn(string? text) =>
+        string.IsNullOrEmpty(text) ? [] : IdPattern.Matches(text).Select(m => m.Value);
+
+    /// <summary>A history entry's detail with the people it names by id shown by name; other ids (units...) stay.</summary>
+    protected string PeopleIn(string? text) =>
+        string.IsNullOrEmpty(text) ? "" : IdPattern.Replace(text, m => _names.GetValueOrDefault(m.Value) ?? m.Value);
+
+    /// <summary>Reads the names of a page's user ids in one call (the host's <see cref="IUserNameService"/>, which never throws).</summary>
+    protected async Task LoadNamesAsync(IEnumerable<string?> ids)
+    {
+        // Each id is asked once per page: one without a name ("system", a former member) is not asked again.
+        var missing = ids.OfType<string>().Where(id => id.Length > 0 && _askedNames.Add(id)).ToList();
+        if (missing.Count == 0) return;
+        var names = await UserNames.ResolveAsync(missing);
+        foreach (var (id, name) in names) _names[id] = name;
+        if (names.Count > 0) StateHasChanged();
+    }
+
     // ------------------------------------------------------------ units
 
     /// <summary>Organization's names of a unit (its local directory).</summary>
@@ -147,28 +180,6 @@ public abstract class ContentPageBase : ComponentBase
     {
         var names = _unit is { } known && known.Id == id ? known.Names : null;
         return ContentNames.Unit(id, names?.NameEn, names?.NameAr, CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
-    }
-
-    private readonly Dictionary<string, string> _people = new(StringComparer.Ordinal);
-
-    /// <summary>A person's display name, or the id itself while it has none the caller may see (or is not read yet).</summary>
-    protected string Person(string? userId) =>
-        userId is null ? "" : _people.TryGetValue(userId, out var name) ? name : userId;
-
-    /// <summary>
-    /// Reads the display names of <paramref name="userIds"/> (members of the tenant only; the host keeps answers for a
-    /// few minutes) and shows them. Never throws: an id without a name stays an id.
-    /// </summary>
-    protected async Task LoadPeopleAsync(IEnumerable<string?> userIds)
-    {
-        var missing = userIds.Where(id => !string.IsNullOrWhiteSpace(id) && !_people.ContainsKey(id!)).Distinct(StringComparer.Ordinal).ToArray();
-        if (missing.Length == 0) return;
-        IReadOnlyDictionary<string, string> found;
-        try { found = await UserNames.ResolveAsync(missing); }
-        catch (AccessTokenNotAvailableException) { return; }
-        if (found.Count == 0) return;
-        foreach (var (id, name) in found) _people[id] = name;
-        await InvokeAsync(StateHasChanged);
     }
 
     /// <summary>

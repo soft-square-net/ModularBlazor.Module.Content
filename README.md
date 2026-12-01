@@ -42,9 +42,9 @@ dotnet test
 The platform packages come from the soft-square-net GitHub Packages feed, which needs a token to restore even though
 the packages are public: create a personal access token (classic) with `read:packages` and put it in the environment
 as `GITHUB_PACKAGES_TOKEN` (`NuGet.Config` reads it). The platform version is pinned in `global.json` (the Module SDK),
-and the tests use the same one (`tests/Directory.Build.props`). It is **1.0.0-preview.11**, and the host must run
-preview.11 or later: the run-record check needs it (as do the declared work-item type, the work-item removal and the
-post live topic's `LiveTopic.AnyOf`). A Platform checkout used for the playground or
+and the tests use the same one (`tests/Directory.Build.props`). It is **1.0.0-preview.15**, and the host must run
+preview.15 or later: the assignee fields use its user picker (`UserField`, `IUserNameService`), as the run-record check,
+the declared work-item type, the work-item removal and the post live topic's `LiveTopic.AnyOf` need earlier previews. A Platform checkout used for the playground or
 the scripts below must be at that tag or later.
 
 Tools that need the platform's source run from a checkout of
@@ -506,6 +506,16 @@ With the impersonation module (platform 1.0.0-preview.12), an admin may act as a
 as the member, with the member's rights; every post and content history entry they write also names the real person
 in `actedBy` (columns `article_history.ActedBy`, `content_history.ActedBy`), so the history pages read
 "mona (by ahmed)". `ContentDbContext` stamps it as the save begins (`Data/ActedByStamp.cs`); no command passes it.
+
+## People in the pages
+
+No page asks for a user id. The assignee of a content item ("Assign to") and the editor of a post are chosen with the
+platform's `UserField` (1.0.0-preview.15): type a name (the host's member search), or "Browse…" for the user picker
+(the Organization module's when it is installed and the user may read it, starting in the item's or post's unit; else
+the host's). The value sent is still the user id; the API is unchanged. Where a page shows a user (owner, assignee,
+creator, lock holder, history), it shows the person's name (`IUserNameService`), or the id when there is no name to
+show (`system`, a former member). Email addresses appear only in the user field, and only for holders of
+`users.email.read`.
 
 ## Migrations
 

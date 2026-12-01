@@ -2,6 +2,7 @@
 @inherits ContentPageBase
 @using System.Globalization
 @using System.Text.Json
+@using soft.square.net.ModularBlazor.Abstractions.Users
 
 @*
   One post (GET /api/content/posts/{id}): edit it, move it through the workflow (submit, accept, assign, approve,
@@ -20,7 +21,7 @@
       @if (_post is not null)
       {
         <p class="mud-typography mud-typography-body1 ct-muted">
-          #@_post.Id · @KindName(_post.PostKind) · @_post.PressId / @CategoryLabel(_post.CategoryId) · @L["version {0}", _post.Version]
+          #@_post.Id · @KindName(_post.PostKind) · @PressName(_post.PressId) / @CategoryLabel(_post.CategoryId) · @L["version {0}", _post.Version]
         </p>
       }
     </div>
@@ -33,11 +34,11 @@
   {
     <div class="ct-facts">
       <span class="ct-chip ct-state">@L["State"] <strong>@Words(_post.State)</strong></span>
-      <span class="ct-chip">@L["Owner"] <strong>@Person(_post.OwnerId)</strong></span>
+      <span class="ct-chip">@L["Owner"] <strong dir="auto">@Person(_post.OwnerId)</strong></span>
       <span class="ct-chip" title="@L["Set by the workflow from the moderator's choice; it cannot be changed here."] @_post.UnitId">
         @L["Unit"] <strong>@(_post.UnitId is { } unit ? UnitName(unit) : L["none"].Value)</strong>
       </span>
-      @if (_post.AssigneeId is not null) { <span class="ct-chip">@L["Assignee"] <strong>@Person(_post.AssigneeId)</strong></span> }
+      @if (_post.AssigneeId is not null) { <span class="ct-chip">@L["Assignee"] <strong dir="auto">@Person(_post.AssigneeId)</strong></span> }
       @if (_post.AcceptedShiftId is not null) { <span class="ct-chip">@L["Shift"] <strong>@_post.AcceptedShiftId</strong></span> }
       @if (_post.ScheduledFor is not null) { <span class="ct-chip">@L["Scheduled for"] <strong>@When(_post.ScheduledFor)</strong></span> }
       @if (_post.PublishedAt is not null) { <span class="ct-chip">@L["Published"] <strong>@When(_post.PublishedAt)</strong></span> }
@@ -112,13 +113,15 @@
       }
       @if (Actions.Assign)
       {
-        <form class="ct-inline-form" @onsubmit="AssignAsync" @onsubmit:preventDefault>
-          <div class="mud-input-control ct-inline">
-            <label class="mud-input-label" for="ct-assignee">@L["Editor"]</label>
-            <div class="mud-input-wrapper"><input id="ct-assignee" class="mud-input-slot" @bind="_assigneeId" required placeholder="@L["user id"]" /></div>
+        @* Not a <form>: Enter in the name box picks a person, it must not assign. *@
+        <div class="ct-inline-form ct-assign">
+          <div class="ct-inline ct-person">
+            <UserField Label="@L["Editor"]" Required @bind-Value="_assigneeId" UnitId="@_post.UnitId?.ToString("D")"
+                       PickerTitle="@L["Choose the editor"]" />
           </div>
-          <button type="submit" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" disabled="@Busy">@L["Assign"]</button>
-        </form>
+          <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="AssignAsync"
+                  disabled="@(Busy || string.IsNullOrWhiteSpace(_assigneeId) || _assigneeId == _post.AssigneeId)">@L["Assign"]</button>
+        </div>
       }
       @if (Actions.Schedule)
       {
@@ -339,7 +342,7 @@
             var language = t.Language;
             <li>
               <strong>@LanguageName(language)</strong>
-              <span class="ct-muted">@L["{0} values · {1} by {2}", t.Nodes.Sum(n => n.Value.Count), When(t.UpdatedAt), Person(t.UpdatedBy)]</span>
+              <span class="ct-muted">@L["{0} values · {1} by {2}", t.Nodes.Sum(n => n.Value.Count), When(t.UpdatedAt), t.UpdatedBy]</span>
               @if (Actions.Translate)
               {
                 @if (CanTranslate)
@@ -415,8 +418,8 @@
           {
             <li>
               <span class="ct-muted">@When(e.At)</span>
-              <strong>@e.Action</strong> by @Person(e.Actor)@if (e.ActedBy is { } by) {<span class="ct-acted-by"> @L["(by {0})", Person(by)]</span>} → @Words(e.State)
-              @if (!string.IsNullOrWhiteSpace(e.Detail)) { <span class="ct-muted">(@e.Detail)</span> }
+              <strong>@e.Action</strong> by <bdi>@Person(e.Actor)</bdi>@if (e.ActedBy is { } by) {<span class="ct-acted-by"> @L["(by {0})", Person(by)]</span>} → @Words(e.State)
+              @if (!string.IsNullOrWhiteSpace(e.Detail)) { <span class="ct-muted">(@PeopleIn(e.Detail))</span> }
             </li>
           }
         </ol>
@@ -540,6 +543,10 @@
     else if (!done) await ReadAfterRefusalAsync(async () => Show(await Content.GetPostAsync(Id)));
   }
 
+  private List<PressDto> _presses = [];
+
+  private string PressName(string id) => _presses.FirstOrDefault(p => p.Id == id)?.Name ?? id;
+
   private async Task LoadAsync()
   {
     await RunAsync(async () =>
@@ -547,10 +554,19 @@
       await LoadKindsAsync();
       var client = Content;
       _categories = (await client.ListCategoriesAsync()).ToList();
+      _presses = (await client.ListPressesAsync()).ToList();
       Show(await client.GetPostAsync(Id));
     });
     await LoadUnitNameAsync(_post?.UnitId);
   }
+
+  // After every render: whatever showed the page (load, a step, a refusal), new user ids get their names.
+  protected override Task OnAfterRenderAsync(bool firstRender) => LoadPeopleAsync();
+
+  /// <summary>Names for the post's user ids (owner, assignee, its content items' assignees, history).</summary>
+  private Task LoadPeopleAsync() => _post is not { } post ? Task.CompletedTask : LoadNamesAsync(
+    post.History.SelectMany(e => IdsIn(e.Detail).Prepend(e.ActedBy).Prepend(e.Actor)).Concat(post.Contents.Select(c => c.AssigneeId))
+      .Prepend(post.AssigneeId).Prepend(post.OwnerId));
 
   /// <summary>What the caller may do with the post now, as the API says; nothing while it does not say.</summary>
   private PostActions Actions => _post?.Actions ?? new PostActions();
@@ -613,8 +629,6 @@
   private void Show(PostDetail post)
   {
     _post = post;
-    _ = LoadPeopleAsync([post.OwnerId, post.AssigneeId, .. post.Contents.Select(c => c.AssigneeId), .. post.Translations.Select(t => t.UpdatedBy),
-      .. post.History.SelectMany(e => new[] { e.Actor, e.ActedBy })]);
     _title = post.Title;
     _body = post.Body;
     _primary = post.CategoryId;

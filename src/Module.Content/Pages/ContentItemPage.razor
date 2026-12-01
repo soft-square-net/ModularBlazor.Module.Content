@@ -1,6 +1,7 @@
 @page "/contents/items/{Id:guid}"
 @inherits ContentPageBase
 @using System.Text.Json
+@using soft.square.net.ModularBlazor.Abstractions.Users
 
 @*
   One content item (GET /api/content/contents/{id}): see it, edit its values with DynamicFields' edit-content dialog,
@@ -32,8 +33,8 @@
   {
     <div class="ct-facts">
       <span class="ct-chip ct-state">@L["Stage"] <strong>@StageName(_item.Stage)</strong></span>
-      <span class="ct-chip">@L["Assignee"] <strong>@(_item.AssigneeId is { } assignee ? Person(assignee) : L["none"].Value)</strong></span>
-      <span class="ct-chip">@L["Created by"] <strong>@Person(_item.CreatedBy)</strong></span>
+      <span class="ct-chip">@L["Assignee"] <strong dir="auto">@(_item.AssigneeId is { } assignee ? Person(assignee) : L["none"].Value)</strong></span>
+      <span class="ct-chip">@L["Created by"] <strong dir="auto">@Person(_item.CreatedBy)</strong></span>
       <span class="ct-chip" title="@_item.UnitId">@L["Unit"] <strong>@(_item.UnitId is { } unit ? UnitName(unit) : L["none"].Value)</strong></span>
       <span class="ct-chip">@L["Revision"] <strong>@_item.Revision</strong></span>
       @if (_item.AcceptedRevision is not null) { <span class="ct-chip">@L["Accepted revision"] <strong>@_item.AcceptedRevision</strong></span> }
@@ -96,13 +97,15 @@
 
       @if (_item.CanAssign)
       {
-        <form class="ct-inline-form" @onsubmit="AssignAsync" @onsubmit:preventDefault>
-          <div class="mud-input-control ct-inline">
-            <label class="mud-input-label" for="ct-assignee">@L["Assign to"]</label>
-            <div class="mud-input-wrapper"><input id="ct-assignee" class="mud-input-slot" @bind="_assigneeId" required placeholder="@L["user id"]" /></div>
+        @* Not a <form>: Enter in the name box picks a person, it must not assign. *@
+        <div class="ct-inline-form ct-assign">
+          <div class="ct-inline ct-person">
+            <UserField Label="@L["Assign to"]" Required @bind-Value="_assigneeId" UnitId="@_item.UnitId?.ToString("D")"
+                       PickerTitle="@L["Assign to"]" />
           </div>
-          <button type="submit" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" disabled="@Busy">@L["Assign"]</button>
-        </form>
+          <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="AssignAsync"
+                  disabled="@(Busy || string.IsNullOrWhiteSpace(_assigneeId) || _assigneeId == _item.AssigneeId)">@L["Assign"]</button>
+        </div>
       }
     </section>
 
@@ -149,8 +152,8 @@
         {
           <li>
             <span class="ct-muted">@When(e.At)</span>
-            <strong>@e.Action</strong> · @Person(e.Actor)@if (e.ActedBy is { } by) {<span class="ct-acted-by"> @L["(by {0})", Person(by)]</span>} · @StageName(e.Stage)
-            @if (!string.IsNullOrWhiteSpace(e.Detail)) { <span class="ct-muted" dir="auto">(@e.Detail)</span> }
+            <strong>@e.Action</strong> · <bdi>@Person(e.Actor)</bdi>@if (e.ActedBy is { } by) {<span class="ct-acted-by"> @L["(by {0})", Person(by)]</span>} · @StageName(e.Stage)
+            @if (!string.IsNullOrWhiteSpace(e.Detail)) { <span class="ct-muted" dir="auto">(@PeopleIn(e.Detail))</span> }
           </li>
         }
       </ol>
@@ -192,12 +195,18 @@
     await LoadUnitNameAsync(_item?.UnitId);
   }
 
+  // After every render: whatever showed the page (load, a step, a refusal), new user ids get their names.
+  protected override Task OnAfterRenderAsync(bool firstRender) => LoadPeopleAsync();
+
+  /// <summary>Names for the item's user ids (assignee, creator, lock holder, history).</summary>
+  private Task LoadPeopleAsync() => _item is not { } item ? Task.CompletedTask : LoadNamesAsync(
+    item.History.SelectMany(e => IdsIn(e.Detail).Prepend(e.ActedBy).Prepend(e.Actor)).Prepend(item.Lock?.HolderId).Prepend(item.CreatedBy).Prepend(item.AssigneeId));
+
   private void Show(ContentDetail item)
   {
     // What the user typed stays, unless the assignee itself changed.
     if (_item is null || _item.AssigneeId != item.AssigneeId) _assigneeId = item.AssigneeId;
     _item = item;
-    _ = LoadPeopleAsync([item.AssigneeId, item.CreatedBy, item.Lock?.HolderId, .. item.History.SelectMany(e => new[] { e.Actor, e.ActedBy })]);
   }
 
   /// <summary>The item's field, with its kind's name when that says more (a block's kind is known by its key only).</summary>

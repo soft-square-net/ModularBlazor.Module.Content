@@ -214,7 +214,7 @@
   {
     var me = _onlyMine ? await UserIdAsync() : null;
     var items = await Content.ListContentsAsync(assigneeId: me, take: 200);
-    await LoadPeopleAsync(items.Select(i => i.AssigneeId));
+    await LoadNamesAsync(items.Select(c => c.AssigneeId)); // the assignee column shows names
     if (_itemTable is not null) await _itemTable.SetDataAsync(items.Select(ToItemRow).ToList());
   }
 
@@ -225,7 +225,7 @@
     field = c.FieldKey,
     category = $"{PressName(c.PressId)} / {CategoryLabel(c.CategoryId)}",
     stage = StageName(c.Stage),
-    assignee = c.AssigneeId is { } assignee ? Person(assignee) : "",
+    assignee = Person(c.AssigneeId),
     updated = When(c.UpdatedAt),
   };
 
