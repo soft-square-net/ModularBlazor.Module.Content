@@ -930,7 +930,8 @@
     var seen = _post;
     var parameters = new ValuesParameters(legacy ? _post.PostKind : _post.Document.SchemaId, legacy ? 0 : _post.Document.SchemaVersion,
       legacy ? JsonSerializer.SerializeToElement(new { headline = _post.Title }) : _post.Document.Content,
-      legacy ? JsonSerializer.SerializeToElement(new { }) : _post.Document.Style);
+      legacy ? JsonSerializer.SerializeToElement(new { }) : _post.Document.Style,
+      PostId: _post.Id, Culture: string.IsNullOrEmpty(_previewCulture) ? null : _previewCulture);
     await EditInDialogAsync(parameters,
       async values =>
       {
