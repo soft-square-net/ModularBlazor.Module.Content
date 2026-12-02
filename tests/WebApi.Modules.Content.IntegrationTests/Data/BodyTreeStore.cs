@@ -13,6 +13,9 @@ namespace soft.square.net.WebApi.Modules.Content.IntegrationTests.Data;
 public sealed class BodyTreeStore : IDisposable
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 2, 9, 0, 0, TimeSpan.Zero);
+
+    /// <summary>Every kind has its version with the body: v2, taking block.body v1 (the starter body upgrade).</summary>
+    private static readonly Func<string, Task<BodyMigration.Target?>> BodyKinds = _ => Task.FromResult<BodyMigration.Target?>(new(2, 1));
     private readonly ContentDatabase _database = new();
     private CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -52,8 +55,8 @@ public sealed class BodyTreeStore : IDisposable
 
         await using (var context = _database.For("acme"))
         {
-            (await BodyMigrationRunner.MigrateAsync(context, Now, dryRun: true, Ct)).Posts.ShouldBe([acme]);
-            (await BodyMigrationRunner.MigrateAsync(context, Now, dryRun: false, Ct)).Posts.ShouldBe([acme]);
+            (await BodyMigrationRunner.MigrateAsync(context, BodyKinds, Now, dryRun: true, Ct)).Posts.ShouldBe([acme]);
+            (await BodyMigrationRunner.MigrateAsync(context, BodyKinds, Now, dryRun: false, Ct)).Posts.ShouldBe([acme]);
         }
         await using (var context = _database.For("acme"))
         {
@@ -64,12 +67,34 @@ public sealed class BodyTreeStore : IDisposable
             links[^1].ParentId.ShouldBeNull();
             links.Skip(1).Take(2).ShouldAllBe(l => l.ParentId == links[0].ContentId);
             post.Working.Children.ShouldHaveSingleItem().Children.Count.ShouldBe(2); // the tray stays out of the document
+            post.SchemaVersion.ShouldBe(2); // the kind's version with the body
         }
         await using (var context = _database.For("globex"))
         {
             (await context.PostBodyBackups.CountAsync(Ct)).ShouldBe(0);
             var post = await context.Posts.AsNoTracking().Include(p => p.ContentLinks).SingleAsync(p => p.Id == globex, Ct);
             post.Contents.Count.ShouldBe(2);
+        }
+    }
+
+    [Fact]
+    public async Task APostWhoseKindHasNoBodyYetIsLeftAndListed()
+    {
+        var acme = await SeedAsync("acme", "Old text");
+
+        await using (var context = _database.For("acme"))
+        {
+            var report = await BodyMigrationRunner.MigrateAsync(context, _ => Task.FromResult<BodyMigration.Target?>(null), Now,
+                dryRun: false, Ct);
+            report.Changed.ShouldBe(0);
+            report.LeftPosts.ShouldBe([acme]);
+        }
+        await using (var context = _database.For("acme"))
+        {
+            (await context.PostBodyBackups.CountAsync(Ct)).ShouldBe(0);
+            var post = await context.Posts.AsNoTracking().SingleAsync(Ct);
+            post.Body.ShouldBe("Old text");
+            post.SchemaVersion.ShouldBe(1);
         }
     }
 }

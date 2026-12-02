@@ -25,10 +25,11 @@ public sealed class DynamicFieldsPostKinds(HttpClient http, IHttpContextAccessor
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    /// <summary>What Content reads of DynamicFields' field version (<c>FieldVersionDto</c>): the keys of its values.</summary>
+    /// <summary>What Content reads of DynamicFields' field version (<c>FieldVersionDto</c>): the keys of its values, and its child rules.</summary>
     private sealed record FieldVersionWire(FieldWire? Field);
-    private sealed record FieldWire(List<PropertyWire>? Properties);
+    private sealed record FieldWire(List<PropertyWire>? Properties, List<ChildWire>? Children);
     private sealed record PropertyWire(string? Key);
+    private sealed record ChildWire(string? FieldKey, int Version);
 
     public static string VersionPath(string key, int version) =>
         $"/api/dynamicfields/fields/{Uri.EscapeDataString(key)}/versions/{version.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
@@ -61,6 +62,22 @@ public sealed class DynamicFieldsPostKinds(HttpClient http, IHttpContextAccessor
         Keep(cacheKey, keys);
         return keys;
     }
+
+    public async Task<int?> BodyVersionAsync(string key, int version, CancellationToken ct)
+    {
+        var cacheKey = $"content-post-kind-body|{TenantId()}|{CallerKey()}|{key}|{version}";
+        if (cache.TryGetValue(cacheKey, out int? hit)) return hit;
+
+        var wire = await GetAsync<FieldVersionWire>(VersionPath(key, version), ct);
+        if (wire?.Field is not { } field)
+            throw new PostKindCatalogUnavailableException($"DynamicFields answered no field for {key} version {version}");
+        int? body = field.Children?.FirstOrDefault(c => c.FieldKey == BodyField)?.Version;
+        Keep(cacheKey, body);
+        return body;
+    }
+
+    /// <summary>The body's field key (Content's <c>BodyTree.Body</c>).</summary>
+    private const string BodyField = "block.body";
 
     private string? TenantId() =>
         accessor.HttpContext?.Request.Headers[TenancyNames.Header].ToString() is { Length: > 0 } header ? header : tenant.TenantId;

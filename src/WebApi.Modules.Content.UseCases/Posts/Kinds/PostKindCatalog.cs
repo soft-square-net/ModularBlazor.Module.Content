@@ -36,6 +36,13 @@ public interface IPostKindCatalog
     /// throws <see cref="PostKindCatalogUnavailableException"/> when DynamicFields cannot answer.
     /// </summary>
     Task<IReadOnlyList<string>> ValueKeysAsync(string key, int version, CancellationToken ct);
+
+    /// <summary>
+    /// The version of <c>block.body</c> a published field version takes as its child (its child rules,
+    /// <c>GET /api/dynamicfields/fields/{key}/versions/{version}</c>), or null when it takes none: its posts hold their
+    /// blocks at the top. Throws <see cref="PostKindCatalogUnavailableException"/> when DynamicFields cannot answer.
+    /// </summary>
+    Task<int?> BodyVersionAsync(string key, int version, CancellationToken ct);
 }
 
 /// <summary>DynamicFields could not be reached, or refused the call: the kinds are unknown for now.</summary>

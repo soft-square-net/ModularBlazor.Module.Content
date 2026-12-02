@@ -13,6 +13,9 @@ public class PostBodyTree
     private static readonly DateTimeOffset Now = TestClock.Start;
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
+    /// <summary>The kind's version with the body (DynamicFields' starter body upgrade publishes v2 over v1), and its body.</summary>
+    private static readonly BodyMigration.Target Target = new(KindVersion: 2, BodyVersion: 3);
+
     private static ContentItem Container(string key, string id) =>
         ContentItem.Create(PostBuilder.Owner, "daily", "politics", null,
             new PostNode(id, PostKinds.News, key, 1, Json("{}"), Json("{}"), []), Pipeline.StartStage, Now);
@@ -98,7 +101,7 @@ public class PostBodyTree
             PostComposition.Working(Document(), [a.Id, b.Id], contents), [new ContentRef(a.Id), new ContentRef(b.Id)]), 9);
         var version = post.Version;
 
-        var result = BodyMigration.Wrap(post, contents, Pipeline, Now).ShouldNotBeNull();
+        var result = BodyMigration.Wrap(post, contents, Pipeline, Target, Now).ShouldNotBeNull();
 
         result.Created.Select(c => c.FieldKey).ShouldBe(["block.body", "block.paragraph"]);
         var (body, text) = (result.Created[0], result.Created[1]);
@@ -107,18 +110,26 @@ public class PostBodyTree
         post.Version.ShouldBe(version);
         post.Contents.Select(c => c.ContentId).ShouldBe([body.Id, text.Id, a.Id, b.Id]);
         post.Contents.Skip(1).ShouldAllBe(c => c.ParentId == body.Id);
-        var working = Read(post.DocumentJson).Children.ShouldHaveSingleItem();
+        var document = Read(post.DocumentJson);
+        var working = document.Children.ShouldHaveSingleItem();
         working.Children.Select(n => n.NodeId).ShouldBe([BodyMigration.TextNodeId, a.NodeId, b.NodeId]);
+
+        // The post moves to its kind's version with the body, and the body is the version that one takes.
+        document.SchemaVersion.ShouldBe(Target.KindVersion);
+        post.SchemaVersion.ShouldBe(Target.KindVersion);
+        working.SchemaVersion.ShouldBe(Target.BodyVersion);
+        body.FieldVersion.ShouldBe(Target.BodyVersion);
 
         // Again: the post has a body now.
         var all = contents.Concat(result.Created.Select(c => KeyValuePair.Create(c.Id, c))).ToDictionary();
-        BodyMigration.Wrap(post, all, Pipeline, Now).ShouldBeNull();
+        BodyMigration.Wrap(post, all, Pipeline, Target, Now).ShouldBeNull();
 
         // The backup puts it all back.
         result.Backup.Restore(post, Now);
         post.Body.ShouldBe("The old body");
         post.Contents.Select(c => c.ContentId).ShouldBe([a.Id, b.Id]);
         Read(post.DocumentJson).Children.Select(n => n.NodeId).ShouldBe([a.NodeId, b.NodeId]);
+        post.SchemaVersion.ShouldBe(1);
     }
 
     [Fact]
@@ -137,11 +148,12 @@ public class PostBodyTree
         var pins = PostComposition.AcceptedPins(post.Contents, contents);
         post.Publish(PostBuilder.Desk, Now, new PublishPlan(pins, PostComposition.Published(post.Root, post.Contents, pins, (id, _) => contents[id].Node)));
 
-        var result = BodyMigration.Wrap(post, contents, Pipeline, Now).ShouldNotBeNull();
+        var result = BodyMigration.Wrap(post, contents, Pipeline, Target, Now).ShouldNotBeNull();
 
         result.Created.ShouldAllBe(c => c.AcceptedRevision == 1);
         post.Contents.ShouldAllBe(c => c.PinnedRevision == 1);
         post.PublishedPins.Count.ShouldBe(3);
+        Read(post.PublishedDocumentJson!).SchemaVersion.ShouldBe(Target.KindVersion);
         var live = Read(post.PublishedDocumentJson!).Children.ShouldHaveSingleItem();
         live.SchemaId.ShouldBe("block.body");
         live.Children[0].Content.GetProperty("text").GetString().ShouldBe("Live text");
@@ -152,12 +164,12 @@ public class PostBodyTree
     public void ALegacyPostOrOneWithABodyIsLeftAsItIs()
     {
         var legacy = WithId(PostBuilder.Draft(Now), 4);
-        BodyMigration.Wrap(legacy, new Dictionary<Guid, ContentItem>(), Pipeline, Now).ShouldBeNull();
+        BodyMigration.Wrap(legacy, new Dictionary<Guid, ContentItem>(), Pipeline, Target, Now).ShouldBeNull();
 
         var body = Container("block.body", "body");
         var contents = new[] { body }.ToDictionary(c => c.Id);
         var post = WithId(Post.Create(PostBuilder.Owner, PostBuilder.Category(), "T", "", Now, PostKinds.News,
             PostComposition.Working(Document(), [body.Id], contents), [new ContentRef(body.Id)]), 5);
-        BodyMigration.Wrap(post, contents, Pipeline, Now).ShouldBeNull();
+        BodyMigration.Wrap(post, contents, Pipeline, Target, Now).ShouldBeNull();
     }
 }

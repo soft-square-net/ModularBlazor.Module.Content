@@ -55,6 +55,9 @@ public abstract class MigrationHarness
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 26, 9, 0, 0, TimeSpan.Zero);
 
+    /// <summary>Every kind has its version with the body: v4 (the post below is made on v3), taking block.body v1.</summary>
+    private static readonly Func<string, Task<BodyMigration.Target?>> BodyKinds = _ => Task.FromResult<BodyMigration.Target?>(new(4, 1));
+
     /// <summary>The migration that turns the kinds into field keys (its id ends with this name on every engine).</summary>
     private const string KindsMigration = "_PostKindsAsFieldKeys";
 
@@ -289,10 +292,10 @@ public abstract class MigrationHarness
 
         await using (var context = Context(connection, tenant))
         {
-            var dry = await BodyMigrationRunner.MigrateAsync(context, Now, dryRun: true, Ct);
+            var dry = await BodyMigrationRunner.MigrateAsync(context, BodyKinds, Now, dryRun: true, Ct);
             dry.Posts.ShouldBe([postId]);
             (await context.PostBodyBackups.CountAsync(Ct)).ShouldBe(0);
-            (await BodyMigrationRunner.MigrateAsync(context, Now, dryRun: false, Ct)).Posts.ShouldBe([postId]);
+            (await BodyMigrationRunner.MigrateAsync(context, BodyKinds, Now, dryRun: false, Ct)).Posts.ShouldBe([postId]);
         }
         await using (var context = Context(connection, tenant))
         {
@@ -310,9 +313,11 @@ public abstract class MigrationHarness
             var working = post.Working;
             working.Children.ShouldHaveSingleItem().SchemaId.ShouldBe("block.body");
             working.Children[0].Children.Select(c => c.NodeId).ShouldBe(["body-text", "p1", "p2"]);
+            post.SchemaVersion.ShouldBe(4); // the kind's version with the body
+            working.SchemaVersion.ShouldBe(4);
             (await context.PostBodyBackups.AsNoTracking().SingleAsync(Ct)).PostId.ShouldBe(postId);
             // Again: nothing to do.
-            (await BodyMigrationRunner.MigrateAsync(context, Now, dryRun: false, Ct)).Changed.ShouldBe(0);
+            (await BodyMigrationRunner.MigrateAsync(context, BodyKinds, Now, dryRun: false, Ct)).Changed.ShouldBe(0);
         }
         await using (var context = Context(connection, tenant))
             (await BodyMigrationRunner.RevertAsync(context, Now, Ct)).Posts.ShouldBe([postId]);
@@ -323,10 +328,18 @@ public abstract class MigrationHarness
             post.Contents.Select(l => l.ContentId).ShouldBe([first, second]);
             post.Contents.ShouldAllBe(l => l.ParentId == null && !l.InTray);
             post.Working.Children.Select(c => c.NodeId).ShouldBe(["p1", "p2"]);
+            post.SchemaVersion.ShouldBe(3);
             (await context.Contents.CountAsync(Ct)).ShouldBe(2);
             (await context.PostBodyBackups.AsNoTracking().SingleAsync(Ct)).RevertedAt.ShouldNotBeNull();
-            // A reverted post is not wrapped again by a later run.
-            (await BodyMigrationRunner.MigrateAsync(context, Now, dryRun: false, Ct)).Changed.ShouldBe(0);
+            // A reverted post is wrapped again by a later run (after a fix), and its new backup replaces the reverted one.
+            (await BodyMigrationRunner.MigrateAsync(context, BodyKinds, Now, dryRun: false, Ct)).Posts.ShouldBe([postId]);
+        }
+        await using (var context = Context(connection, tenant))
+        {
+            var backup = await context.PostBodyBackups.AsNoTracking().SingleAsync(Ct);
+            backup.RevertedAt.ShouldBeNull();
+            (await context.Posts.AsNoTracking().SingleAsync(p => p.Id == postId, Ct)).Body.ShouldBe("");
+            (await BodyMigrationRunner.MigrateAsync(context, BodyKinds, Now, dryRun: false, Ct)).Changed.ShouldBe(0);
         }
     }
 
