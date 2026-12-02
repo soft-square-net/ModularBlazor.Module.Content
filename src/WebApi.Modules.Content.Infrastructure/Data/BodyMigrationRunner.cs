@@ -3,22 +3,31 @@ using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PipelineAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Body;
+using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Kinds;
 
 namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data;
 
 /// <summary>
 /// Runs the body migration (<see cref="BodyMigration"/>) over the context's tenant, a batch of posts per save, and its
 /// revert from <c>post_body_backups</c>. Done in C#, not SQL, as the split of shared contents was: rewriting JSON documents
-/// in four SQL dialects would be fragile. Idempotent: a post with a backup row (wrapped, or wrapped and reverted) is never
-/// wrapped again, and a post that already has a body at its top is left as it is.
+/// in four SQL dialects would be fragile. Idempotent: a wrapped post (a backup row not reverted) is never wrapped again, and
+/// a post that already has a body at its top is left as it is. A reverted post is wrapped again by a later run, and its
+/// new backup replaces the reverted one, so the migration can be reverted, fixed and run again.
 /// </summary>
 public static class BodyMigrationRunner
 {
     private const int Batch = 100;
 
-    /// <summary>Wraps every post that qualifies (or, with <paramref name="dryRun"/>, only says which would be).</summary>
-    public static async Task<BodyMigrationReport> MigrateAsync(ContentDbContext db, DateTimeOffset now, bool dryRun, CancellationToken ct)
+    /// <summary>
+    /// Wraps every post that qualifies (or, with <paramref name="dryRun"/>, only says which would be), moving it to the
+    /// version of its kind that holds the body (<paramref name="targetOf"/>: null when the kind has none yet). A post whose
+    /// kind has no such version is left, and listed: upgrade the kinds first (DynamicFields' starter body upgrade).
+    /// </summary>
+    public static async Task<BodyMigrationReport> MigrateAsync(ContentDbContext db, Func<string, Task<BodyMigration.Target?>> targetOf,
+        DateTimeOffset now, bool dryRun, CancellationToken ct)
     {
+        var targets = new Dictionary<string, BodyMigration.Target?>(StringComparer.Ordinal);
+        var left = new List<int>();
         var pipeline = (await db.Pipelines.OrderBy(p => p.Id).FirstOrDefaultAsync(ct))?.Definition ?? PipelineDefinition.Default;
         var wrapped = new List<int>();
         var skipped = 0;
@@ -27,7 +36,7 @@ public static class BodyMigrationRunner
         {
             var posts = await db.Posts
                 .Where(p => p.Id > after && p.ContentsSplit && p.SchemaId != PostDocument.LegacySchemaId
-                            && !db.PostBodyBackups.Any(b => b.PostId == p.Id))
+                            && !db.PostBodyBackups.Any(b => b.PostId == p.Id && b.RevertedAt == null))
                 .Include(p => p.ContentLinks).OrderBy(p => p.Id).Take(Batch).ToListAsync(ct);
             if (posts.Count == 0) break;
             after = posts[^1].Id;
@@ -36,9 +45,17 @@ public static class BodyMigrationRunner
             foreach (var post in posts)
             {
                 var mine = post.ContentLinks.Where(l => contents.ContainsKey(l.ContentId)).ToDictionary(l => l.ContentId, l => contents[l.ContentId]);
-                if (BodyMigration.Wrap(post, mine, pipeline, now) is not { } result)
+                if (!BodyMigration.Qualifies(post, mine))
                 {
                     skipped++;
+                    continue;
+                }
+                if (!targets.TryGetValue(post.SchemaId, out var target))
+                    targets[post.SchemaId] = target = await targetOf(post.SchemaId);
+                if (target is null || BodyMigration.Wrap(post, mine, pipeline, target, now) is not { } result)
+                {
+                    skipped++;
+                    left.Add(post.Id);
                     continue;
                 }
                 wrapped.Add(post.Id);
@@ -47,10 +64,27 @@ public static class BodyMigrationRunner
                 db.Contents.AddRange(result.Created);
                 db.PostBodyBackups.Add(result.Backup);
             }
-            if (!dryRun) await db.SaveChangesAsync(ct);
+            if (!dryRun)
+            {
+                // A post wrapped before and reverted: its reverted backup gives way to the new one (one row per post).
+                var batch = posts.Select(p => p.Id).Where(wrapped.Contains).ToList();
+                var reverted = await db.PostBodyBackups.Where(b => batch.Contains(b.PostId) && b.RevertedAt != null).ToListAsync(ct);
+                if (reverted.Count > 0)
+                {
+                    await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
+                    var added = db.ChangeTracker.Entries<PostBodyBackup>().Where(e => e.State == EntityState.Added).Select(e => e.Entity).ToList();
+                    foreach (var entry in added) db.Entry(entry).State = EntityState.Detached;
+                    db.PostBodyBackups.RemoveRange(reverted);
+                    await db.SaveChangesAsync(ct);
+                    db.PostBodyBackups.AddRange(added);
+                    await db.SaveChangesAsync(ct);
+                    if (transaction is not null) await transaction.CommitAsync(ct);
+                }
+                else await db.SaveChangesAsync(ct);
+            }
             db.ChangeTracker.Clear();
         }
-        return new BodyMigrationReport(dryRun, wrapped.Count, skipped, wrapped, []);
+        return new BodyMigrationReport(dryRun, wrapped.Count, skipped, wrapped, left);
     }
 
     /// <summary>
@@ -92,11 +126,21 @@ public static class BodyMigrationRunner
     }
 }
 
-/// <summary><see cref="IBodyMigration"/> on the current tenant's database.</summary>
-public sealed class TenantBodyMigration(ContentDbContext db, TimeProvider clock) : IBodyMigration
+/// <summary>
+/// <see cref="IBodyMigration"/> on the current tenant's database; each kind's version with the body comes from DynamicFields
+/// (its newest published version, and the <c>block.body</c> version that one takes).
+/// </summary>
+public sealed class TenantBodyMigration(ContentDbContext db, IPostKindCatalog kinds, TimeProvider clock) : IBodyMigration
 {
-    public Task<BodyMigrationReport> MigrateAsync(bool dryRun, CancellationToken ct) =>
-        BodyMigrationRunner.MigrateAsync(db, clock.GetUtcNow(), dryRun, ct);
+    public async Task<BodyMigrationReport> MigrateAsync(bool dryRun, CancellationToken ct)
+    {
+        var published = (await kinds.ListAsync(ct)).ToDictionary(k => k.Key, k => k.Version, StringComparer.Ordinal);
+        return await BodyMigrationRunner.MigrateAsync(db, async kind =>
+                published.TryGetValue(kind, out var version) && await kinds.BodyVersionAsync(kind, version, ct) is { } body
+                    ? new BodyMigration.Target(version, body)
+                    : null,
+            clock.GetUtcNow(), dryRun, ct);
+    }
 
     public Task<BodyMigrationReport> RevertAsync(CancellationToken ct) => BodyMigrationRunner.RevertAsync(db, clock.GetUtcNow(), ct);
 }

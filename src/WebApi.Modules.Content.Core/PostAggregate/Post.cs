@@ -407,6 +407,8 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         PublishedTranslationsJson = publishedTranslationsJson;
         KeepLinks(contents);
         DocumentJson = documentJson;
+        // The migration moved the post to its kind's version with the body: back to the version its document names.
+        if (JsonSerializer.Deserialize<PostDocument>(documentJson, PostJson.Options) is { } document) SchemaVersion = document.SchemaVersion;
         PublishedDocumentJson = publishedDocumentJson;
         PublishedPinsJson = publishedPinsJson;
         _body = body;

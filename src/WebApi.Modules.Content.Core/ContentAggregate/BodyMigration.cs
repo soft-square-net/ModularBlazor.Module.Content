@@ -24,11 +24,18 @@ public static class BodyMigration
     /// <summary>The node id of the paragraph made from the old body text.</summary>
     public const string TextNodeId = "body-text";
 
-    /// <summary>The version of <c>block.body</c> and <c>block.paragraph</c> it names when the post has none of its own to copy.</summary>
+    /// <summary>The version of <c>block.paragraph</c> it names when the post has none of its own to copy.</summary>
     public const int DefaultFieldVersion = 1;
 
     /// <summary>What the migration did to one post: the contents it made and what the post was before.</summary>
     public sealed record Result(IReadOnlyList<ContentItem> Created, PostBodyBackup Backup);
+
+    /// <summary>
+    /// The kind a wrapped post moves to: its newest version (<paramref name="KindVersion"/>), whose one child is
+    /// <c>block.body</c> at <paramref name="BodyVersion"/>. A post's kind validates its children, so a wrapped post left on
+    /// a version without the body would be refused by DynamicFields, and its displays would not draw the body.
+    /// </summary>
+    public sealed record Target(int KindVersion, int BodyVersion);
 
     /// <summary>Whether the post is one to wrap (see the class).</summary>
     public static bool Qualifies(Post post, IReadOnlyDictionary<Guid, ContentItem> contents) =>
@@ -36,8 +43,12 @@ public static class BodyMigration
         && post.SchemaId != PostDocument.LegacySchemaId
         && !post.Contents.Any(c => !c.InTray && c.ParentId is null && contents.TryGetValue(c.ContentId, out var item) && BodyTree.IsBody(item.FieldKey));
 
-    /// <summary>Wraps the post (when it <see cref="Qualifies"/>); null when it does not.</summary>
-    public static Result? Wrap(Post post, IReadOnlyDictionary<Guid, ContentItem> contents, PipelineDefinition pipeline, DateTimeOffset now)
+    /// <summary>
+    /// Wraps the post (when it <see cref="Qualifies"/>) and moves it to <paramref name="target"/>, its kind's version with
+    /// the body; null when it does not qualify.
+    /// </summary>
+    public static Result? Wrap(Post post, IReadOnlyDictionary<Guid, ContentItem> contents, PipelineDefinition pipeline, Target target,
+        DateTimeOffset now)
     {
         if (!Qualifies(post, contents)) return null;
         var backup = PostBodyBackup.Of(post, now);
@@ -52,7 +63,7 @@ public static class BodyMigration
         var kind = post.PostKind;
 
         var created = new List<ContentItem>();
-        var bodyNode = new PostNode(FreeId(BodyNodeId, taken), kind, BodyTree.Body, DefaultFieldVersion, Empty(), Empty(), []);
+        var bodyNode = new PostNode(FreeId(BodyNodeId, taken), kind, BodyTree.Body, target.BodyVersion, Empty(), Empty(), []);
         var body = ContentItem.Migrate(post, bodyNode, stage, accepted, now);
         created.Add(body);
 
@@ -86,14 +97,14 @@ public static class BodyMigration
         }
 
         var document = post.Working;
-        var workingDocument = Wrapped(document, bodyNode with { NodeId = body.NodeId }, text?.Node);
+        var workingDocument = Wrapped(document, bodyNode with { NodeId = body.NodeId }, text?.Node, target.KindVersion);
         PostDocument? publishedDocument = null;
         List<PublishedPin>? publishedPins = null;
         if (post.PublishedDocumentJson is { Length: > 0 } json && json != "{}"
             && JsonSerializer.Deserialize<PostDocument>(json, PostJson.Options) is { } liveDocument && liveDocument.SchemaId != PostDocument.LegacySchemaId)
         {
             var liveText = text is null ? null : text.RevisionNode(1);
-            publishedDocument = Wrapped(liveDocument, bodyNode with { NodeId = body.NodeId }, liveText);
+            publishedDocument = Wrapped(liveDocument, bodyNode with { NodeId = body.NodeId }, liveText, target.KindVersion);
             publishedPins = [.. post.PublishedPins, new PublishedPin(body.Id, 1)];
             if (text is not null) publishedPins.Add(new PublishedPin(text.Id, 1));
         }
@@ -104,11 +115,15 @@ public static class BodyMigration
     }
 
     /// <summary>
-    /// The document with its top children inside the body, after the paragraph: the same as assembling the new tree,
-    /// because the top children were the post's placed contents in order.
+    /// The document with its top children inside the body, after the paragraph, at the kind's version with the body: the
+    /// same as assembling the new tree, because the top children were the post's placed contents in order.
     /// </summary>
-    private static PostDocument Wrapped(PostDocument document, PostNode body, PostNode? text) =>
-        document with { Children = [body with { Children = [.. text is null ? [] : new[] { text }, .. document.Children ?? []] }] };
+    private static PostDocument Wrapped(PostDocument document, PostNode body, PostNode? text, int kindVersion) =>
+        document with
+        {
+            SchemaVersion = kindVersion,
+            Children = [body with { Children = [.. text is null ? [] : new[] { text }, .. document.Children ?? []] }],
+        };
 
     /// <summary>A translation of the old plain body (the root's <c>body</c>) becomes the paragraph's text.</summary>
     private static IReadOnlyList<PostTranslation> MoveBodyTranslations(IReadOnlyList<PostTranslation> translations, string? textNode) =>

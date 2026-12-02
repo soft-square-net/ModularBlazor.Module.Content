@@ -174,6 +174,7 @@ public sealed class DatedAddresses : IDisposable
     {
         public Task<IReadOnlyList<PostKindInfo>> ListAsync(CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<string>> ValueKeysAsync(string key, int version, CancellationToken ct) => throw new NotSupportedException();
+        public Task<int?> BodyVersionAsync(string key, int version, CancellationToken ct) => throw new NotSupportedException();
     }
 
     [Fact]

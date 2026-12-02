@@ -1,8 +1,11 @@
+using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Kinds;
+
 namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.Body;
 
 /// <summary>
 /// What a run of the body migration did (or, as a dry run, would do): how many posts it wrapped (or reverted), how many
-/// it left (no body needed: already wrapped, a legacy post; for a revert: changed since), and their ids.
+/// it left (no body needed: already wrapped, a legacy post; for a revert: changed since), and their ids. <c>LeftPosts</c> of
+/// a migration are the posts it could not wrap because their kind has no version with the body yet.
 /// </summary>
 public sealed record BodyMigrationReport(bool DryRun, int Changed, int Left, IReadOnlyList<int> Posts, IReadOnlyList<int> LeftPosts);
 
@@ -27,7 +30,14 @@ public sealed class MigratePostBodiesHandler(IBodyMigration migration, PostAcces
         var allowed = await access.RequireTenantWideAsync(ContentPermissions.Manage,
             "The body migration needs content.manage for the whole tenant.", ct);
         if (!allowed.IsSuccess) return allowed.As<BodyMigrationReport>();
-        return await migration.MigrateAsync(command.DryRun, ct);
+        try
+        {
+            return await migration.MigrateAsync(command.DryRun, ct);
+        }
+        catch (PostKindCatalogUnavailableException e)
+        {
+            return Result<BodyMigrationReport>.Unavailable($"The post kinds could not be read from DynamicFields: {e.Message}");
+        }
     }
 }
 
