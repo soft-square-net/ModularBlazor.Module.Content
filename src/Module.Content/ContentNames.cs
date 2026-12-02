@@ -66,6 +66,51 @@ public static class ContentNames
         _ => null
     }, translate);
 
+    /// <summary>
+    /// The actions a post's or a content's history records (the API's <c>action</c>, in English): the pages translate them.
+    /// An action not listed (a pipeline action of the tenant's own) shows as recorded, or as its button when it is one of
+    /// the built-in pipeline's.
+    /// </summary>
+    public static readonly IReadOnlySet<string> HistoryActions = new HashSet<string>(StringComparer.Ordinal)
+    {
+        // Posts (Post.Change, ChangeMetadata, BackToQueue, Edit, Unpublish, NoteChecksOverridden)
+        "created", "edited", "edited in review", "edited; schedule cancelled", "edited after publication; live version retained",
+        "edited by desk", "translated", "translation published", "translation removed", "categories changed", "unit removed",
+        "unit set", "workflow run bound", "processed", "submitted", "accepted", "assigned", "approved", "returned", "transferred",
+        "handed over", "scheduled", "unscheduled", "published", "published (scheduled)", "publish checks overridden",
+        "taken down", "unpublished",
+        // Contents (ContentItem)
+        "migrated", "locked", "unlocked", "deadline set", "archived"
+    };
+
+    /// <summary>The history action <c>publish checks overridden</c> (Content's <c>Post.ChecksOverriddenAction</c>).</summary>
+    public const string ChecksOverridden = "publish checks overridden";
+
+    /// <summary>A history action in the UI language (see <see cref="HistoryActions"/>).</summary>
+    public static string HistoryAction(string? action, Func<string, string> translate) =>
+        action is not null && HistoryActions.Contains(action) ? translate(action) : Action(action, translate);
+
+    /// <summary>
+    /// A history entry's detail in the UI language where Content wrote its words: an override's
+    /// <c>reason | language: ar | blocks: seo:image-alt | did not answer: seo</c> gets its labels translated
+    /// (<paramref name="format"/>: an English template with <c>{0}</c> to the UI language, filled). Anything else, and the
+    /// reason itself, is shown as written.
+    /// </summary>
+    public static string HistoryDetail(string? action, string? detail, Func<string, string, string> format)
+    {
+        if (action != ChecksOverridden || string.IsNullOrEmpty(detail)) return detail ?? "";
+        var parts = detail.Split(" | ");
+        for (var i = 1; i < parts.Length; i++)
+            parts[i] = parts[i] switch
+            {
+                var p when p.StartsWith("language: ", StringComparison.Ordinal) => format("Language: {0}", p["language: ".Length..]),
+                var p when p.StartsWith("blocks: ", StringComparison.Ordinal) => format("Blocked by: {0}", p["blocks: ".Length..]),
+                var p when p.StartsWith("did not answer: ", StringComparison.Ordinal) => format("Did not answer: {0}", p["did not answer: ".Length..]),
+                var p => p
+            };
+        return string.Join(" | ", parts);
+    }
+
     private static string Known(string? key, string? english, Func<string, string> translate) =>
         english is null ? key ?? "" : translate(english);
 

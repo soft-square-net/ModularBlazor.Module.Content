@@ -14,8 +14,12 @@ using RenderDevice = soft.square.net.DynamicFields.Rendering.Model.Device;
 
 namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render;
 
-/// <summary>A rendered page: the whole HTML document, the language its values are in, the device and whether it is AMP.</summary>
-public sealed record RenderedPost(string Html, string Culture, string Device, bool Amp);
+/// <summary>
+/// A rendered page: the whole HTML document, the language its values are in, the device, whether it is AMP, and which
+/// displays it was rendered with (<see cref="RenderDisplays.Published"/>, or <see cref="RenderDisplays.Draft"/> when every
+/// display asked for came as a draft).
+/// </summary>
+public sealed record RenderedPost(string Html, string Culture, string Device, bool Amp, string Displays = RenderDisplays.Published);
 
 /// <summary>What to render a post as: a display key, a device and a language (each optional).</summary>
 public sealed record PostRenderAsk(string? Display, string? Device, string? Culture)
@@ -69,8 +73,11 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
             working: false, ct);
     }
 
-    /// <summary>The post as it is being written: its working document and every translation it has (a preview).</summary>
-    public Task<Result<RenderedPost>> WorkingAsync(Post post, PostRenderAsk ask, CancellationToken ct)
+    /// <summary>
+    /// The post as it is being written: its working document and every translation it has (a preview). With
+    /// <paramref name="drafts"/>, through the display drafts (<see cref="DraftDisplays"/>) rather than the published displays.
+    /// </summary>
+    public Task<Result<RenderedPost>> WorkingAsync(Post post, PostRenderAsk ask, CancellationToken ct, bool drafts = false)
     {
         var read = ask.Read();
         if (!read.IsSuccess) return Task.FromResult(read.As<RenderedPost>());
@@ -79,12 +86,15 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
         var served = PostTranslationRules.Chain(ask.Culture?.Trim(), translations.Select(t => t.Language));
         var chain = served.Select(language => translations.First(t => t.Language == language)).ToList();
         return RenderAsync(post, PostTranslationRules.Apply(document, chain), PostTranslationRules.ApplyToPlainBody(document, post.Body, chain),
-            served, post.PublishedTranslations.Select(t => t.Language).ToList(), read.Value, anonymous: false, working: true, ct);
+            served, post.PublishedTranslations.Select(t => t.Language).ToList(), read.Value, anonymous: false, working: true, ct, drafts);
     }
 
     private async Task<Result<RenderedPost>> RenderAsync(Post post, PostDocument document, string plainBody, IReadOnlyList<string> served,
-        IReadOnlyList<string> liveLanguages, (string Display, Device Device) ask, bool anonymous, bool working, CancellationToken ct)
+        IReadOnlyList<string> liveLanguages, (string Display, Device Device) ask, bool anonymous, bool working, CancellationToken ct,
+        bool drafts = false)
     {
+        // Drafts only ever for a working copy, which is never cached.
+        var draftDisplays = drafts && working ? new DraftDisplays(catalogs) : null;
         if (document.SchemaId == PostDocument.LegacySchemaId)
             return Result.Invalid(new ValidationError("PostKind", "This post has no kind of DynamicFields to render it with; give it one first."));
 
@@ -101,7 +111,7 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
             post.Id, ContentVersion(post, working), amp);
 
         RenderCatalog catalog;
-        try { catalog = await new RenderCatalogLoader(catalogs).LoadAsync(content, ask.Display, ask.Device, ct); }
+        try { catalog = await new RenderCatalogLoader(draftDisplays ?? catalogs).LoadAsync(content, ask.Display, ask.Device, ct); }
         catch (Exception e) when (e is HttpRequestException or JsonException or InvalidOperationException
                                       || (e is TaskCanceledException && !ct.IsCancellationRequested))
         {
@@ -124,7 +134,8 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
         var rendered = await renderer.RenderAsync(new DisplayRenderRequest(content, catalog, ask.Display, ask.Device, culture,
             RenderMode.Page, sources, page, Preview: working));
         var html = rendered.Document(new DocumentOptions(o.StylesheetList(), string.IsNullOrEmpty(o.AmpCss) ? null : o.AmpCss));
-        var result = new RenderedPost(html, culture, ask.Device.ToString(), rendered.Amp);
+        var result = new RenderedPost(html, culture, ask.Device.ToString(), rendered.Amp,
+            draftDisplays is { FellBack: false } ? RenderDisplays.Draft : RenderDisplays.Published);
         if (!working) cache.Set(key, result, Fields(content));
         return result;
     }

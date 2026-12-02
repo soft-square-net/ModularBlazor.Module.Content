@@ -14,4 +14,14 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.GetPublished;
 /// </summary>
 public sealed record PublishedPost(int Id, string PublicId, string Permalink, string PostKind, string PressId,
     string CategoryId, string Title, DateTimeOffset PublishedAt, string SchemaId, int SchemaVersion, PostDocument Document,
-    IReadOnlyList<string> Languages, IReadOnlyList<string> ServedLanguages, string? UrlPrefix, string? CanonicalPath, string Body = "");
+    IReadOnlyList<string> Languages, IReadOnlyList<string> ServedLanguages, string? UrlPrefix, string? CanonicalPath, string Body = "")
+{
+    /// <summary>
+    /// The Keywords concepts the post names, for keyword links (<see cref="PublicPostLinking"/>); null when they could not
+    /// be read (DynamicFields or Keywords did not answer).
+    /// </summary>
+    public IReadOnlyList<PostConcept>? Concepts { get; init; }
+
+    /// <summary>The tenant's keyword-link settings from Module.Seo's policy; null without Module.Seo (or when it did not answer).</summary>
+    public KeywordLinking? Linking { get; init; }
+}
