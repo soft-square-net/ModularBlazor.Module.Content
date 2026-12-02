@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 using soft.square.net.DynamicFields.Rendering.Catalog;
 using soft.square.net.WebApi.Contracts.Messaging;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
@@ -10,19 +11,28 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render;
 /// A post's page rendered through its displays, for a signed-in caller who may see the post (its owner, its assignee,
 /// or anyone with a content permission on its scopes, as for the post itself; otherwise not found): the working copy and its
 /// translations, drafts included (the post page's preview). <c>display</c> defaults to <c>full</c>, <c>device</c> to the
-/// default tree, <c>culture</c> to the post's own language.
+/// default tree, <c>culture</c> to the post's own language. <c>displays</c> is <c>published</c> (the default: what readers
+/// get) or <c>draft</c>: the display drafts, for the studio's check of a design change before it is published; only for
+/// callers who may edit the post now (otherwise forbidden), and never cached.
 /// </summary>
-public sealed record RenderPostQuery(int Id, string? Display = null, string? Device = null, string? Culture = null) : IQuery<Result<RenderedPost>>;
+public sealed record RenderPostQuery(int Id, string? Display = null, string? Device = null, string? Culture = null, string? Displays = null)
+    : IQuery<Result<RenderedPost>>;
 
-public sealed class RenderPostHandler(IReadRepository<Post> reader, PostDetails details, PostRendering rendering)
+public sealed class RenderPostHandler(IReadRepository<Post> reader, PostDetails details, PostEditors editors, PostRendering rendering)
     : IQueryHandler<RenderPostQuery, Result<RenderedPost>>
 {
+    public const string DraftsForEditors = "Rendering with the display drafts is for those who may edit the post now.";
+
     public async ValueTask<Result<RenderedPost>> Handle(RenderPostQuery query, CancellationToken ct)
     {
         // The same check as the post's own page; a post the caller may not see is "not found", never "forbidden".
         var post = await reader.FirstOrDefaultAsync(new PostWithContentsReadSpec(query.Id), ct);
         if (post is null || !await details.SeesAsync(post, ct)) return Result<RenderedPost>.NotFound($"Post {query.Id} was not found.");
-        return await rendering.WorkingAsync(post, new PostRenderAsk(query.Display, query.Device, query.Culture), ct);
+        if (RenderDisplays.Drafts(query.Displays) is not { } drafts)
+            return Result<RenderedPost>.Invalid(new ValidationError(nameof(query.Displays), "The displays are published or draft."));
+        // The drafts show a design nobody published yet: for those who work on the post, not for everyone who sees it.
+        if (drafts && !(await editors.RequireEditAsync(post, ct)).IsSuccess) return Result<RenderedPost>.Forbidden(DraftsForEditors);
+        return await rendering.WorkingAsync(post, new PostRenderAsk(query.Display, query.Device, query.Culture), ct, drafts);
     }
 }
 

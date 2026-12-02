@@ -81,9 +81,10 @@ public class RenderTests
             [PostTranslationRules.RootId] = new Dictionary<string, TranslatedText> { ["headline"] = new(Json(text), "hash") }
         };
 
-    private Task<Result<RenderedPost>> RenderAsync(int id, string? device = null, string? culture = null, string? display = null) =>
-        new RenderPostHandler(_fixture.Reader, _fixture.Details, Rendering)
-            .Handle(new RenderPostQuery(id, display, device, culture), Ct).AsTask();
+    private Task<Result<RenderedPost>> RenderAsync(int id, string? device = null, string? culture = null, string? display = null,
+        string? displays = null) =>
+        new RenderPostHandler(_fixture.Reader, _fixture.Details, _fixture.Editors, Rendering)
+            .Handle(new RenderPostQuery(id, display, device, culture, displays), Ct).AsTask();
 
     private Task<Result<RenderedPost>> RenderPublicAsync(Post post, string? device = null, string? culture = null) =>
         new RenderPublishedPostHandler(_fixture.Reader, _fixture.Access, Rendering)
@@ -480,9 +481,113 @@ public class RenderTests
             WithContents([Item("Shared", origin: other.StablePublicId)], other), new RenderContent(Kind, 1, Json(new { })), ["en"], "", true, Ct));
     }
 
+    // ------------------------------------------------------------ wave 5c: the studio's check renders with the display drafts
+
+    [Fact]
+    public async Task An_editor_renders_with_the_display_drafts_never_cached()
+    {
+        var post = Draft();
+
+        var result = await RenderAsync(post.Id, displays: "draft");
+
+        Assert.True(result.IsSuccess, string.Join("; ", result.Errors));
+        Assert.Equal(RenderDisplays.Draft, result.Value.Displays);
+        Assert.NotEmpty(_catalog.Requests);
+        Assert.All(_catalog.Requests, r => Assert.True(r.Draft));
+        // A second render asks DynamicFields again: nothing of a draft render is kept.
+        var asked = _catalog.Requests.Count;
+        await RenderAsync(post.Id, displays: "draft");
+        Assert.Equal(2 * asked, _catalog.Requests.Count);
+    }
+
+    [Fact]
+    public async Task By_default_and_for_the_public_page_the_published_displays_serve()
+    {
+        var post = Published();
+
+        var working = await RenderAsync(post.Id);
+        var published = await RenderAsync(post.Id, displays: "published");
+        var live = await RenderPublicAsync(post);
+
+        Assert.Equal(RenderDisplays.Published, working.Value.Displays);
+        Assert.Equal(RenderDisplays.Published, published.Value.Displays);
+        Assert.Equal(RenderDisplays.Published, live.Value.Displays);
+        Assert.DoesNotContain(_catalog.Requests, r => r.Draft);
+    }
+
+    [Fact]
+    public async Task Someone_who_sees_the_post_but_may_not_edit_it_gets_no_draft_render()
+    {
+        var post = Draft();
+        _fixture.SignIn(PostBuilder.Manager);
+        _fixture.Allow(ContentPermissions.Accept); // sees every post in the category; edits none of them while they are drafts
+
+        var seen = await RenderAsync(post.Id);
+        var drafts = await RenderAsync(post.Id, displays: "draft");
+
+        Assert.True(seen.IsSuccess);
+        Assert.Equal(ResultStatus.Forbidden, drafts.Status);
+        Assert.Contains(RenderPostHandler.DraftsForEditors, drafts.Errors);
+        Assert.DoesNotContain(_catalog.Requests, r => r.Draft);
+    }
+
+    [Fact]
+    public async Task A_caller_who_may_not_see_the_post_gets_not_found_for_drafts_too()
+    {
+        var post = Draft();
+        _fixture.SignIn("someone-else");
+
+        Assert.Equal(ResultStatus.NotFound, (await RenderAsync(post.Id, displays: "draft")).Status);
+    }
+
+    [Theory]
+    [InlineData("drafts")]
+    [InlineData("live")]
+    public async Task Displays_are_published_or_draft(string displays)
+    {
+        var post = Draft();
+
+        Assert.Equal(ResultStatus.Invalid, (await RenderAsync(post.Id, displays: displays)).Status);
+    }
+
+    [Fact]
+    public async Task When_DynamicFields_refuses_the_drafts_the_page_says_it_used_the_published_displays()
+    {
+        var post = Draft();
+        _catalog.RefusesDrafts = true;
+
+        var result = await RenderAsync(post.Id, displays: "DRAFT");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(RenderDisplays.Published, result.Value.Displays);
+        Assert.Contains(_catalog.Requests, r => r.Draft);
+        Assert.Contains(_catalog.Requests, r => !r.Draft);
+    }
+
+    [Fact]
+    public async Task Draft_displays_ask_by_key_and_fall_back_only_for_what_was_not_answered()
+    {
+        var source = new FakeCatalog { RefusesDrafts = true };
+        var drafts = new DraftDisplays(source);
+
+        var answers = await drafts.ResolveAsync([new DisplayRequest(Kind, 1, "full"), new DisplayRequest(Kind, 1)], Ct);
+
+        Assert.True(drafts.FellBack);
+        Assert.Equal(2, answers.Count);
+        // The one without a key is never a draft request (DynamicFields refuses those).
+        Assert.Equal([true, false, false], source.Requests.Select(r => r.Draft));
+        Assert.True(new DraftDisplays(new FakeCatalog()) is { FellBack: false });
+    }
+
     /// <summary>DynamicFields: the news kind, version 1, and no display of the tenant's own (the library's starters serve).</summary>
     private sealed class FakeCatalog : IRenderCatalogSource
     {
+        /// <summary>Every display request, in order.</summary>
+        public List<DisplayRequest> Requests { get; } = [];
+
+        /// <summary>DynamicFields does not give this caller the drafts (it answers nothing for them).</summary>
+        public bool RefusesDrafts { get; set; }
+
         public Dictionary<(string, int), RenderField> Fields { get; } = new()
         {
             [(Kind, 1)] = new RenderField(Kind, 1, "News", "NewsArticle",
@@ -500,9 +605,13 @@ public class RenderTests
         public Task<RenderField?> FieldAsync(string key, int version, CancellationToken ct = default) =>
             Fails ? throw new HttpRequestException("DynamicFields is down") : Task.FromResult(Fields.GetValueOrDefault((key, version)));
 
-        public Task<IReadOnlyList<DisplayResolution>> ResolveAsync(IReadOnlyList<DisplayRequest> requests, CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlyList<DisplayResolution>>(
-                [.. requests.Select(r => new DisplayResolution(r.Field, r.Version, r.Display, Fields.ContainsKey((r.Field, r.Version)), []))]);
+        public Task<IReadOnlyList<DisplayResolution>> ResolveAsync(IReadOnlyList<DisplayRequest> requests, CancellationToken ct = default)
+        {
+            Requests.AddRange(requests);
+            return Task.FromResult<IReadOnlyList<DisplayResolution>>(
+                [.. requests.Where(r => !(r.Draft && RefusesDrafts))
+                    .Select(r => new DisplayResolution(r.Field, r.Version, r.Display, Fields.ContainsKey((r.Field, r.Version)), []))]);
+        }
     }
 
     /// <summary>Storage, Keywords, Taxonomies and the members: an image for <c>file-1</c>; counts its calls.</summary>

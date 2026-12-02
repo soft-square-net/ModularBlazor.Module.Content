@@ -66,6 +66,9 @@ public static class InfrastructureServiceExtensions
         services.AddScoped<RenderGateway>();
         services.AddScoped<soft.square.net.DynamicFields.Rendering.Catalog.IRenderCatalogSource, GatewayRenderCatalogSource>();
         services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render.IRenderLookups, GatewayRenderLookups>();
+        // The public post's keyword-link data: Keywords' concepts and Module.Seo's linking settings, through the same gateway.
+        services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.GetPublished.IPostConceptSource, GatewayPostConcepts>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.GetPublished.IKeywordLinkingSource, GatewayKeywordLinking>();
         return services;
     }
 }

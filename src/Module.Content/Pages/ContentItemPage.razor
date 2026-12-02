@@ -152,8 +152,8 @@
         {
           <li>
             <span class="ct-muted">@When(e.At)</span>
-            <strong>@e.Action</strong> · <bdi>@Person(e.Actor)</bdi>@if (e.ActedBy is { } by) {<span class="ct-acted-by"> @L["(by {0})", Person(by)]</span>} · @StageName(e.Stage)
-            @if (!string.IsNullOrWhiteSpace(e.Detail)) { <span class="ct-muted" dir="auto">(@PeopleIn(e.Detail))</span> }
+            <strong>@HistoryActionName(e.Action)</strong> · <bdi>@Person(e.Actor)</bdi>@if (e.ActedBy is { } by) {<span class="ct-acted-by"> @L["(by {0})", Person(by)]</span>} · @StageName(e.Stage)
+            @if (!string.IsNullOrWhiteSpace(e.Detail)) { <span class="ct-muted" dir="auto">(@HistoryDetail(e.Action, e.Detail))</span> }
           </li>
         }
       </ol>

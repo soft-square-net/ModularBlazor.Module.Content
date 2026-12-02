@@ -1471,6 +1471,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "displays",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -2648,6 +2655,28 @@
           }
         }
       },
+      "ConceptNames": {
+        "required": [
+          "language",
+          "name",
+          "alternates"
+        ],
+        "type": "object",
+        "properties": {
+          "language": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "alternates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "ContentAction": {
         "required": [
           "action",
@@ -3320,6 +3349,51 @@
         }
       },
       "JsonElement": { },
+      "KeywordLinking": {
+        "required": [
+          "enabled",
+          "maxLinks",
+          "rel",
+          "tagPrefix",
+          "concepts",
+          "policyVersion"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "maxLinks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "tagPrefix": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "concepts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "policyVersion": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "KindUrlPatternSetting": {
         "required": [
           "urlPattern"
@@ -3696,6 +3770,41 @@
               "null",
               "array"
             ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PostConcept": {
+        "required": [
+          "id",
+          "slug",
+          "labels",
+          "sameAs"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConceptNames"
+            }
+          },
+          "sameAs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "from": {
+            "type": "array",
             "items": {
               "type": "string"
             }
@@ -4845,6 +4954,25 @@
           "body": {
             "type": "string",
             "default": ""
+          },
+          "concepts": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PostConcept"
+            }
+          },
+          "linking": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/KeywordLinking"
+              }
+            ]
           }
         }
       },

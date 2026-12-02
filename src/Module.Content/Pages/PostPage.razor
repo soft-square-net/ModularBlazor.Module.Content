@@ -497,8 +497,8 @@
           {
             <li>
               <span class="ct-muted">@When(e.At)</span>
-              <strong>@e.Action</strong> by <bdi>@Person(e.Actor)</bdi>@if (e.ActedBy is { } by) {<span class="ct-acted-by"> @L["(by {0})", Person(by)]</span>} → @Words(e.State)
-              @if (!string.IsNullOrWhiteSpace(e.Detail)) { <span class="ct-muted">(@PeopleIn(e.Detail))</span> }
+              <strong>@HistoryActionName(e.Action)</strong> @L["by"] <bdi>@Person(e.Actor)</bdi>@if (e.ActedBy is { } by) {<span class="ct-acted-by"> @L["(by {0})", Person(by)]</span>} → @Words(e.State)
+              @if (!string.IsNullOrWhiteSpace(e.Detail)) { <span class="ct-muted" dir="auto">(@HistoryDetail(e.Action, e.Detail))</span> }
             </li>
           }
         </ol>
@@ -900,7 +900,7 @@
       {
         _checks = [.. CheckLine.Of(ex.Result)];
         _checksStep = step;
-        throw new InvalidOperationException(ex.Result.Title ?? ex.Message, ex);
+        throw new InvalidOperationException(Translate(ex.Result.Title) ?? ex.Message, ex);
       }
     }, done);
   }
@@ -941,7 +941,7 @@
             {
               <li class="ct-check ct-check--@check.Level">
                 <span class="ct-chip">@LevelName(check.Level)</span>
-                <span>@check.Message</span>
+                <span dir="auto">@Translate(check.Message)</span>
                 @if (!string.IsNullOrWhiteSpace(check.Fix)) { <span class="ct-muted">@check.Fix</span> }
                 <span class="ct-muted">(@check.Source)</span>
               </li>

@@ -79,23 +79,30 @@ public abstract class ContentPageBase : ComponentBase
     protected string Describe(Exception ex) => ex switch
     {
         // 422 and 503 come typed: the generated client keeps the problem in Result, not in Response.
-        ContentApiException<ProblemDetails> { Result: { } problem } api => $"{api.StatusCode}: {Describe(problem)}",
+        ContentApiException<ProblemDetails> { Result: { } problem } api => $"{api.StatusCode}: {Describe(problem, Translate)}",
         ContentApiException { StatusCode: 400 } api when Mentions(api, "tenant") =>
             L["400: no tenant. Contents belong to a tenant: sign in to one (your organisation) to manage its contents."],
         ContentApiException { StatusCode: 401 } => L["401: the gateway did not accept the access token. Sign in again."],
         ContentApiException { StatusCode: 403 } api =>
-            $"403: {ProblemDetail(api) ?? L["your account lacks the content permission for this (content.* in this tenant)."]}",
-        ContentApiException { StatusCode: 404 } api => $"404: {ProblemDetail(api) ?? L["not found, or not visible to you."]}",
-        ContentApiException { StatusCode: 409 } api => $"409: {ProblemDetail(api) ?? L["someone changed it meanwhile. Reload and try again."]}",
-        ContentApiException api => $"{api.StatusCode}: {ProblemDetail(api) ?? FirstLine(api.Response) ?? FirstLine(api.Message)}",
+            $"403: {Translate(ProblemDetail(api)) ?? L["your account lacks the content permission for this (content.* in this tenant)."]}",
+        ContentApiException { StatusCode: 404 } api => $"404: {Translate(ProblemDetail(api)) ?? L["not found, or not visible to you."]}",
+        ContentApiException { StatusCode: 409 } api => $"409: {Translate(ProblemDetail(api)) ?? L["someone changed it meanwhile. Reload and try again."]}",
+        ContentApiException api => $"{api.StatusCode}: {Translate(ProblemDetail(api)) ?? FirstLine(api.Response) ?? FirstLine(api.Message)}",
         HttpRequestException http => L["The gateway is not reachable ({0}).", http.Message],
         _ => ex.Message,
     };
 
+    /// <summary>
+    /// A message the API sent, in the UI language when it is one of Content's own with a translation (the publish gate's,
+    /// for one); any other message shows as sent.
+    /// </summary>
+    [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(text))]
+    protected string? Translate(string? text) => string.IsNullOrEmpty(text) ? text : L[text].Value;
+
     /// <summary>The problem's detail or title, with the first of the values DynamicFields refused (<c>problems</c>).</summary>
-    private static string Describe(ProblemDetails problem)
+    private static string Describe(ProblemDetails problem, Func<string?, string?> translate)
     {
-        var text = problem.Detail ?? problem.Title ?? "";
+        var text = translate(problem.Detail ?? problem.Title) ?? "";
         if (!problem.AdditionalProperties.TryGetValue("problems", out var found)
             || found is not JsonElement { ValueKind: JsonValueKind.Array } list) return text;
         var lines = list.EnumerateArray().Take(5)
@@ -272,6 +279,13 @@ public abstract class ContentPageBase : ComponentBase
     protected string StageName(string? stage) => ContentNames.Stage(stage, text => L[text]);
 
     protected string ActionName(string? action) => ContentNames.Action(action, text => L[text]);
+
+    /// <summary>A history entry's action in the UI language (<see cref="ContentNames.HistoryAction"/>).</summary>
+    protected string HistoryActionName(string? action) => ContentNames.HistoryAction(action, text => L[text]);
+
+    /// <summary>A history entry's detail: Content's own labels translated, the people it names by name.</summary>
+    protected string HistoryDetail(string? action, string? detail) =>
+        PeopleIn(ContentNames.HistoryDetail(action, detail, (template, value) => L[template, value]));
 
     protected static string When(DateTimeOffset? at) => at?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "";
 

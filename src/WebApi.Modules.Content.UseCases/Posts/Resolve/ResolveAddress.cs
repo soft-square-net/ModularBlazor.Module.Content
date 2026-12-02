@@ -26,7 +26,8 @@ public static class AddressStatus
     public const string Gone = "gone";
 }
 
-public sealed class ResolveAddressHandler(IReadRepository<Post> reader, IContentStore store)
+/// <summary>A found post carries its concepts and the keyword-link settings, as the public post does (<see cref="PublicPostLinking"/>).</summary>
+public sealed class ResolveAddressHandler(IReadRepository<Post> reader, IContentStore store, PublicPostLinking? linking = null)
     : IQueryHandler<ResolveAddressQuery, Result<ResolvedAddress>>
 {
     public async ValueTask<Result<ResolvedAddress>> Handle(ResolveAddressQuery query, CancellationToken ct)
@@ -46,7 +47,11 @@ public sealed class ResolveAddressHandler(IReadRepository<Post> reader, IContent
             ? holder.Culture == PostAddress.NoCulture ? null : holder.Culture
             : query.Culture.Trim();
         if (holder.IsLive)
-            return new ResolvedAddress(AddressStatus.Found, post.StablePublicId, Post: PublishedSnapshot.Of(post, culture));
+        {
+            var published = PublishedSnapshot.Of(post, culture);
+            if (published is not null && linking is not null) published = await linking.AddAsync(published, ct);
+            return new ResolvedAddress(AddressStatus.Found, post.StablePublicId, Post: published);
+        }
 
         // To the current address in the asked culture, else in the old address's.
         return post.CanonicalPath([.. cultures, .. PublishedSnapshot.CultureChain(holder.Culture)]) is { } location

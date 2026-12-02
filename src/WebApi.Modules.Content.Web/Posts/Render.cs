@@ -3,9 +3,12 @@ using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render;
 namespace soft.square.net.WebApi.Modules.Content.Web.Posts;
 
 /// <summary>
-/// GET /posts/{id}/render?display=&amp;device=&amp;culture=: the post's page rendered through its displays, as a whole HTML
-/// document (head and body; the full AMP document for <c>device=amp</c> when the tenant has AMP on). The working copy and
-/// its translations, drafts included, for callers who may see the post (otherwise 404). Never cached, never indexed.
+/// GET /posts/{id}/render?display=&amp;device=&amp;culture=&amp;displays=: the post's page rendered through its displays, as a
+/// whole HTML document (head and body; the full AMP document for <c>device=amp</c> when the tenant has AMP on). The working
+/// copy and its translations, drafts included, for callers who may see the post (otherwise 404). Never cached, never
+/// indexed. <c>displays=draft</c> renders with the display drafts (the studio's check), for callers who may edit the post
+/// (otherwise 403); the <c>X-Content-Displays</c> header says what was used: <c>draft</c>, or <c>published</c> when
+/// DynamicFields did not give the drafts.
 /// </summary>
 public sealed class RenderPost : IPostEndpoint
 {
@@ -16,13 +19,17 @@ public sealed class RenderPost : IPostEndpoint
             .Produces<string>(StatusCodes.Status200OK, "text/html")
             .WithSummary("Render the post's page (its working copy) through its displays: a whole HTML document.");
 
+    /// <summary>The response header naming the displays the page was rendered with.</summary>
+    public const string DisplaysHeader = "X-Content-Displays";
+
     private static async Task<Results<ContentHttpResult, ProblemHttpResult>> HandleAsync(int id, string? display, string? device, string? culture,
-        HttpContext http, ISender sender, CancellationToken ct)
+        string? displays, HttpContext http, ISender sender, CancellationToken ct)
     {
-        var result = await sender.Send(new RenderPostQuery(id, display, device, culture), ct);
+        var result = await sender.Send(new RenderPostQuery(id, display, device, culture, displays), ct);
         if (!result.IsSuccess) return result.ToProblem();
         http.Response.Headers.CacheControl = "private, no-store";
         http.Response.Headers["X-Robots-Tag"] = "noindex";
+        http.Response.Headers[DisplaysHeader] = result.Value.Displays;
         return RenderedPage.Of(result.Value, http);
     }
 }
