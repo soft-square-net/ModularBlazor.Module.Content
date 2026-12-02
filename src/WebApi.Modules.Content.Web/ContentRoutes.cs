@@ -26,6 +26,7 @@ public sealed class ContentRoutes : ICarterModule
         Categories.List.Map(content);
         Categories.Add.Map(content);
         Posts.ListKinds.Map(content);
+        Posts.SetKindUrlPattern.Map(content);
 
         MapPosts(content.MapGroup("/posts"), "posts", documented: true);
         // Compatibility routes: the same handlers, left out of the OpenAPI document so generated clients only use /posts.

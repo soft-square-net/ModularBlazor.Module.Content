@@ -28,7 +28,7 @@ public sealed class PublishDuePostsHandler(IRepository<Post> posts, PostAccess a
             var kind = await kinds.ForPublishingAsync(post, ct);
             if (!kind.IsSuccess) continue; // logged by the rules when DynamicFields is down; retried by the next run
             var document = post.ContentLinks.Count == 0 ? null : await contents.PinnedDocumentAsync(post, ct);
-            if (!post.PublishIfDue(access.Me, access.Now, document, kind.Value.UrlPrefix)) continue;
+            if (!post.PublishIfDue(access.Me, access.Now, document, kind.Value.UrlPrefix, kind.Value.UrlPattern)) continue;
             await posts.UpdateAsync(post, ct);
             published.Add(post.Id);
         }

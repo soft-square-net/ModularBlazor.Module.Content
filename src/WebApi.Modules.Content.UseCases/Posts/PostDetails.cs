@@ -27,7 +27,12 @@ public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<Co
         var ids = post.ContentLinks.Select(c => c.ContentId).ToList();
         var items = ids.Count == 0 ? [] : (await contents.ListAsync(new ContentsByIdsSpec(ids), ct) ?? []).ToDictionary(c => c.Id);
         var prefix = await kinds.UrlPrefixOrNullAsync(post.PostKind, ct) ?? post.PublishedUrlPrefix;
-        return ToDetail(post, items, await locks.ViewsAsync(items.Values, ct), prefix, await ActionsAsync(post, ct));
+        var pattern = await kinds.UrlPatternAsync(post.PostKind, ct);
+        return ToDetail(post, items, await locks.ViewsAsync(items.Values, ct), prefix, await ActionsAsync(post, ct)) with
+        {
+            UrlPattern = pattern,
+            PlannedPaths = post.PlannedPaths(prefix, pattern, access.Now)
+        };
     }
 
     /// <summary>

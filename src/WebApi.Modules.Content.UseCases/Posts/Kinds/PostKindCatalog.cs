@@ -1,11 +1,25 @@
 using Microsoft.Extensions.Logging;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
+using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 
 namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.Kinds;
 
-/// <summary>A post kind as DynamicFields publishes it: a root post field with its static URL prefix.</summary>
+/// <summary>
+/// A post kind as DynamicFields publishes it: a root post field with its static URL prefix; and, Content's own, the URL
+/// pattern its posts' addresses are made by (<see cref="UrlPatterns"/>).
+/// </summary>
 /// <param name="Version">The field's newest published version: the one a new post's root is made against.</param>
-public sealed record PostKindInfo(string Key, string Title, string UrlPrefix, string? SchemaType, int Version = 1);
+public sealed record PostKindInfo(string Key, string Title, string UrlPrefix, string? SchemaType, int Version = 1)
+{
+    /// <summary>The kind's URL pattern in this tenant: its own, else <see cref="UrlPatterns.DefaultFor"/>.</summary>
+    public string UrlPattern { get; init; } = UrlPatterns.DefaultFor(Key);
+
+    /// <summary>True when the tenant has not set the kind's pattern: it is the kind's default.</summary>
+    public bool UrlPatternIsDefault { get; init; } = true;
+
+    /// <summary>What an address of this kind looks like, for a post published today with the slug <c>my-post</c> (or its public id).</summary>
+    public string UrlExample { get; init; } = "";
+}
 
 /// <summary>
 /// The current tenant's post kinds: DynamicFields' published root post fields
@@ -36,9 +50,13 @@ public sealed class PostKindCatalogUnavailableException(string message, Exceptio
 /// <item>when DynamicFields cannot answer, creating and publishing are refused with 503, and reads go without a prefix.</item>
 /// </list>
 /// </summary>
-public sealed class PostKindRules(IPostKindCatalog catalog, ILoggerFactory loggers)
+public sealed class PostKindRules(IPostKindCatalog catalog, IContentStore store, TimeProvider clock, ILoggerFactory loggers)
 {
     private readonly ILogger _log = loggers.CreateLogger("soft.square.net.WebApi.Modules.Content.UseCases.PostKinds");
+    private Dictionary<string, PostKindUrl>? _urls;
+
+    /// <summary>The slug and public id an example address (<see cref="PostKindInfo.UrlExample"/>) is made with.</summary>
+    public const string ExampleSlug = "my-post", ExamplePublicId = "a1b2c3d4e5";
 
     /// <summary>The kind for a new post: its key, when DynamicFields publishes it as a root post field.</summary>
     public async Task<Result<PostKindInfo>> ForNewPostAsync(string? kind, CancellationToken ct)
@@ -78,8 +96,10 @@ public sealed class PostKindRules(IPostKindCatalog catalog, ILoggerFactory logge
     {
         try
         {
+            var kinds = await catalog.ListAsync(ct);
+            var urls = await UrlsAsync(ct);
             return Result<IReadOnlyList<PostKindInfo>>.Success(
-                [.. (await catalog.ListAsync(ct)).OrderBy(k => k.Title, StringComparer.OrdinalIgnoreCase)]);
+                [.. kinds.Select(k => WithPattern(k, urls)).OrderBy(k => k.Title, StringComparer.OrdinalIgnoreCase)]);
         }
         catch (PostKindCatalogUnavailableException e)
         {
@@ -113,7 +133,9 @@ public sealed class PostKindRules(IPostKindCatalog catalog, ILoggerFactory logge
         try
         {
             var kinds = await catalog.ListAsync(ct);
-            return Result<PostKindInfo?>.Success(kinds.FirstOrDefault(k => string.Equals(k.Key, key, StringComparison.Ordinal)));
+            return kinds.FirstOrDefault(k => string.Equals(k.Key, key, StringComparison.Ordinal)) is { } kind
+                ? Result<PostKindInfo?>.Success(WithPattern(kind, await UrlsAsync(ct)))
+                : Result<PostKindInfo?>.Success(null);
         }
         catch (PostKindCatalogUnavailableException e)
         {
@@ -121,4 +143,33 @@ public sealed class PostKindRules(IPostKindCatalog catalog, ILoggerFactory logge
             return Result<PostKindInfo?>.Unavailable($"The post kinds could not be read from DynamicFields ({e.Message}); try again later.");
         }
     }
+
+    /// <summary>The kind's URL pattern in this tenant: its own (a stored row), else its default.</summary>
+    public async Task<string> UrlPatternAsync(string kind, CancellationToken ct) =>
+        (await UrlsAsync(ct)).TryGetValue(PostKinds.Normalize(kind), out var row) ? row.Pattern : UrlPatterns.DefaultFor(kind);
+
+    /// <summary>The tenant's own patterns by kind, read once per scope.</summary>
+    private async Task<Dictionary<string, PostKindUrl>> UrlsAsync(CancellationToken ct) =>
+        _urls ??= (await store.PostKindUrlsAsync(ct)).ToDictionary(r => r.Kind, StringComparer.Ordinal);
+
+    /// <summary>Forgets the patterns read, after one was changed in this scope.</summary>
+    internal void ForgetUrls() => _urls = null;
+
+    private PostKindInfo WithPattern(PostKindInfo kind, IReadOnlyDictionary<string, PostKindUrl> urls)
+    {
+        var own = urls.TryGetValue(kind.Key, out var row) ? row.Pattern : null;
+        var pattern = own ?? UrlPatterns.DefaultFor(kind.Key);
+        return kind with
+        {
+            UrlPattern = pattern,
+            UrlPatternIsDefault = own is null,
+            UrlExample = Example(pattern, kind.UrlPrefix, clock.GetUtcNow())
+        };
+    }
+
+    /// <summary>An address of <paramref name="pattern"/> for a post published at <paramref name="at"/>; empty when it makes none.</summary>
+    public static string Example(string pattern, string urlPrefix, DateTimeOffset at) =>
+        UrlPatterns.IsValid(pattern) && UrlPrefixes.IsValid(urlPrefix?.Trim('/'))
+            ? UrlPatterns.RenderPath(pattern, urlPrefix!, UrlPatterns.DateOf(at), ExampleSlug, ExamplePublicId)
+            : "";
 }

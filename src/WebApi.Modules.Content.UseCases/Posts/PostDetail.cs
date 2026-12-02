@@ -9,8 +9,8 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts;
 /// their stage and pins; <see cref="Slugs"/> its URL slug per culture.
 /// <para><see cref="PostKind"/> is a DynamicFields root post field key; <see cref="UrlPrefix"/> its static URL prefix now (null
 /// while the kind has no published root field, or DynamicFields cannot answer: the post then cannot be published).
-/// <see cref="CanonicalPath"/> is the live version's public path, <c>/{prefix}/{slug}</c> with the prefix it was published
-/// under (null until it is published under one).</para>
+/// <see cref="CanonicalPath"/> is the live version's public path, made by the URL prefix and pattern it was published
+/// under (<c>/{prefix}/{slug}</c>, <c>/news/2026/12/02/{publicId}</c>; null until it is published under one).</para>
 /// <para><see cref="AcceptedShiftId"/> is the shift that holds the review work, when known: named at accept, then the one
 /// whose grant gives the assigned reviewer the review; null once the post is returned or back in the queue.</para>
 /// <para><see cref="CategoryId"/> is the primary category, the first of <see cref="Categories"/> (all of the post's press).
@@ -34,6 +34,20 @@ public sealed record PostDetail(int Id, string PostKind, string PressId, string 
     /// (<c>POST .../translations/{language}/publish</c> asks again, or overrides). Readers keep what they had in it.
     /// </summary>
     public IReadOnlyList<string> HeldTranslations { get; init; } = [];
+
+    /// <summary>
+    /// The kind's URL pattern now (<c>{urlPrefix}/{slug}</c>, <c>{urlPrefix}/{year}/{month}/{day}/{publicId}</c>, ...):
+    /// how the post's addresses are made when it is next published.
+    /// </summary>
+    public string? UrlPattern { get; init; }
+
+    /// <summary>
+    /// The paths the post would have if it were published now as it is, by <see cref="UrlPrefix"/> and
+    /// <see cref="UrlPattern"/>: culture → path, or <c>und</c> → the one path of every language (a pattern that ends with
+    /// the public id, or a post without slugs). A dated path has the first publish date, today's for a post never
+    /// published. Empty while the kind has no prefix. What a page shows as the address before publishing.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> PlannedPaths { get; init; } = new Dictionary<string, string>();
 }
 
 /// <summary>

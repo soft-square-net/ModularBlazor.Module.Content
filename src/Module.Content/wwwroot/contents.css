@@ -67,3 +67,9 @@
 .ct-goto:focus { outline: 2px solid var(--mud-palette-primary); outline-offset: 2px; border-radius: 8px; }
 .ct-preview-frame[data-device="mobile"], .ct-preview-frame[data-device="amp"] { width: 390px; }
 .ct-preview-frame[data-device="tablet"] { width: 768px; }
+
+/* The post kinds page: one card per kind, its URL pattern and a live example. */
+.ct-kind-url { margin-bottom: 12px; }
+.ct-kind-key { font-size: .8em; font-weight: 400; margin-inline-start: 8px; }
+.ct-example { margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.ct-example code { overflow-wrap: anywhere; }

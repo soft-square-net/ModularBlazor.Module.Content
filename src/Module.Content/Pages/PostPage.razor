@@ -49,8 +49,15 @@
       @if (_post.ScheduledFor is not null) { <span class="ct-chip">@L["Scheduled for"] <strong>@When(_post.ScheduledFor)</strong></span> }
       @if (_post.PublishedAt is not null) { <span class="ct-chip">@L["Published"] <strong>@When(_post.PublishedAt)</strong></span> }
       @if (!string.IsNullOrEmpty(_post.Permalink)) { <span class="ct-chip">@L["Permalink"] <strong>@_post.Permalink</strong></span> }
-      @if (!string.IsNullOrEmpty(_post.CanonicalPath)) { <span class="ct-chip">@L["Public path"] <strong>@_post.CanonicalPath</strong></span> }
+      @if (!string.IsNullOrEmpty(_post.CanonicalPath)) { <span class="ct-chip">@L["Public path"] <bdi dir="ltr"><strong>@_post.CanonicalPath</strong></bdi></span> }
       else if (string.IsNullOrEmpty(_post.UrlPrefix)) { <span class="ct-chip">@L["No URL prefix: this kind has no published DynamicFields root field, so the post cannot be published yet."]</span> }
+      @* Before it is live, or when its next publication moves it (a changed pattern, prefix or slug). *@
+      @if (PlannedPath is { } planned && (_post.CanonicalPath is null || _post.PlannedPaths?.Values.Contains(_post.CanonicalPath) != true))
+      {
+        <span class="ct-chip" title="@L["URL pattern: {0}", _post.UrlPattern ?? ""]">
+          @(_post.CanonicalPath is null ? L["Address when published"] : L["Address when next published"]) <bdi dir="ltr"><strong>@planned</strong></bdi>
+        </span>
+      }
     </div>
   }
 
@@ -735,6 +742,13 @@
 
   private string _previewDevice = "default";
   private string _previewCulture = "";
+
+  /// <summary>
+  /// The address a publication now would give the post (Content's plannedPaths): in the preview's language, else the UI's,
+  /// else the one of every language.
+  /// </summary>
+  private string? PlannedPath => _post is null ? null
+    : UrlPatternPreview.PlannedPath(_post.PlannedPaths, _previewCulture, CultureInfo.CurrentUICulture.Name, CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
   private string _previewShown = "default";
   private string? _previewHtml;
 

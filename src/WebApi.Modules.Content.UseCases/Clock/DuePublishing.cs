@@ -30,7 +30,9 @@ public sealed class DuePublishing(IReadRepository<Post> reads, IRepository<Post>
         if (post is not { ScheduledUrlPrefix: { } prefix } || !post.IsDue(access.Now)) return false;
         if (await workflow.OwnsAsync(post, ct)) return false; // its workflow run publishes it
         var document = post.ContentLinks.Count == 0 ? null : await contents.PinnedDocumentAsync(post, ct);
-        if (!post.PublishIfDue(ReviewHandover.ClockActor, access.Now, document, prefix)) return false;
+        // The pattern kept when it was scheduled; one scheduled before patterns were kept gets its kind's default.
+        var pattern = post.ScheduledUrlPattern ?? UrlPatterns.DefaultFor(post.PostKind);
+        if (!post.PublishIfDue(ReviewHandover.ClockActor, access.Now, document, prefix, pattern)) return false;
         await posts.UpdateAsync(post, ct); // the version is a concurrency token: a racing change wins or loses whole
         return true;
     }

@@ -31,7 +31,8 @@ public sealed class SchedulePostHandler(PostChanges changes, PostAccess access, 
                 if (!checks.IsSuccess) return checks;
             }
             var plan = await desk.PlanAsync(post, ct);
-            post.Schedule(access.Me, command.PublishAt.ToUniversalTime(), access.Now, plan.Pins, kind.Value.UrlPrefix);
+            post.Schedule(access.Me, command.PublishAt.ToUniversalTime(), access.Now, plan.Pins, kind.Value.UrlPrefix,
+                urlPattern: kind.Value.UrlPattern);
             return Result.Success();
         }, ct);
 }
