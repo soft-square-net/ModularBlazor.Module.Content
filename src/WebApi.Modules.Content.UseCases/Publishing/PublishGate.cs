@@ -1,0 +1,136 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using soft.square.net.WebApi.Contracts.Providers;
+using soft.square.net.WebApi.Contracts.Publishing;
+using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
+using soft.square.net.WebApi.Modules.Content.UseCases.Posts;
+
+namespace soft.square.net.WebApi.Modules.Content.UseCases.Publishing;
+
+/// <summary>
+/// The publish gate. Before a version goes live (publish now, or schedule: the clock then publishes exactly that version
+/// without asking again), Content asks every publish check a module provides (the platform's <see cref="IPublishChecks"/>;
+/// Module.Seo's, later readability or a legal review). Content knows none of them.
+/// <list type="bullet">
+/// <item>No check provided (or no host service, as in tests): nothing is checked, publishing goes on as before.</item>
+/// <item>Every check answered and none blocks: it goes on; warnings stop nothing.</item>
+/// <item>A finding at <c>blocks</c>, or a check that did not answer: refused with 422 and the findings
+/// (<see cref="PublishCheckErrors"/>); nothing changes. A check that did not answer makes publishing wait.</item>
+/// <item>With a reason, a holder of <see cref="ContentPermissions.PublishOverride"/> on the post publishes anyway: the
+/// override is recorded in the post's history, with who, when, the reason and the findings overridden.</item>
+/// </list>
+/// </summary>
+public sealed class PublishGate(IServiceProvider services, PostAccess access, ILoggerFactory loggers)
+{
+    /// <summary>The longest reason for an override.</summary>
+    public const int MaxReason = 300;
+
+    private readonly ILogger _log = loggers.CreateLogger("soft.square.net.WebApi.Modules.Content.UseCases.Publishing");
+
+    /// <summary>
+    /// Asks the checks about the post's current version before <paramref name="decider"/> publishes or schedules it;
+    /// success when it may go on. On an override it notes it in the post's history (the caller's change saves it).
+    /// </summary>
+    /// <param name="overrideReason">Publish anyway, for this reason, if the checks stop it.</param>
+    public async Task<Result> CheckAsync(Post post, string decider, string? overrideReason, CancellationToken ct)
+    {
+        var reason = overrideReason?.Trim();
+        if (reason is { Length: > MaxReason })
+            return Result.Invalid(new ValidationError("overrideReason", $"The reason is at most {MaxReason} characters."));
+
+        if (services.GetService<IPublishChecks>() is not { } checks) return Result.Success();
+        var outcome = await checks.CheckAsync(
+            new PublishCheckRequest(post.Id.ToString(CultureInfo.InvariantCulture), Math.Max(post.Version, 1), []), ct);
+        if (outcome.CanPublish) return Result.Success();
+
+        if (string.IsNullOrEmpty(reason)) return PublishCheckErrors.Stopped(outcome);
+        var mayOverride = string.Equals(decider, access.Me, StringComparison.Ordinal)
+            ? await access.HasAsync(ContentPermissions.PublishOverride, post.Scopes, ct) // the caller, as every manual step checks them
+            : await access.UserHasAsync(decider, ContentPermissions.PublishOverride, post.Scopes, ct); // a workflow's decider: grants
+        if (!mayOverride)
+            return Result.Forbidden($"Publishing despite the publish checks needs {ContentPermissions.PublishOverride} on this post.");
+
+        var detail = OverrideDetail(reason, outcome);
+        _log.LogInformation("Post {PostId} v{Version}: {Decider} overrode the publish checks ({Detail})", post.Id, post.Version, decider, detail);
+        post.NoteChecksOverridden(decider, access.Now, detail);
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// The history's record of an override, within <see cref="Post.MaxHistoryDetail"/>: the reason, then the blocking
+    /// findings (<c>module/check:rule</c>) and the checks that did not answer. The whole answer is in the log.
+    /// </summary>
+    public static string OverrideDetail(string reason, PublishCheckOutcome outcome)
+    {
+        var blocks = outcome.Answers.SelectMany(a => (a.Result?.Findings ?? []).Where(f => f.Level == PublishCheckLevel.Blocks)
+            .Select(f => $"{Name(a)}:{f.Rule}")).Distinct().ToList();
+        var missing = outcome.Missing.Select(Name).ToList();
+        var parts = new List<string> { reason };
+        if (blocks.Count > 0) parts.Add("blocks: " + string.Join(", ", blocks));
+        if (missing.Count > 0) parts.Add("did not answer: " + string.Join(", ", missing));
+        var text = string.Join(" | ", parts);
+        return text.Length <= Post.MaxHistoryDetail ? text : text[..(Post.MaxHistoryDetail - 1)] + "…";
+    }
+
+    private static string Name<T>(ProviderAnswer<T> answer) where T : class =>
+        string.Equals(answer.Module, answer.Key, StringComparison.Ordinal) ? answer.Key : $"{answer.Module}/{answer.Key}";
+}
+
+/// <summary>
+/// One thing the publish checks said, as the API answers it (<c>checks</c> of a 422): a finding of a check that answered
+/// (<see cref="Level"/> <c>blocks</c> or <c>warning</c>), or a check that did not answer (<c>missing</c>).
+/// </summary>
+/// <param name="Module">The module that provides the check.</param>
+/// <param name="Check">The check's key (<c>seo</c>).</param>
+/// <param name="Level"><c>blocks</c>, <c>warning</c> or <c>missing</c>.</param>
+/// <param name="Rule">The check's rule (<c>image-alt</c>); null for a missing check.</param>
+/// <param name="Message">What is wrong, for the editor; for a missing check, why it did not answer.</param>
+public sealed record PublishCheckProblem(string Module, string Check, string Level, string? Rule, string Message)
+{
+    public const string Blocks = "blocks";
+    public const string Warning = "warning";
+    public const string Missing = "missing";
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Fix { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PublishFindingWhere? Where { get; init; }
+}
+
+/// <summary>
+/// The publish checks' refusal as an Ardalis <c>Invalid</c> result, which the endpoints answer with 422 and a
+/// <c>checks</c> list of <see cref="PublishCheckProblem"/> (as <see cref="Validation.ProblemErrors"/> does for
+/// DynamicFields). Each is a <see cref="ValidationError"/> whose <c>ErrorCode</c> is <see cref="Code"/>, whose message is
+/// the problem's message, and whose identifier carries the problem itself (JSON).
+/// </summary>
+public static class PublishCheckErrors
+{
+    public const string Code = "content.publish-checks";
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    /// <summary>The checks stopped the step: every finding (blocking first) and every check that did not answer.</summary>
+    public static Result Stopped(PublishCheckOutcome outcome) => Result.Invalid([.. Problems(outcome).Select(p =>
+        new ValidationError(JsonSerializer.Serialize(p, Json), p.Message, Code,
+            p.Level == PublishCheckProblem.Warning ? ValidationSeverity.Warning : ValidationSeverity.Error))]);
+
+    public static IReadOnlyList<PublishCheckProblem> Problems(PublishCheckOutcome outcome)
+    {
+        var found = outcome.Answers.SelectMany(a => a.Result?.Findings.Select(f => new PublishCheckProblem(a.Module, a.Key,
+                f.Level == PublishCheckLevel.Blocks ? PublishCheckProblem.Blocks : PublishCheckProblem.Warning, f.Rule, f.Message)
+            { Fix = f.Fix, Where = f.Where }) ?? [])
+            .OrderBy(p => p.Level == PublishCheckProblem.Blocks ? 0 : 1);
+        var missing = outcome.Missing.Select(a => new PublishCheckProblem(a.Module, a.Key, PublishCheckProblem.Missing, null,
+            a.Problem ?? "The check did not answer."));
+        return [.. found, .. missing];
+    }
+
+    /// <summary>The problems of a result made by <see cref="Stopped"/>; empty for any other result.</summary>
+    public static IReadOnlyList<PublishCheckProblem> Of(Ardalis.Result.IResult result) =>
+        [.. result.ValidationErrors.Where(e => e.ErrorCode == Code && e.Identifier is { Length: > 0 })
+            .Select(e => JsonSerializer.Deserialize<PublishCheckProblem>(e.Identifier!, Json)!)];
+}

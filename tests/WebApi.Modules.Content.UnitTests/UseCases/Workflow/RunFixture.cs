@@ -70,7 +70,7 @@ public sealed class RunFixture
         var workflow = Posts.Workflow;
         return new RunWorkflowCommandHandler(Posts.Posts, Posts.Store, Posts.PostAccess, workflow, Posts.Options, Posts.Desk, Posts.Kinds,
             Posts.Validation, Posts.PostContents, Posts.Pipelines, new UnitRules(Units, Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance),
-            Posts.Publisher, Posts.ReviewShifts, new AssignmentRights(Posts.PostAccess, Posts.Options));
+            Posts.Publisher, Posts.ReviewShifts, new AssignmentRights(Posts.PostAccess, Posts.Options), Posts.Gate);
     }
 
     public async Task<Result<WorkflowCommandResult>> SendAsync(Post post, WorkflowCommand command) =>

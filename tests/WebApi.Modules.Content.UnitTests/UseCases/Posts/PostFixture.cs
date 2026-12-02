@@ -11,6 +11,8 @@ using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Kinds;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Translate;
 using soft.square.net.WebApi.Modules.Content.UseCases.Validation;
 using soft.square.net.WebApi.Modules.Content.UseCases.Workflow;
+using soft.square.net.WebApi.Modules.Content.UseCases.Publishing;
+using soft.square.net.WebApi.Contracts.Publishing;
 
 namespace soft.square.net.WebApi.Modules.Content.UnitTests.UseCases.Posts;
 
@@ -53,9 +55,17 @@ public sealed class PostFixture
     public ReviewShifts ReviewShifts { get; }
     public ContentChanges ContentChanges { get; }
 
+    /// <summary>The host's publish checks, faked; none answers until a test adds one (<see cref="FakePublishChecks.Answers"/>).</summary>
+    public FakePublishChecks Checks { get; } = new();
+    /// <summary>False: the host has no <see cref="IPublishChecks"/> at all (a host before the contract).</summary>
+    public bool ChecksInstalled { get; set; } = true;
+    public IServiceProvider Services { get; } = Substitute.For<IServiceProvider>();
+    public PublishGate Gate => new(Services, PostAccess, Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
+
     public PostFixture(string userId)
     {
         Access.UserId.Returns(userId);
+        Services.GetService(typeof(IPublishChecks)).Returns(_ => ChecksInstalled ? Checks : null);
         PostAccess = new PostAccess(Access, Clock);
         Kinds = new PostKindRules(KindCatalog, Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
         Editors = new PostEditors(PostAccess, Options);

@@ -50,7 +50,7 @@ public class PostKindHandlers
     }
 
     private Task<Result<PostDetail>> PublishAsync(Post post) =>
-        new PublishPostHandler(_fixture.Changes, _fixture.PostAccess, _fixture.Desk, _fixture.Kinds, _fixture.Validation, _fixture.Workflow)
+        new PublishPostHandler(_fixture.Changes, _fixture.PostAccess, _fixture.Desk, _fixture.Kinds, _fixture.Validation, _fixture.Workflow, _fixture.Gate)
             .Handle(new PublishPostCommand(post.Id, post.Version), Ct).AsTask();
 
     [Fact]
@@ -110,7 +110,7 @@ public class PostKindHandlers
         published.Errors.ShouldHaveSingleItem().ShouldContain("cannot be published yet");
         post.State.ShouldBe(PostState.AwaitingDeskReapproval);
 
-        var scheduled = await new SchedulePostHandler(_fixture.Changes, _fixture.PostAccess, _fixture.Desk, _fixture.Kinds, _fixture.Validation, _fixture.Workflow)
+        var scheduled = await new SchedulePostHandler(_fixture.Changes, _fixture.PostAccess, _fixture.Desk, _fixture.Kinds, _fixture.Validation, _fixture.Workflow, _fixture.Gate)
             .Handle(new SchedulePostCommand(post.Id, post.Version, _fixture.Clock.Now.AddHours(1)), Ct);
         scheduled.Status.ShouldBe(ResultStatus.Conflict);
 
@@ -134,7 +134,7 @@ public class PostKindHandlers
     public async Task TheClockPublishesUnderThePrefixKeptAtSchedulingWithoutAskingDynamicFields()
     {
         var post = Approved(PostKinds.News);
-        var scheduled = await new SchedulePostHandler(_fixture.Changes, _fixture.PostAccess, _fixture.Desk, _fixture.Kinds, _fixture.Validation, _fixture.Workflow)
+        var scheduled = await new SchedulePostHandler(_fixture.Changes, _fixture.PostAccess, _fixture.Desk, _fixture.Kinds, _fixture.Validation, _fixture.Workflow, _fixture.Gate)
             .Handle(new SchedulePostCommand(post.Id, post.Version, _fixture.Clock.Now.AddMinutes(5)), Ct);
         scheduled.IsSuccess.ShouldBeTrue(string.Join(" ", scheduled.Errors));
         post.ScheduledUrlPrefix.ShouldBe("news");

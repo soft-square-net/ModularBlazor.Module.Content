@@ -7,6 +7,7 @@ using soft.square.net.WebApi.Modules.Content.Core.FeedAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases.Events;
 using soft.square.net.WebApi.Modules.Content.UseCases.Validation;
+using soft.square.net.WebApi.Modules.Content.UseCases.Publishing;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts;
 using soft.square.net.WebApi.Contracts.Live;
@@ -62,6 +63,7 @@ public static class ServiceConfigs
         services.AddScoped<IDomainEventHandler<ContentWorkItemRemoved>, WorkItemRemovalsToOutbox>(); // ... and the removal
         services.AddScoped<IDomainEventHandler<PostLiveChanged>, LiveVersionToOutbox>(); // content.post-published/updated/unpublished
         services.AddScoped<ContentValidation>(); // DynamicFields' checks before review, acceptance and publication
+        services.AddScoped<PublishGate>(); // the publish checks (IPublishChecks, the host's) before publish and schedule
 
         // Live: a nudge on content:post:{id} once feed rows are committed, and the post's scopes for the hub's check.
         services.AddScoped<IFeedCommitObserver, LivePostPublisher>();

@@ -757,6 +757,23 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         Change(actor, "published", now, () => { Pin(pinned); MarkPublished(actor, now, document, prefix)(); });
     }
 
+    /// <summary>The history action of a publish (or schedule) that went ahead although publish checks stopped it.</summary>
+    public const string ChecksOverriddenAction = "publish checks overridden";
+
+    /// <summary>
+    /// Records, in the history only, that <paramref name="actor"/> publishes or schedules this version although publish
+    /// checks stopped it (<paramref name="detail"/>: the reason and the findings overridden). It changes nothing else, not
+    /// even the version: the publish or schedule that follows in the same save is the change.
+    /// </summary>
+    public void NoteChecksOverridden(string actor, DateTimeOffset now, string detail)
+    {
+        if (string.IsNullOrWhiteSpace(detail)) throw new DomainException("An override of the publish checks needs a reason.");
+        Record(Require(actor, "an actor"), ChecksOverriddenAction, now, detail.Length > MaxHistoryDetail ? detail[..MaxHistoryDetail] : detail);
+    }
+
+    /// <summary>The longest <see cref="PostEvent.Detail"/> the store keeps.</summary>
+    public const int MaxHistoryDetail = 500;
+
     /// <summary>
     /// Publishes a scheduled Post whose time has come, if it is still the version Desk scheduled (its right was
     /// checked when it was scheduled). False when nothing is due.

@@ -9,6 +9,8 @@
   return, schedule, unschedule, publish, unpublish), open its content items, add one ("New content") and read its history. Every step and every edit is
   offered when the post's "actions" say you can (the API's own checks: the state, your content permissions and your
   shift). The API checks every step again, and every step sends the version you see (409 if it changed).
+  When the publish checks (SEO, ...) stop a publish or a schedule, what they found is listed under the steps; whoever may
+  override them (actions.publishOverride, content.publish-override) can publish or schedule anyway, with a reason.
 *@
 
 <PageHeader Title="@(_post?.Title ?? L["Post {0}", Id])" />
@@ -87,6 +89,44 @@
           <button type="button" class="mud-button-root mud-button-outlined mud-button-error mud-button-medium" @onclick="() => _unpublishing = true" disabled="@Busy">@L["Unpublish…"]</button>
         }
       </div>
+
+      @if (_checks is { Count: > 0 })
+      {
+        <section class="ct-checks" role="alert" aria-labelledby="ct-checks-title">
+          <p id="ct-checks-title" class="mud-typography mud-typography-subtitle2">
+            @(_checksStep == "schedule" ? L["The publish checks stopped the schedule."] : L["The publish checks stopped publishing."])
+          </p>
+          <ul class="ct-checks-list">
+            @foreach (var check in _checks)
+            {
+              <li class="ct-check ct-check--@check.Level">
+                <span class="ct-chip">@LevelName(check.Level)</span>
+                <span>@check.Message</span>
+                @if (!string.IsNullOrWhiteSpace(check.Fix)) { <span class="ct-muted">@check.Fix</span> }
+                <span class="ct-muted">(@check.Source)</span>
+              </li>
+            }
+          </ul>
+          @if (Actions.PublishOverride)
+          {
+            <form class="ct-inline-form" @onsubmit="OverrideAsync" @onsubmit:preventDefault>
+              <div class="mud-input-control ct-inline ct-grow">
+                <label class="mud-input-label" for="ct-override">@L["Why it goes out anyway (kept in the history)"]</label>
+                <div class="mud-input-wrapper"><input id="ct-override" class="mud-input-slot" maxlength="300" required @bind="_overrideReason" /></div>
+              </div>
+              <button type="submit" class="mud-button-root mud-button-filled mud-button-error mud-button-medium"
+                      disabled="@(Busy || string.IsNullOrWhiteSpace(_overrideReason))">
+                @(_checksStep == "schedule" ? L["Schedule anyway"] : L["Publish anyway"])
+              </button>
+              <button type="button" class="mud-button-root mud-button-text mud-button-surface mud-button-medium" @onclick="CloseChecks">@L["Cancel"]</button>
+            </form>
+          }
+          else
+          {
+            <p class="mud-typography mud-typography-body2 ct-muted">@L["Fix what blocks it and try again, or ask someone who may publish despite the checks."]</p>
+          }
+        </section>
+      }
 
       @if (Actions.Unpublish && _unpublishing)
       {
@@ -666,13 +706,70 @@
     Reason = string.IsNullOrWhiteSpace(_returnReason) ? null : _returnReason.Trim(),
   }), "Returned to the author.");
 
-  private Task ScheduleAsync() => StepAsync((c, v) => c.SchedulePostAsync(Id, new ScheduleRequest
+  private Task ScheduleAsync() => CheckedStepAsync("schedule", (c, v) => c.SchedulePostAsync(Id, new ScheduleRequest
   {
     Version = v,
     PublishAt = new DateTimeOffset(_publishAt ?? DateTime.Now.AddHours(1)),
   }), "Scheduled.");
 
-  private Task PublishAsync() => StepAsync((c, v) => c.PublishPostAsync(Id, new VersionRequest { Version = v }), "Published.");
+  private Task PublishAsync() => CheckedStepAsync("publish", (c, v) => c.PublishPostAsync(Id, new VersionRequest { Version = v }), "Published.");
+
+  // ------------------------------------------------------------ publish checks
+
+  /// <summary>What the publish checks said when they stopped the last publish or schedule; null when nothing stopped it.</summary>
+  private List<CheckLine>? _checks;
+  private string _checksStep = "publish";
+  private string? _overrideReason;
+
+  /// <summary>A publish or a schedule: when the publish checks stop it, their findings are kept to show under the steps.</summary>
+  private async Task CheckedStepAsync(string step, Func<ContentClient, int, Task<PostDetail>> call, string done)
+  {
+    await StepAsync(async (c, v) =>
+    {
+      try
+      {
+        var post = await call(c, v);
+        CloseChecks();
+        return post;
+      }
+      catch (ContentApiException<ProblemDetails> ex) when (ex.StatusCode == 422 && CheckLine.Of(ex.Result).Count > 0)
+      {
+        _checks = [.. CheckLine.Of(ex.Result)];
+        _checksStep = step;
+        throw new InvalidOperationException(ex.Result.Title ?? ex.Message, ex);
+      }
+    }, done);
+  }
+
+  /// <summary>Publishes or schedules anyway, for the reason given (content.publish-override).</summary>
+  private Task OverrideAsync()
+  {
+    var reason = (_overrideReason ?? "").Trim();
+    if (reason.Length == 0) return Task.CompletedTask;
+    return _checksStep == "schedule"
+      ? CheckedStepAsync("schedule", (c, v) => c.SchedulePostAsync(Id, new ScheduleRequest
+        {
+          Version = v,
+          PublishAt = new DateTimeOffset(_publishAt ?? DateTime.Now.AddHours(1)),
+          OverrideReason = reason,
+        }), "Scheduled despite the publish checks.")
+      : CheckedStepAsync("publish", (c, v) => c.PublishPostAnywayAsync(Id, new OverrideRequest { Version = v, Reason = reason }),
+        "Published despite the publish checks.");
+  }
+
+  private void CloseChecks()
+  {
+    _checks = null;
+    _overrideReason = null;
+  }
+
+  private string LevelName(string level) => level switch
+  {
+    "blocks" => L["Blocks"],
+    "warning" => L["Warning"],
+    _ => L["Did not answer"],
+  };
+
 
   private Task UnscheduleAsync() => StepAsync((c, v) => c.UnschedulePostAsync(Id, new VersionRequest { Version = v }), "Unscheduled.");
 

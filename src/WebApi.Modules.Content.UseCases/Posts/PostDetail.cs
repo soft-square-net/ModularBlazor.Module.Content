@@ -40,7 +40,14 @@ public sealed record PostDetail(int Id, string PostKind, string PressId, string 
 /// primary category; <see cref="Unpublish"/> taking the live version down.</para>
 /// </summary>
 public sealed record PostActions(bool Accept, bool Assign, bool Return, bool SaveCategories, bool EditValues, bool Submit,
-    bool Approve, bool Publish, bool Schedule, bool Unschedule, bool Translate, bool AddContent, bool Unpublish);
+    bool Approve, bool Publish, bool Schedule, bool Unschedule, bool Translate, bool AddContent, bool Unpublish)
+{
+    /// <summary>
+    /// The caller may publish or schedule it anyway when the publish checks stop it (<c>content.publish-override</c> on the
+    /// post, as well as <see cref="Publish"/>).
+    /// </summary>
+    public bool PublishOverride { get; init; }
+}
 
 /// <summary>One entry of <see cref="PostDetail.History"/>.</summary>
 /// <remarks><c>ActedBy</c>: the real person when <c>Actor</c> was acted as (impersonation).</remarks>

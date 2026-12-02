@@ -1778,6 +1778,78 @@
         }
       }
     },
+    "/api/content/posts/{id}/publish-anyway": {
+      "post": {
+        "tags": [
+          "Content"
+        ],
+        "operationId": "Content_PublishPostAnyway",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OverrideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/content/posts/{id}/unpublish": {
       "post": {
         "tags": [
@@ -3170,6 +3242,22 @@
           }
         }
       },
+      "OverrideRequest": {
+        "required": [
+          "version",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
       "PipelineAction": {
         "required": [
           "key",
@@ -3309,7 +3397,8 @@
           "unschedule",
           "translate",
           "addContent",
-          "unpublish"
+          "unpublish",
+          "publishOverride"
         ],
         "type": "object",
         "properties": {
@@ -3350,6 +3439,9 @@
             "type": "boolean"
           },
           "unpublish": {
+            "type": "boolean"
+          },
+          "publishOverride": {
             "type": "boolean"
           }
         }
@@ -4555,6 +4647,12 @@
           "publishAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "overrideReason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -4763,6 +4861,12 @@
             ]
           },
           "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "overrideReason": {
             "type": [
               "null",
               "string"

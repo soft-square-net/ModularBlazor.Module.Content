@@ -205,5 +205,16 @@
   "Note for the history (optional)": "ملاحظة للسجل (اختيارية)",
   "Take it offline": "إزالة من النشر",
   "Unpublished.": "أُلغي النشر.",
-  "(by {0})": "(بواسطة {0})"
+  "(by {0})": "(بواسطة {0})",
+  "The publish checks stopped the schedule.": "أوقفت فحوص النشر الجدولة.",
+  "The publish checks stopped publishing.": "أوقفت فحوص النشر النشر.",
+  "Why it goes out anyway (kept in the history)": "لماذا يُنشر رغم ذلك (يُحفظ في السجل)",
+  "Schedule anyway": "جدولة رغم ذلك",
+  "Publish anyway": "نشر رغم ذلك",
+  "Fix what blocks it and try again, or ask someone who may publish despite the checks.": "أصلح ما يمنع النشر ثم أعد المحاولة، أو اطلب ذلك ممن يحق له النشر رغم الفحوص.",
+  "Blocks": "يمنع النشر",
+  "Warning": "تنبيه",
+  "Did not answer": "لم يُجب",
+  "Scheduled despite the publish checks.": "جُدول رغم فحوص النشر.",
+  "Published despite the publish checks.": "نُشر رغم فحوص النشر."
 }
