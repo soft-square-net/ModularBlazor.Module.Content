@@ -680,6 +680,11 @@ the post, its translations and who may see them, so it hosts the render. The ans
 - **Bylines** link to the author's page when `Content:Render:AuthorUrlTemplate` is set (`{slug}`: the name as a slug,
   letters and digits of any script with single hyphens; `{language}`; `{tenant}`; a path goes after the site), such as
   `/{language}/authors/{slug}`: for a byline written as text (an `author` Text value) and for members named by User values.
+- **Contents shared from another post** link to that post's live page (`RenderSources.Links`, by node id): a content's
+  origin is the post it was written for; the page is in the rendered language when that post has an address in it, else
+  its canonical one. A content written for this post, with no origin, or whose origin is not live links nowhere. The preview
+  links its working contents, the live page the contents its version pinned. Needs `SiteBaseUrl`. A cached page keeps its
+  links until it expires (an origin post moving its address does not drop it).
 - Other settings: `Content:Render:SiteName` (`og:site_name`, publisher), `Stylesheets` (comma separated), `AmpCss`,
   `KeywordUrlTemplate` and `TermUrlTemplate` (`{id}`, `{slug}`, `{scheme}`, `{tenant}`; a path goes after the site).
 

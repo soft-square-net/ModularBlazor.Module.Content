@@ -339,4 +339,35 @@ public sealed class PublishedAddresses : IDisposable
         (await Published()).Count.ShouldBe(1); // recording them is not a change of the post
         (await Updated()).ShouldBeEmpty();
     }
+
+    [Fact]
+    public async Task The_pages_of_shared_contents_are_the_live_posts_among_their_origins()
+    {
+        await SeedAsync();
+        var live = await ApprovedAsync("Live", ("en", "live-story"));
+        var draft = await ApprovedAsync("Not live");
+        var liveId = await PublishAsync(live);
+        await using (var context = _database.For("acme"))
+        {
+            // A post from before public ids: its permanent id is legacy-{id}.
+            var category = await context.Categories.SingleAsync(c => c.Id == "politics", Ct);
+            var legacy = Post.Create("owner-1", category, "Legacy", "", Tick(), publicId: "");
+            legacy.Submit("owner-1", Tick());
+            legacy.Assign("manager-1", "reviewer-1", Tick());
+            legacy.Approve("reviewer-1", Tick());
+            context.Add(legacy);
+            await context.SaveChangesAsync(Ct);
+            legacy.Publish("desk-1", Tick(), urlPrefix: "news");
+            await context.SaveChangesAsync(Ct);
+        }
+        var draftId = await ChangeAsync(draft, _ => { });
+
+        await using var read = _database.For("acme");
+        var legacyId = (await read.Posts.SingleAsync(p => p.Title == "Legacy", Ct)).Id;
+        var found = await new EfRepository<Post>(read).ListAsync(
+            new PublishedPostsByPublicIdsSpec([liveId, draftId, "nobody"], [legacyId, draft]), Ct);
+
+        Assert.Equal(new[] { $"legacy-{legacyId}", liveId }.Order(StringComparer.Ordinal), found.Select(p => p.StablePublicId).Order(StringComparer.Ordinal));
+        Assert.Equal("/news/live-story", found.Single(p => p.PublicId == liveId).CanonicalPath(["en"]));
+    }
 }

@@ -20,7 +20,7 @@ public sealed class RenderPostHandler(IReadRepository<Post> reader, PostDetails 
     public async ValueTask<Result<RenderedPost>> Handle(RenderPostQuery query, CancellationToken ct)
     {
         // The same check as the post's own page; a post the caller may not see is "not found", never "forbidden".
-        var post = await reader.FirstOrDefaultAsync(new PostByIdReadSpec(query.Id), ct);
+        var post = await reader.FirstOrDefaultAsync(new PostWithContentsReadSpec(query.Id), ct);
         if (post is null || !await details.SeesAsync(post, ct)) return Result<RenderedPost>.NotFound($"Post {query.Id} was not found.");
         return await rendering.WorkingAsync(post, new PostRenderAsk(query.Display, query.Device, query.Culture), ct);
     }

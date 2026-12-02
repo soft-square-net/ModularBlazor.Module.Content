@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Ardalis.Specification;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using soft.square.net.DynamicFields.Rendering;
@@ -7,9 +8,11 @@ using soft.square.net.DynamicFields.Rendering.Host;
 using soft.square.net.DynamicFields.Rendering.Model;
 using soft.square.net.WebApi.Contracts.Messaging;
 using soft.square.net.WebApi.Contracts.Tenancy;
+using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UnitTests.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases;
+using soft.square.net.WebApi.Modules.Content.UseCases.Posts;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render;
 using static soft.square.net.WebApi.Modules.Content.UnitTests.Core.ContentAggregate.ContentBuilder;
 
@@ -42,7 +45,7 @@ public class RenderTests
 
     private PostRendering Rendering => new(
         new DisplayPageRenderer(new ServiceCollection().BuildServiceProvider(), NullLoggerFactory.Instance),
-        _catalog, _lookups, _cache, _tenant, _fixture.Options, _fixture.Clock, Substitute.For<IServiceProvider>(),
+        _catalog, _lookups, _cache, new ChildPages(_fixture.ContentReader, _fixture.Reader), _tenant, _fixture.Options, _fixture.Clock, Substitute.For<IServiceProvider>(),
         NullLogger<PostRendering>.Instance);
 
     private static JsonElement Json(object value) => JsonSerializer.SerializeToElement(value);
@@ -58,15 +61,17 @@ public class RenderTests
         return post;
     }
 
-    private Post Published(string headline = "Cairo opens its new museum")
+    private Post Published(string headline = "Cairo opens its new museum") => GoLive(Draft(headline));
+
+    /// <summary>Takes a post through the desk to its live version under <c>/news</c>.</summary>
+    private Post GoLive(Post post, PublishPlan? plan = null)
     {
-        var post = Draft(headline);
         var now = _fixture.Clock.Now;
         post.Submit(PostBuilder.Owner, now);
         post.Accept(PostBuilder.Manager, PostBuilder.Shift, now);
         post.Assign(PostBuilder.Manager, PostBuilder.Reviewer, now);
         post.Approve(PostBuilder.Reviewer, now);
-        post.Publish(PostBuilder.Desk, now, urlPrefix: "news");
+        post.Publish(PostBuilder.Desk, now, plan, urlPrefix: "news");
         return post;
     }
 
@@ -399,6 +404,81 @@ public class RenderTests
         new DisplayPublishedHandler(_cache, NullLogger<DisplayPublishedHandler>.Instance).HandleAsync(
             new IntegrationEnvelope(Guid.NewGuid(), DisplayPublishedHandler.Type, Tenant, $"field:{field}", _fixture.Clock.Now, "c", "dynamicfields",
                 Json(new { field, display = "full", revision = 2, fits = "^1", removed = false, at = _fixture.Clock.Now })), Ct);
+
+    /// <summary>A post that uses <paramref name="items"/> as its contents, its tree their nodes; and the live posts the database has.</summary>
+    private Post WithContents(IReadOnlyList<ContentItem> items, params Post[] live) => WithContents("roundup", items, live);
+
+    private Post WithContents(string publicId, IReadOnlyList<ContentItem> items, params Post[] live)
+    {
+        foreach (var item in items) _fixture.Store.Add(item);
+        _fixture.Reader.ListAsync(Arg.Any<ISpecification<Post>>(), Arg.Any<CancellationToken>())
+            .Returns(call => call.Arg<ISpecification<Post>>().Evaluate(live).ToList());
+        var document = Root("The roundup") with { Children = [.. items.Select(i => i.Node)] };
+        return WithId(Post.Create(PostBuilder.Owner, PostBuilder.Category(), "The roundup", "", _fixture.Clock.Now, Kind, document,
+            [.. items.Select(i => new ContentRef(i.Id, Required: false))], publicId), 7);
+    }
+
+    private Post Other(int id, string? publicId = null) =>
+        GoLive(WithId(Post.Create(PostBuilder.Owner, PostBuilder.Category(), $"Other {id}", "", _fixture.Clock.Now, Kind, Root($"Other {id}"),
+            publicId: publicId), id));
+
+    private Task<IReadOnlyDictionary<string, string>?> LinksAsync(Post post, bool working) =>
+        new ChildPages(_fixture.ContentReader, _fixture.Reader).LinksAsync(post,
+            PostRendering.Tree(PostDetails.ReadDocument(post.DocumentJson, post.Title, post.Body, "bad")), ["ar-EG", "ar"],
+            "https://news.example.com/", working, Ct);
+
+    [Fact]
+    public async Task A_shared_content_links_to_the_live_page_of_the_post_it_was_written_for()
+    {
+        var other = Other(8);
+        var legacy = Other(9, publicId: "");
+        var notLive = WithId(Post.Create(PostBuilder.Owner, PostBuilder.Category(), "Draft", "", _fixture.Clock.Now, Kind, Root("Draft")), 10);
+        var shared = Item("From another post", origin: other.StablePublicId);
+        var old = Item("From a legacy post", origin: legacy.StablePublicId);
+        var draft = Item("From a draft", origin: notLive.StablePublicId);
+        var own = Item("Written here");
+        var self = Item("Written for this post", origin: "roundup");
+        var post = WithContents([shared, old, draft, own, self], other, legacy);
+
+        var links = await LinksAsync(post, working: true);
+
+        Assert.Equal("legacy-9", legacy.StablePublicId);
+        Assert.NotNull(links);
+        Assert.Equal(2, links.Count);
+        Assert.Equal("https://news.example.com" + other.CanonicalPath(), links[shared.NodeId]);
+        Assert.Equal("https://news.example.com" + legacy.CanonicalPath(), links[old.NodeId]);
+        Assert.DoesNotContain(draft.NodeId, links.Keys);
+        Assert.DoesNotContain(own.NodeId, links.Keys);
+        Assert.DoesNotContain(self.NodeId, links.Keys);
+    }
+
+    [Fact]
+    public async Task The_live_page_links_the_contents_its_version_pinned()
+    {
+        var other = Other(8);
+        var shared = Item("From another post", origin: other.StablePublicId);
+        var post = WithContents([shared], other);
+        var document = PostDetails.ReadDocument(post.DocumentJson, post.Title, post.Body, "bad");
+        GoLive(post, new PublishPlan(new Dictionary<Guid, int> { [shared.Id] = shared.Revision }, document));
+
+        var links = await LinksAsync(post, working: false);
+
+        Assert.NotNull(links);
+        Assert.Equal("https://news.example.com" + other.CanonicalPath(), links[shared.NodeId]);
+    }
+
+    [Fact]
+    public async Task Without_a_site_address_or_shared_contents_there_are_no_links()
+    {
+        var other = Other(8);
+        var post = WithContents([Item("Written here")], other);
+
+        Assert.Null(await LinksAsync(post, working: true));
+        // The draft's live version pinned nothing yet.
+        Assert.Null(await LinksAsync(WithContents([Item("Shared", origin: other.StablePublicId)], other), working: false));
+        Assert.Null(await new ChildPages(_fixture.ContentReader, _fixture.Reader).LinksAsync(
+            WithContents([Item("Shared", origin: other.StablePublicId)], other), new RenderContent(Kind, 1, Json(new { })), ["en"], "", true, Ct));
+    }
 
     /// <summary>DynamicFields: the news kind, version 1, and no display of the tenant's own (the library's starters serve).</summary>
     private sealed class FakeCatalog : IRenderCatalogSource
