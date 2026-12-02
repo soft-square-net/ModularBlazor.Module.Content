@@ -33,11 +33,13 @@
 
   <!--
     Module.Seo's keyword links and related posts on rendered pages (Configurations/SeoLinking.cs) need
-    soft.square.net.Seo.Linking.Rendering, which is not on the feed yet: set SeoLinkingRenderingVersion in
-    Directory.Build.props once it is published. Until then the file is left out and pages render without keyword links.
+    soft.square.net.Seo.Linking.Rendering, at SeoLinkingRenderingVersion (Directory.Build.props). With that property
+    empty the file is left out and pages render without keyword links.
   -->
   <ItemGroup Condition="'$(SeoLinkingRenderingVersion)' != ''">
     <PackageReference Include="soft.square.net.Seo.Linking.Rendering" Version="$(SeoLinkingRenderingVersion)" />
+    <!-- Rendering 1.0.0-preview.2 asks for Seo.Linking 1.0.0-preview.1: keep the pair on one version. -->
+    <PackageReference Include="soft.square.net.Seo.Linking" Version="$(SeoLinkingRenderingVersion)" />
   </ItemGroup>
   <ItemGroup Condition="'$(SeoLinkingRenderingVersion)' == ''">
     <Compile Remove="Configurations\SeoLinking.cs" />
