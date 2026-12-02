@@ -370,16 +370,21 @@ public class RenderTests
     }
 
     [Fact]
-    public void Needs_tell_keywords_from_terms()
+    public void Needs_tell_keywords_from_terms_and_collect_text_bylines()
     {
         var catalog = new RenderCatalog().Add(new RenderField("post.x", 1, "X", "NewsArticle",
         [
             new RenderProperty("about", "About", PropertyKind.Keyword, Multiple: true),
             new RenderProperty("section", "Section", PropertyKind.Term),
             new RenderProperty("editor", "Editor", PropertyKind.User),
-            new RenderProperty("image", "Image", PropertyKind.Asset)
+            new RenderProperty("image", "Image", PropertyKind.Asset),
+            new RenderProperty("author", "Author", PropertyKind.Text, SchemaProperty: "author"),
+            new RenderProperty("headline", "Headline", PropertyKind.Text, SchemaProperty: "headline")
         ]));
-        var root = new RenderContent("post.x", 1, Json(new { about = new[] { "5", "6" }, section = "5", editor = "u-1", image = "f-1" }));
+        var root = new RenderContent("post.x", 1, Json(new
+        {
+            about = new[] { "5", "6" }, section = "5", editor = "u-1", image = "f-1", author = " Mona El-Sayed ", headline = "Not an author"
+        }));
 
         var needs = PostRendering.Needs(root, catalog);
 
@@ -387,6 +392,7 @@ public class RenderTests
         Assert.Equal(["5"], needs.Terms);
         Assert.Equal(["u-1"], needs.Users);
         Assert.Equal(["f-1"], needs.Assets);
+        Assert.Equal(["Mona El-Sayed"], needs.Authors);
     }
 
     private Task Handle(string field) =>

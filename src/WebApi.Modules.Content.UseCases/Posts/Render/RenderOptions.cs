@@ -45,6 +45,14 @@ public sealed class RenderOptions
     /// <summary>The address of a term's page (a Taxonomies term), as <see cref="KeywordUrlTemplate"/>, with <c>{scheme}</c>.</summary>
     public string TermUrlTemplate { get; set; } = "";
 
+    /// <summary>
+    /// The address of an author's page, for bylines: <c>{slug}</c> is the author's name as a slug (letters and digits of
+    /// any script, single hyphens), <c>{language}</c> the page's language, <c>{tenant}</c> the tenant; a path goes after
+    /// <see cref="SiteBaseUrl"/>. Used for bylines written as text and for members named by User values. Empty (the
+    /// default): bylines have no page.
+    /// </summary>
+    public string AuthorUrlTemplate { get; set; } = "";
+
     /// <summary>How long a rendered published page stays cached, in minutes (0: not cached). Default 10.</summary>
     public int CacheMinutes { get; set; } = 10;
 

@@ -166,10 +166,14 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
         return root with { Content = JsonSerializer.SerializeToElement(values) };
     }
 
-    /// <summary>The ids the tree's values name, by the kind of each value in its field (the library's own collector merges keywords and terms).</summary>
+    /// <summary>
+    /// The ids the tree's values name, by the kind of each value in its field (the library's own collector merges keywords
+    /// and terms), and the bylines written as text.
+    /// </summary>
     public static RenderLookupNeeds Needs(RenderContent root, IRenderCatalog catalog)
     {
         HashSet<string> assets = [], keywords = [], terms = [], users = [];
+        var authors = new HashSet<string>(StringComparer.Ordinal);
         void Walk(RenderContent c, int depth)
         {
             if (depth > 12) return;
@@ -182,16 +186,18 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
                         PropertyKind.Keyword => keywords,
                         PropertyKind.Term => terms,
                         PropertyKind.User => users,
+                        // A byline written as text: its author page is looked up by the name as written.
+                        PropertyKind.Text when p.SchemaProperty == "author" => authors,
                         _ => null
                     };
                     if (into is null || !c.Content.TryGetProperty(p.Key, out var value)) continue;
                     foreach (var item in value.ValueKind == JsonValueKind.Array ? value.EnumerateArray() : Enumerable.Repeat(value, 1))
-                        if (item.ValueKind == JsonValueKind.String && item.GetString() is { Length: > 0 } id) into.Add(id);
+                        if (item.ValueKind == JsonValueKind.String && item.GetString()?.Trim() is { Length: > 0 } id) into.Add(id);
                 }
             foreach (var child in c.Children ?? []) Walk(child, depth + 1);
         }
         Walk(root, 1);
-        return new(assets, keywords, terms, users);
+        return new(assets, keywords, terms, users) { Authors = authors };
     }
 
     /// <summary>Every field the tree uses: a display published for any of them changes the page.</summary>

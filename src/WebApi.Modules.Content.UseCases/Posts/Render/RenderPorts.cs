@@ -4,7 +4,7 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render;
 
 /// <summary>
 /// The ids a post's values name, by where they are looked up: Storage files (<see cref="Assets"/>), Keywords concepts,
-/// Taxonomies terms and members (User values).
+/// Taxonomies terms, members (User values) and bylines written as text (<see cref="Authors"/>).
 /// </summary>
 public sealed record RenderLookupNeeds(
     IReadOnlySet<string> Assets,
@@ -12,7 +12,10 @@ public sealed record RenderLookupNeeds(
     IReadOnlySet<string> Terms,
     IReadOnlySet<string> Users)
 {
-    public bool IsEmpty => Assets.Count == 0 && Keywords.Count == 0 && Terms.Count == 0 && Users.Count == 0;
+    /// <summary>Bylines written as text (an <c>author</c> value of kind Text), by the name as written.</summary>
+    public IReadOnlySet<string> Authors { get; init; } = new HashSet<string>();
+
+    public bool IsEmpty => Assets.Count == 0 && Keywords.Count == 0 && Terms.Count == 0 && Users.Count == 0 && Authors.Count == 0;
 }
 
 /// <summary>

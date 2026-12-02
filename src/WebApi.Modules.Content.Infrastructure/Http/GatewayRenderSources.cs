@@ -37,8 +37,9 @@ public sealed class GatewayRenderCatalogSource(RenderGateway gateway) : IRenderC
 /// <c>GET /api/storage/items/{id}/image</c>; an anonymous reader: the public <c>GET /api/storage/images/{tenant}/{id}</c>),
 /// the names of Keywords concepts and Taxonomies terms in the page's language (their <c>lookup</c> routes) with the
 /// tenant's pages for them (<see cref="RenderOptions.KeywordUrlTemplate"/>, <see cref="RenderOptions.TermUrlTemplate"/>),
-/// members' public names (the platform's <see cref="IUserNames"/>, for signed-in callers only) and the public origin
-/// Storage's paths are under. Whatever fails is left out.
+/// members' public names (the platform's <see cref="IUserNames"/>, for signed-in callers only), files that are not
+/// images, author pages for bylines (<see cref="RenderOptions.AuthorUrlTemplate"/>) and the public origin Storage's paths
+/// are under. Whatever fails is left out.
 /// </summary>
 public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider services, IOptions<ContentOptions> options,
     ILogger<GatewayRenderLookups> log) : IRenderLookups
@@ -56,7 +57,7 @@ public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider
         if (needs.IsEmpty) return new RenderSources { AssetOrigin = origin };
 
         var http = await gateway.ClientAsync(ct);
-        var images = await ImagesAsync(http, needs.Assets, anonymous, ct);
+        var (images, files) = await FilesAsync(http, needs.Assets, anonymous, ct);
         var concepts = new Dictionary<string, RenderConcept>(StringComparer.Ordinal);
         foreach (var (id, concept) in await NamesAsync<ConceptWire>(http, "Keywords", "api/keywords/concepts/lookup", needs.Keywords,
                      "&language=" + Uri.EscapeDataString(culture), c => (Id(c.Id), new RenderConcept(c.Name, Url: Page(o.KeywordUrlTemplate, c.Id, c.Slug, null))), ct))
@@ -65,23 +66,40 @@ public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider
         foreach (var (id, term) in await NamesAsync<TermWire>(http, "Taxonomies", "api/taxonomies/terms/lookup", needs.Terms, "",
                      t => (Id(t.Id), new RenderConcept(t.Name, Url: Page(o.TermUrlTemplate, t.Id, t.Slug, t.SchemeKey))), ct))
             concepts.TryAdd(id, term);
-        var users = anonymous ? null : await UsersAsync(needs.Users, ct);
-        return new RenderSources { Images = images, Concepts = concepts, Users = users, AssetOrigin = origin };
+        var users = anonymous ? null : await UsersAsync(needs.Users, culture, ct);
+        var authors = AuthorPages(needs.Authors, culture);
+        return new RenderSources { Images = images, Files = files, Concepts = concepts, Users = users, Authors = authors, AssetOrigin = origin };
     }
 
-    private async Task<Dictionary<string, RenderImage>> ImagesAsync(HttpClient http, IReadOnlySet<string> ids, bool anonymous, CancellationToken ct)
+    /// <summary>
+    /// Each file: an image's information (signed in: <c>items/{id}/image</c>; anonymous: the public
+    /// <c>images/{tenant}/{id}</c>), else, for a file that is not an image, its name and type from <c>items/{id}</c> with
+    /// its public address <c>/api/storage/public/{tenant}/{id}/{name}</c> (which works for files in public folders only).
+    /// Storage has no anonymous route for a file's name, so an anonymous reader gets non-image files only through the
+    /// service client, when it may read them. A file whose scan is not clean is left out.
+    /// </summary>
+    private async Task<(Dictionary<string, RenderImage>, Dictionary<string, RenderFile>)> FilesAsync(HttpClient http, IReadOnlySet<string> ids,
+        bool anonymous, CancellationToken ct)
     {
-        var found = new Dictionary<string, RenderImage>(StringComparer.Ordinal);
+        var images = new Dictionary<string, RenderImage>(StringComparer.Ordinal);
+        var files = new Dictionary<string, RenderFile>(StringComparer.Ordinal);
         var tenant = Uri.EscapeDataString(gateway.TenantId ?? "");
         foreach (var id in ids.Take(MaxFiles))
         {
-            var path = anonymous ? $"api/storage/images/{tenant}/{Uri.EscapeDataString(id)}" : $"api/storage/items/{Uri.EscapeDataString(id)}/image";
+            var escaped = Uri.EscapeDataString(id);
             try
             {
-                using var response = await http.GetAsync(path, ct);
-                if (!response.IsSuccessStatusCode) continue; // not an image, not public, gone: left out
-                var info = await response.Content.ReadFromJsonAsync<JsonElement>(Json, ct);
-                if (info.ValueKind == JsonValueKind.Object) found[id] = RenderImage.FromStorage(info) with { FileId = id };
+                using (var response = await http.GetAsync(anonymous ? $"api/storage/images/{tenant}/{escaped}" : $"api/storage/items/{escaped}/image", ct))
+                    if (response.IsSuccessStatusCode && await response.Content.ReadFromJsonAsync<JsonElement>(Json, ct) is { ValueKind: JsonValueKind.Object } info)
+                    {
+                        images[id] = RenderImage.FromStorage(info) with { FileId = id };
+                        continue;
+                    }
+                // Not an image (or not one Storage shows this caller): the file itself, if the caller may read it.
+                using var response2 = await http.GetAsync($"api/storage/items/{escaped}", ct);
+                if (!response2.IsSuccessStatusCode) continue; // not readable, gone: left out
+                if ((await response2.Content.ReadFromJsonAsync<ItemDetailWire>(Json, ct))?.Item is { Name.Length: > 0 } file && file.IsClean)
+                    files[id] = new RenderFile($"/api/storage/public/{tenant}/{escaped}/{Uri.EscapeDataString(file.Name)}", file.Name, file.ContentType);
             }
             catch (Exception e) when (e is HttpRequestException or JsonException or NotSupportedException
                                           || (e is TaskCanceledException && !ct.IsCancellationRequested))
@@ -90,7 +108,7 @@ public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider
                 break;
             }
         }
-        return found;
+        return (images, files);
     }
 
     private async Task<List<(string Id, RenderConcept Concept)>> NamesAsync<T>(HttpClient http, string service, string path,
@@ -124,20 +142,57 @@ public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider
         return result;
     }
 
-    private async Task<Dictionary<string, RenderPerson>?> UsersAsync(IReadOnlySet<string> ids, CancellationToken ct)
+    private async Task<Dictionary<string, RenderPerson>?> UsersAsync(IReadOnlySet<string> ids, string culture, CancellationToken ct)
     {
         if (ids.Count == 0 || services.GetService(typeof(IUserNames)) is not IUserNames names) return null;
         try
         {
             var found = await names.ResolveAsync([.. ids.Take(IUserNames.MaxIds)], ct);
             return found.Where(n => !string.IsNullOrWhiteSpace(n.DisplayName))
-                .ToDictionary(n => n.UserId, n => new RenderPerson(n.DisplayName), StringComparer.Ordinal);
+                .ToDictionary(n => n.UserId, n => new RenderPerson(n.DisplayName, AuthorPage(n.DisplayName, culture)), StringComparer.Ordinal);
         }
         catch (Exception e) when (e is UserNamesUnavailableException or UnauthorizedAccessException or ArgumentException)
         {
             log.LogDebug(e, "Member names are not available; those values are left out");
             return null;
         }
+    }
+
+    /// <summary>The bylines written as text, with their author pages; null when there are none or no template.</summary>
+    private Dictionary<string, RenderPerson>? AuthorPages(IReadOnlySet<string> names, string culture)
+    {
+        if (names.Count == 0 || string.IsNullOrWhiteSpace(options.Value.Render.AuthorUrlTemplate)) return null;
+        var authors = new Dictionary<string, RenderPerson>(StringComparer.Ordinal);
+        foreach (var name in names)
+            if (AuthorPage(name, culture) is { } url) authors[name] = new RenderPerson(name, url);
+        return authors.Count == 0 ? null : authors;
+    }
+
+    /// <summary>An author's page from <see cref="RenderOptions.AuthorUrlTemplate"/>; null without one or without a slug.</summary>
+    private string? AuthorPage(string name, string culture)
+    {
+        var template = options.Value.Render.AuthorUrlTemplate;
+        if (string.IsNullOrWhiteSpace(template) || Slug(name) is not { Length: > 0 } slug) return null;
+        var url = template.Replace("{slug}", Uri.EscapeDataString(slug), StringComparison.Ordinal)
+            .Replace("{language}", Uri.EscapeDataString(culture), StringComparison.Ordinal)
+            .Replace("{tenant}", Uri.EscapeDataString(gateway.TenantId ?? ""), StringComparison.Ordinal);
+        return url.StartsWith('/') ? options.Value.Render.SiteBaseUrl.TrimEnd('/') + url : url;
+    }
+
+    /// <summary>
+    /// A name as a slug, as Storage makes them for renditions: letters and digits of any script in lower case, single
+    /// hyphens between words, at most 80 characters.
+    /// </summary>
+    public static string Slug(string text)
+    {
+        var slug = new System.Text.StringBuilder();
+        foreach (var c in text.Normalize(System.Text.NormalizationForm.FormC))
+        {
+            if (char.IsLetterOrDigit(c)) slug.Append(char.ToLowerInvariant(c));
+            else if (slug.Length > 0 && slug[^1] != '-') slug.Append('-');
+            if (slug.Length >= 80) break;
+        }
+        return slug.ToString().Trim('-');
     }
 
     private static string Id(int id) => id.ToString(CultureInfo.InvariantCulture);
@@ -151,6 +206,15 @@ public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider
             .Replace("{scheme}", Uri.EscapeDataString(scheme ?? ""), StringComparison.Ordinal)
             .Replace("{tenant}", Uri.EscapeDataString(gateway.TenantId ?? ""), StringComparison.Ordinal);
         return url.StartsWith('/') ? options.Value.Render.SiteBaseUrl.TrimEnd('/') + url : url;
+    }
+
+    /// <summary>What Content reads of Storage's <c>ItemDetail</c>: the item's name, type and scan state.</summary>
+    private sealed record ItemDetailWire(ItemWire? Item);
+
+    private sealed record ItemWire(string? Name, string? ContentType, JsonElement? Scan)
+    {
+        /// <summary>Clean, or a scan state this reader does not know how to read (Storage refuses unclean files itself).</summary>
+        public bool IsClean => Scan is not { ValueKind: JsonValueKind.String } scan || string.Equals(scan.GetString(), "Clean", StringComparison.OrdinalIgnoreCase);
     }
 
     private sealed record ConceptWire(int Id, string Slug, string Name);

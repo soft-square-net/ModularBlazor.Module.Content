@@ -673,6 +673,13 @@ the post, its translations and who may see them, so it hosts the render. The ans
 - **Caching.** Published pages are cached by (tenant, field, field version, display, display revision, device, culture,
   post, content version, AMP) for `Content:Render:CacheMinutes` (10), at most `CacheEntries` (500) pages.
   `dynamicfields.display-published.v1` drops every page its field is part of, and the resolved displays of that field.
+- **Files that are not images** (a document, a video) get their name and type from Storage's `GET /items/{id}` and the
+  public address `/api/storage/public/{tenant}/{id}/{name}`, which works for files in public folders. Storage has no
+  anonymous route for a file's name, so an anonymous render has them only when the service client may read them (or from
+  the cache). A file whose scan is not clean is left out.
+- **Bylines** link to the author's page when `Content:Render:AuthorUrlTemplate` is set (`{slug}`: the name as a slug,
+  letters and digits of any script with single hyphens; `{language}`; `{tenant}`; a path goes after the site), such as
+  `/{language}/authors/{slug}`: for a byline written as text (an `author` Text value) and for members named by User values.
 - Other settings: `Content:Render:SiteName` (`og:site_name`, publisher), `Stylesheets` (comma separated), `AmpCss`,
   `KeywordUrlTemplate` and `TermUrlTemplate` (`{id}`, `{slug}`, `{scheme}`, `{tenant}`; a path goes after the site).
 
