@@ -50,7 +50,7 @@ public sealed record PostRenderAsk(string? Display, string? Device, string? Cult
 /// </para>
 /// </summary>
 public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSource catalogs, IRenderLookups lookups,
-    PostRenderCache cache, ITenantContext tenant, IOptions<ContentOptions> options, TimeProvider clock, IServiceProvider services,
+    PostRenderCache cache, ChildPages children, ITenantContext tenant, IOptions<ContentOptions> options, TimeProvider clock, IServiceProvider services,
     ILogger<PostRendering> log)
 {
     /// <summary>The language posts are written in when the root names none (<c>inLanguage</c>).</summary>
@@ -118,6 +118,8 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
         if (!working && cache.Get(key) is { } hit) return hit;
 
         var sources = await lookups.SourcesAsync(Needs(content, catalog), culture, anonymous, ct);
+        if (await children.LinksAsync(post, content, PublishedSnapshotChain(culture), o.SiteBaseUrl, working, ct) is { } links)
+            sources = sources with { Links = links };
         var page = Page(post, culture, original, liveLanguages, amp, working);
         var rendered = await renderer.RenderAsync(new DisplayRenderRequest(content, catalog, ask.Display, ask.Device, culture,
             RenderMode.Page, sources, page, Preview: working));
