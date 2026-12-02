@@ -28,6 +28,9 @@ public sealed class PublishGate(IServiceProvider services, PostAccess access, IL
     /// <summary>The longest reason for an override.</summary>
     public const int MaxReason = 300;
 
+    /// <summary>Whether the host asks publish checks at all (it has <see cref="IPublishChecks"/>).</summary>
+    public bool Active => services.GetService<IPublishChecks>() is not null;
+
     private readonly ILogger _log = loggers.CreateLogger("soft.square.net.WebApi.Modules.Content.UseCases.Publishing");
 
     /// <summary>
@@ -35,7 +38,9 @@ public sealed class PublishGate(IServiceProvider services, PostAccess access, IL
     /// success when it may go on. On an override it notes it in the post's history (the caller's change saves it).
     /// </summary>
     /// <param name="overrideReason">Publish anyway, for this reason, if the checks stop it.</param>
-    public async Task<Result> CheckAsync(Post post, string decider, string? overrideReason, CancellationToken ct)
+    /// <param name="cultures">The languages going live; none: every language of the version (a publish).</param>
+    public async Task<Result> CheckAsync(Post post, string decider, string? overrideReason, CancellationToken ct,
+        IReadOnlyList<string>? cultures = null)
     {
         var reason = overrideReason?.Trim();
         if (reason is { Length: > MaxReason })
@@ -43,7 +48,7 @@ public sealed class PublishGate(IServiceProvider services, PostAccess access, IL
 
         if (services.GetService<IPublishChecks>() is not { } checks) return Result.Success();
         var outcome = await checks.CheckAsync(
-            new PublishCheckRequest(post.Id.ToString(CultureInfo.InvariantCulture), Math.Max(post.Version, 1), []), ct);
+            new PublishCheckRequest(post.Id.ToString(CultureInfo.InvariantCulture), Math.Max(post.Version, 1), cultures ?? []), ct);
         if (outcome.CanPublish) return Result.Success();
 
         if (string.IsNullOrEmpty(reason)) return PublishCheckErrors.Stopped(outcome);
@@ -53,7 +58,7 @@ public sealed class PublishGate(IServiceProvider services, PostAccess access, IL
         if (!mayOverride)
             return Result.Forbidden($"Publishing despite the publish checks needs {ContentPermissions.PublishOverride} on this post.");
 
-        var detail = OverrideDetail(reason, outcome);
+        var detail = OverrideDetail(reason, outcome, cultures);
         _log.LogInformation("Post {PostId} v{Version}: {Decider} overrode the publish checks ({Detail})", post.Id, post.Version, decider, detail);
         post.NoteChecksOverridden(decider, access.Now, detail);
         return Result.Success();
@@ -63,12 +68,13 @@ public sealed class PublishGate(IServiceProvider services, PostAccess access, IL
     /// The history's record of an override, within <see cref="Post.MaxHistoryDetail"/>: the reason, then the blocking
     /// findings (<c>module/check:rule</c>) and the checks that did not answer. The whole answer is in the log.
     /// </summary>
-    public static string OverrideDetail(string reason, PublishCheckOutcome outcome)
+    public static string OverrideDetail(string reason, PublishCheckOutcome outcome, IReadOnlyList<string>? cultures = null)
     {
         var blocks = outcome.Answers.SelectMany(a => (a.Result?.Findings ?? []).Where(f => f.Level == PublishCheckLevel.Blocks)
             .Select(f => $"{Name(a)}:{f.Rule}")).Distinct().ToList();
         var missing = outcome.Missing.Select(Name).ToList();
         var parts = new List<string> { reason };
+        if (cultures is { Count: > 0 }) parts.Add("language: " + string.Join(", ", cultures));
         if (blocks.Count > 0) parts.Add("blocks: " + string.Join(", ", blocks));
         if (missing.Count > 0) parts.Add("did not answer: " + string.Join(", ", missing));
         var text = string.Join(" | ", parts);

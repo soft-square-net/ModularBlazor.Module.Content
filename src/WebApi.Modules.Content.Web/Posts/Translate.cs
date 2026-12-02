@@ -35,3 +35,25 @@ public sealed class RemoveTranslation : IPostEndpoint
         ISender sender, CancellationToken ct) =>
         (await sender.Send(new RemovePostTranslationCommand(id, version, language), ct)).ToOkResult();
 }
+
+/// <summary>
+/// POST /posts/{id}/translations/{language}/publish: a held translation (<c>heldTranslations</c>) goes live when its
+/// publish checks pass now; 422 with <c>checks</c> when they stop it. With <c>overrideReason</c>, a holder of
+/// <c>content.publish-override</c> puts it live anyway (kept in the history).
+/// </summary>
+public sealed class ReleaseTranslation : IPostEndpoint
+{
+    public static string Name => "PublishPostTranslation";
+
+    public static RouteHandlerBuilder Map(IEndpointRouteBuilder posts, string resourceSegment) =>
+        posts.MapPost("/{id:int}/translations/{language}/publish", HandleAsync)
+            .ProducesValidationFailure();
+
+    private static async Task<Results<Ok<PostDetail>, ProblemHttpResult>> HandleAsync(int id, string language, TranslationRelease r,
+        ISender sender, CancellationToken ct) =>
+        (await sender.Send(new ReleasePostTranslationCommand(id, r.Version, language, r.OverrideReason), ct)).ToOkResult();
+}
+
+/// <summary>The body of <see cref="ReleaseTranslation"/>. Its name is the OpenAPI schema name: keep it stable.</summary>
+/// <param name="OverrideReason">Put it live anyway when the publish checks stop it, for this reason (at most 300 characters).</param>
+public sealed record TranslationRelease(int Version, string? OverrideReason = null);

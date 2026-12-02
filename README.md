@@ -405,6 +405,13 @@ and ask nothing. The request is `{ postId, version, cultures: [] }` (every langu
   publish and no override is recorded.
 - The post page lists what stopped it and, for holders of the override (`actions.publishOverride`), "Publish anyway" or
   "Schedule anyway" with a reason box.
+- **Translations of a live post.** A translation saved on a published post whose live version is the current one would
+  reach readers at once, so it is checked like a publish in that language (`cultures: [language]`, at the version that
+  holds it). It is saved first, held; it goes live when the checks pass. What stops it holds **only that language**:
+  readers keep what they had in it (the other languages are untouched), and `heldTranslations` names it.
+  `POST /posts/{id}/translations/{language}/publish { version, overrideReason? }` asks again (422 with `checks`), or
+  overrides (the history records the language). The next publication of the post puts every language live, checked as
+  a whole. A draft's translations are not asked about; removing a translation is not checked.
 - A post's `seo` values (DynamicFields' starter `seo` group: `seoTitle`, the Open Graph and X sets, `noindex`,
   `canonical`, ...) are root values like any other: stored, translated and published with the post.
 

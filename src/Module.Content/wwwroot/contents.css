@@ -59,3 +59,4 @@
 .ct-check--blocks .ct-chip { border-color: var(--mud-palette-error); color: var(--mud-palette-error); }
 .ct-check--warning .ct-chip { border-color: var(--mud-palette-warning); }
 .ct-check--missing .ct-chip { border-style: dashed; }
+.ct-held { border-color: var(--mud-palette-warning); }

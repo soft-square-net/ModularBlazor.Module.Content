@@ -2014,6 +2014,76 @@
         }
       }
     },
+    "/api/content/posts/{id}/translations/{language}/publish": {
+      "post": {
+        "tags": [
+          "Content"
+        ],
+        "operationId": "Content_PublishPostTranslation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "language",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranslationRelease"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/content/posts/{id}/contents": {
       "post": {
         "tags": [
@@ -3684,7 +3754,8 @@
           "unitId",
           "unitPath",
           "actions",
-          "runId"
+          "runId",
+          "heldTranslations"
         ],
         "type": "object",
         "properties": {
@@ -3889,6 +3960,12 @@
               "null",
               "string"
             ]
+          },
+          "heldTranslations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -4712,6 +4789,24 @@
           },
           "sourceHash": {
             "type": "string"
+          }
+        }
+      },
+      "TranslationRelease": {
+        "required": [
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "overrideReason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

@@ -83,6 +83,7 @@ public sealed class ContentRoutes : ICarterModule
         Post<Posts.PublishDue>(posts, segment, documented);
         Post<Posts.Translate>(posts, segment, documented);
         Post<Posts.RemoveTranslation>(posts, segment, documented);
+        Post<Posts.ReleaseTranslation>(posts, segment, documented);
         Post<Posts.AttachContent>(posts, segment, documented);
         Post<Posts.DetachContent>(posts, segment, documented);
         Post<Posts.ReorderContents>(posts, segment, documented);

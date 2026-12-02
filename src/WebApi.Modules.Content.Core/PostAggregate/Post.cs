@@ -375,10 +375,12 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     /// <summary>
     /// Adds or replaces the document's translation into one language (who may is decided by the caller). The workflow
     /// state does not change: a translation is not an edit of the content. A published Post whose live version is the
-    /// current one gets it live at once; otherwise it goes live with the next publication.
+    /// current one gets it live at once, unless <paramref name="hold"/>: then it waits for <see cref="ReleaseTranslation"/>
+    /// (the publish checks of that language) and readers keep what they had in that language. Otherwise it goes live with
+    /// the next publication.
     /// </summary>
     public void Translate(string actor, string language,
-        IReadOnlyDictionary<string, IReadOnlyDictionary<string, TranslatedText>> nodes, DateTimeOffset now)
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, TranslatedText>> nodes, DateTimeOffset now, bool hold = false)
     {
         var document = ReadDocument();
         PostTranslationRules.Validate(document, language, nodes, Body);
@@ -387,7 +389,40 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         if (others.Count >= PostTranslationRules.MaxLanguages)
             throw new DomainException($"A Post has at most {PostTranslationRules.MaxLanguages} translations.");
         var translation = new PostTranslation(tag, nodes, now, actor);
-        Change(actor, "translated", now, () => SetTranslations([.. others, translation], actor, now), tag);
+        Change(actor, "translated", now, () => SetTranslations([.. others, translation], actor, now, hold ? tag : null), tag);
+    }
+
+    /// <summary>Whether the current version is the live one, so a translation would reach readers at once.</summary>
+    public bool TranslationsGoLive => State == PostState.Published && PublishedDocumentJson == DocumentJson;
+
+    /// <summary>
+    /// The languages whose translation waits to go live (held by the publish checks): the live version is the current one,
+    /// and the translation readers get in that language is not the current one (or there is none).
+    /// </summary>
+    public IReadOnlyList<string> HeldTranslations => TranslationsGoLive ? HeldIn(Translations) : [];
+
+    private IReadOnlyList<string> HeldIn(IReadOnlyList<PostTranslation> working)
+    {
+        var live = PublishedTranslations.ToDictionary(t => t.Language, Serialized, StringComparer.OrdinalIgnoreCase);
+        return [.. working.Where(t => !live.TryGetValue(t.Language, out var json) || json != Serialized(t)).Select(t => t.Language)];
+    }
+
+    private static string Serialized(PostTranslation translation) => JsonSerializer.Serialize(translation, PostJson.Options);
+
+    /// <summary>A held translation goes live (its publish checks passed, or the desk overrode them).</summary>
+    public void ReleaseTranslation(string actor, string language, DateTimeOffset now)
+    {
+        var tag = language?.Trim() ?? "";
+        if (!TranslationsGoLive) throw new DomainException("Only a published Post whose live version is the current one releases a translation.");
+        if (!HeldTranslations.Contains(tag, StringComparer.OrdinalIgnoreCase))
+            throw new DomainException($"The Post's '{tag}' translation is not waiting to go live.");
+        var working = Translations.First(t => string.Equals(t.Language, tag, StringComparison.OrdinalIgnoreCase));
+        Change(actor, "translation published", now, () =>
+        {
+            PublishedTranslationsJson = JsonSerializer.Serialize<List<PostTranslation>>(
+                [.. PublishedTranslations.Where(t => !string.Equals(t.Language, tag, StringComparison.OrdinalIgnoreCase)), working], PostJson.Options);
+            LiveChanged(PostLiveChange.Translations, actor, now);
+        }, working.Language);
     }
 
     /// <summary>Removes the translation into one language (live at once when the published version is the current one).</summary>
@@ -399,11 +434,25 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         Change(actor, "translation removed", now, () => SetTranslations(kept, actor, now), language.Trim());
     }
 
-    private void SetTranslations(IReadOnlyList<PostTranslation> translations, string actor, DateTimeOffset now)
+    /// <summary>
+    /// The working translations; on a Post whose live version is the current one, also what readers get: every language
+    /// but the held ones (<paramref name="hold"/>, and those already waiting), which keep their live translation, if any.
+    /// </summary>
+    private void SetTranslations(IReadOnlyList<PostTranslation> translations, string actor, DateTimeOffset now, string? hold = null)
     {
+        var held = new HashSet<string>(HeldTranslations, StringComparer.OrdinalIgnoreCase);
+        if (hold is not null) held.Add(hold);
+        var before = PublishedTranslations;
         TranslationsJson = JsonSerializer.Serialize(translations, PostJson.Options);
-        if (State != PostState.Published || PublishedDocumentJson != DocumentJson) return;
-        PublishedTranslationsJson = TranslationsJson;
+        if (!TranslationsGoLive) return;
+        // In the working order; a held language keeps the translation readers had (none: it is not live yet).
+        var live = translations.Select(t => held.Contains(t.Language)
+                ? before.FirstOrDefault(b => string.Equals(b.Language, t.Language, StringComparison.OrdinalIgnoreCase))
+                : t)
+            .OfType<PostTranslation>().ToList();
+        var json = JsonSerializer.Serialize(live, PostJson.Options);
+        if (hold is not null && json == JsonSerializer.Serialize(before, PostJson.Options)) return; // only the held language changed: nothing reaches readers
+        PublishedTranslationsJson = json;
         LiveChanged(PostLiveChange.Translations, actor, now);
     }
 

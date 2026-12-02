@@ -90,42 +90,9 @@
         }
       </div>
 
-      @if (_checks is { Count: > 0 })
+      @if (_checks is { Count: > 0 } && !_checksStep.StartsWith("translation:", StringComparison.Ordinal))
       {
-        <section class="ct-checks" role="alert" aria-labelledby="ct-checks-title">
-          <p id="ct-checks-title" class="mud-typography mud-typography-subtitle2">
-            @(_checksStep == "schedule" ? L["The publish checks stopped the schedule."] : L["The publish checks stopped publishing."])
-          </p>
-          <ul class="ct-checks-list">
-            @foreach (var check in _checks)
-            {
-              <li class="ct-check ct-check--@check.Level">
-                <span class="ct-chip">@LevelName(check.Level)</span>
-                <span>@check.Message</span>
-                @if (!string.IsNullOrWhiteSpace(check.Fix)) { <span class="ct-muted">@check.Fix</span> }
-                <span class="ct-muted">(@check.Source)</span>
-              </li>
-            }
-          </ul>
-          @if (Actions.PublishOverride)
-          {
-            <form class="ct-inline-form" @onsubmit="OverrideAsync" @onsubmit:preventDefault>
-              <div class="mud-input-control ct-inline ct-grow">
-                <label class="mud-input-label" for="ct-override">@L["Why it goes out anyway (kept in the history)"]</label>
-                <div class="mud-input-wrapper"><input id="ct-override" class="mud-input-slot" maxlength="300" required @bind="_overrideReason" /></div>
-              </div>
-              <button type="submit" class="mud-button-root mud-button-filled mud-button-error mud-button-medium"
-                      disabled="@(Busy || string.IsNullOrWhiteSpace(_overrideReason))">
-                @(_checksStep == "schedule" ? L["Schedule anyway"] : L["Publish anyway"])
-              </button>
-              <button type="button" class="mud-button-root mud-button-text mud-button-surface mud-button-medium" @onclick="CloseChecks">@L["Cancel"]</button>
-            </form>
-          }
-          else
-          {
-            <p class="mud-typography mud-typography-body2 ct-muted">@L["Fix what blocks it and try again, or ask someone who may publish despite the checks."]</p>
-          }
-        </section>
+        @ChecksPanel
       }
 
       @if (Actions.Unpublish && _unpublishing)
@@ -383,8 +350,17 @@
             <li>
               <strong>@LanguageName(language)</strong>
               <span class="ct-muted">@L["{0} values · {1} by {2}", t.Nodes.Sum(n => n.Value.Count), When(t.UpdatedAt), t.UpdatedBy]</span>
+              @if (_post.HeldTranslations.Contains(language))
+              {
+                <span class="ct-chip ct-held" title="@L["Saved, not live yet: the publish checks of this language stopped it."]">@L["Waiting for the publish checks"]</span>
+              }
               @if (Actions.Translate)
               {
+                @if (_post.HeldTranslations.Contains(language))
+                {
+                  <button type="button" class="mud-button-root mud-button-text mud-button-primary mud-button-small" disabled="@Busy"
+                          @onclick="() => PublishTranslationAsync(language)">@L["Publish this language"]</button>
+                }
                 @if (CanTranslate)
                 {
                   <button type="button" class="mud-button-root mud-button-text mud-button-primary mud-button-small" disabled="@Busy" @onclick="() => EditTranslationAsync(language)">@L["Edit"]</button>
@@ -394,6 +370,10 @@
             </li>
           }
         </ul>
+      }
+      @if (_checks is { Count: > 0 } && _checksStep.StartsWith("translation:", StringComparison.Ordinal))
+      {
+        @ChecksPanel
       }
       @if (!Actions.Translate)
       {
@@ -746,6 +726,12 @@
   {
     var reason = (_overrideReason ?? "").Trim();
     if (reason.Length == 0) return Task.CompletedTask;
+    if (_checksStep.StartsWith("translation:", StringComparison.Ordinal))
+    {
+      var language = _checksStep["translation:".Length..];
+      return CheckedStepAsync(_checksStep, (c, v) => c.PublishPostTranslationAsync(Id, language,
+        new TranslationRelease { Version = v, OverrideReason = reason }), "The translation is live despite the publish checks.");
+    }
     return _checksStep == "schedule"
       ? CheckedStepAsync("schedule", (c, v) => c.SchedulePostAsync(Id, new ScheduleRequest
         {
@@ -756,6 +742,52 @@
       : CheckedStepAsync("publish", (c, v) => c.PublishPostAnywayAsync(Id, new OverrideRequest { Version = v, Reason = reason }),
         "Published despite the publish checks.");
   }
+
+  /// <summary>What stopped the step, and the override form: under the workflow steps, or under the translations.</summary>
+  private RenderFragment ChecksPanel => __builder =>
+  {
+        <section class="ct-checks" role="alert" aria-labelledby="ct-checks-title">
+          <p id="ct-checks-title" class="mud-typography mud-typography-subtitle2">
+            @(_checksStep == "schedule" ? L["The publish checks stopped the schedule."]
+              : _checksStep == "publish" ? L["The publish checks stopped publishing."]
+              : L["The publish checks hold the {0} translation; readers keep what they had in it.", LanguageName(_checksStep["translation:".Length..])])
+          </p>
+          <ul class="ct-checks-list">
+            @foreach (var check in _checks)
+            {
+              <li class="ct-check ct-check--@check.Level">
+                <span class="ct-chip">@LevelName(check.Level)</span>
+                <span>@check.Message</span>
+                @if (!string.IsNullOrWhiteSpace(check.Fix)) { <span class="ct-muted">@check.Fix</span> }
+                <span class="ct-muted">(@check.Source)</span>
+              </li>
+            }
+          </ul>
+          @if (Actions.PublishOverride)
+          {
+            <form class="ct-inline-form" @onsubmit="OverrideAsync" @onsubmit:preventDefault>
+              <div class="mud-input-control ct-inline ct-grow">
+                <label class="mud-input-label" for="ct-override">@L["Why it goes out anyway (kept in the history)"]</label>
+                <div class="mud-input-wrapper"><input id="ct-override" class="mud-input-slot" maxlength="300" required @bind="_overrideReason" /></div>
+              </div>
+              <button type="submit" class="mud-button-root mud-button-filled mud-button-error mud-button-medium"
+                      disabled="@(Busy || string.IsNullOrWhiteSpace(_overrideReason))">
+                @(_checksStep == "schedule" ? L["Schedule anyway"] : _checksStep == "publish" ? L["Publish anyway"] : L["Publish this language anyway"])
+              </button>
+              <button type="button" class="mud-button-root mud-button-text mud-button-surface mud-button-medium" @onclick="CloseChecks">@L["Cancel"]</button>
+            </form>
+          }
+          else
+          {
+            <p class="mud-typography mud-typography-body2 ct-muted">@L["Fix what blocks it and try again, or ask someone who may publish despite the checks."]</p>
+          }
+        </section>
+  };
+
+  /// <summary>A held translation goes live if its publish checks pass now (POST .../translations/{language}/publish).</summary>
+  private Task PublishTranslationAsync(string language) =>
+    CheckedStepAsync("translation:" + language, (c, v) => c.PublishPostTranslationAsync(Id, language, new TranslationRelease { Version = v }),
+      "The translation is live.");
 
   private void CloseChecks()
   {

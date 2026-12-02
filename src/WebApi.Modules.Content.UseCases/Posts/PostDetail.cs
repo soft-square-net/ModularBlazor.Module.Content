@@ -27,7 +27,14 @@ public sealed record PostDetail(int Id, string PostKind, string PressId, string 
     string? TransferredFromShift, IReadOnlyList<PostEventDto> History, string PublicId, string Permalink,
     string SchemaId, int SchemaVersion, PostDocument Document, IReadOnlyList<PostTranslation> Translations,
     IReadOnlyList<PostContentDto> Contents, IReadOnlyDictionary<string, string> Slugs, string? UrlPrefix, string? CanonicalPath,
-    IReadOnlyList<string> Categories, Guid? UnitId, string? UnitPath, PostActions Actions, string? RunId);
+    IReadOnlyList<string> Categories, Guid? UnitId, string? UnitPath, PostActions Actions, string? RunId)
+{
+    /// <summary>
+    /// The languages whose translation is saved but not live yet: the publish checks of that language stopped it
+    /// (<c>POST .../translations/{language}/publish</c> asks again, or overrides). Readers keep what they had in it.
+    /// </summary>
+    public IReadOnlyList<string> HeldTranslations { get; init; } = [];
+}
 
 /// <summary>
 /// What the caller may do with a Post now (<see cref="PostDetail.Actions"/>): its state allows the step and they hold the

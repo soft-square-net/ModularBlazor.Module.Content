@@ -113,5 +113,8 @@ public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<Co
         a.Translations,
         a.Contents.Select(link => ToDto(link, items.GetValueOrDefault(link.ContentId), held.GetValueOrDefault(link.ContentId))).ToList(),
         a.Slugs.OrderBy(s => s.Culture).ToDictionary(s => s.Culture, s => s.Slug),
-        urlPrefix, a.CanonicalPath(), a.Categories, a.UnitId, a.UnitPath, actions, a.RunId);
+        urlPrefix, a.CanonicalPath(), a.Categories, a.UnitId, a.UnitPath, actions, a.RunId)
+    {
+        HeldTranslations = a.HeldTranslations
+    };
 }
