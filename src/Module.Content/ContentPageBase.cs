@@ -230,8 +230,12 @@ public abstract class ContentPageBase : ComponentBase
 
     protected bool HasValuesDialog => ModuleDialogs.IsAvailable(ValuesDialog);
 
-    /// <summary>What the edit-content dialog is opened with.</summary>
-    protected sealed record ValuesParameters(string Field, int Version, object Content, object Style, string? NodeId = null);
+    /// <summary>
+    /// What the edit-content dialog is opened with. <paramref name="PostId"/> and <paramref name="Culture"/> name the post
+    /// the values belong to and the language edited, so the Keyword and Term pickers show that post's suggested concepts.
+    /// </summary>
+    protected sealed record ValuesParameters(string Field, int Version, object Content, object Style, string? NodeId = null,
+        int? PostId = null, string? Culture = null);
 
     /// <summary>What the edit-content dialog returns (the parts Content keeps).</summary>
     protected sealed record EditedValues(int Version, JsonElement Content, JsonElement Style);
