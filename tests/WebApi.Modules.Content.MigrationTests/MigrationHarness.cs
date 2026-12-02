@@ -41,6 +41,9 @@ namespace soft.square.net.WebApi.Modules.Content.MigrationTests;
 /// <item>runs, content locks (racing changes of one lock), the workflow commands and the processing times: their
 /// queries translate on this engine, a run belongs to one post and a command is recorded once;</item>
 /// <item>the integration outbox and inbox tables exist (Content publishes and subscribes);</item>
+/// <item>the data step of <c>ExistingNewsKeepSlugs</c>: a tenant that already published news gets an explicit
+/// <c>{urlPrefix}/{slug}</c> pattern for news, a tenant with only unpublished news (or other kinds) gets none; down removes
+/// only the seeded row an admin did not change;</item>
 /// <item>every migration's Down runs (down to an empty schema), and every Up again.</item>
 /// </list>
 /// Without Docker the database tests are skipped.
@@ -57,6 +60,9 @@ public abstract class MigrationHarness
 
     /// <summary>The migration of the stage keys to the work-item states.</summary>
     private const string StagesMigration = "_WorkItemStages";
+
+    /// <summary>The migration that keeps slug addresses for tenants that already published news.</summary>
+    private const string NewsSlugsMigration = "_ExistingNewsKeepSlugs";
 
     private static readonly Guid Root = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly Guid Desk = Guid.Parse("22222222-2222-2222-2222-222222222222");
@@ -241,6 +247,9 @@ public abstract class MigrationHarness
         // 5e. Runs, content locks, the workflow commands and the processing times.
         await WorkflowAsync(connection);
 
+        // 5f. Tenants that already published news keep their slug addresses (opt in to dated ones).
+        await ExistingNewsAsync(connection);
+
         // 6. Every Down, then every Up again.
         await using (var context = Context(connection))
         {
@@ -248,6 +257,65 @@ public abstract class MigrationHarness
             (await context.Database.GetAppliedMigrationsAsync(Ct)).ShouldBeEmpty();
             await context.Database.MigrateAsync(Ct);
             (await context.Database.GetPendingMigrationsAsync(Ct)).ShouldBeEmpty();
+        }
+    }
+
+    private async Task ExistingNewsAsync(string connection)
+    {
+        await using (var context = Context(connection))
+            await context.GetService<IMigrator>().MigrateAsync(Before(context, NewsSlugsMigration), Ct);
+
+        // acme published news (its first publish date is all that says so); globex has only a draft of news; initech
+        // published an article, not news.
+        Category politics;
+        await using (var context = Context(connection))
+            politics = await context.Categories.AsNoTracking().SingleAsync(c => c.Id == "politics", Ct);
+        async Task<int> AddAsync(string tenant, string title, string kind, bool published)
+        {
+            await using var context = Context(connection, tenant);
+            var post = Post.Create("owner-1", politics, title, "A body", Now, kind);
+            context.Add(post);
+            await context.SaveChangesAsync(Ct);
+            if (published)
+                await context.Posts.Where(p => p.Id == post.Id)
+                    .ExecuteUpdateAsync(s => s.SetProperty(p => p.FirstPublishedAt, (DateTimeOffset?)Now), Ct);
+            return post.Id;
+        }
+        await AddAsync("acme", "Old news", PostKinds.News, published: true);
+        await AddAsync("acme", "News draft", PostKinds.News, published: false);
+        await AddAsync("globex", "Draft news", PostKinds.News, published: false);
+        await AddAsync("initech", "An article", PostKinds.Article, published: true);
+
+        await using (var context = Context(connection))
+        {
+            await context.Database.MigrateAsync(Ct);
+            var row = (await context.PostKindUrls.IgnoreQueryFilters().AsNoTracking().ToListAsync(Ct)).ShouldHaveSingleItem();
+            row.TenantId.ShouldBe("acme");
+            row.Kind.ShouldBe(PostKinds.News);
+            row.Pattern.ShouldBe(UrlPatterns.Default);
+            row.Version.ShouldBe(1);
+            row.UpdatedBy.ShouldBe("content:existing-news");
+        }
+
+        // Down removes the seeded row; up seeds it again. A row an admin changed since stays on the way down.
+        await using (var context = Context(connection))
+        {
+            await context.GetService<IMigrator>().MigrateAsync(Before(context, NewsSlugsMigration), Ct);
+            (await context.PostKindUrls.IgnoreQueryFilters().CountAsync(Ct)).ShouldBe(0);
+            await context.Database.MigrateAsync(Ct);
+        }
+        await using (var context = Context(connection))
+        {
+            var row = await context.PostKindUrls.SingleAsync(Ct);
+            row.Set(UrlPatterns.Dated, "admin", Now);
+            await context.SaveChangesAsync(Ct);
+            await context.GetService<IMigrator>().MigrateAsync(Before(context, NewsSlugsMigration), Ct);
+        }
+        await using (var context = Context(connection))
+        {
+            (await context.PostKindUrls.AsNoTracking().SingleAsync(Ct)).Pattern.ShouldBe(UrlPatterns.Dated);
+            await context.Database.MigrateAsync(Ct); // the admin's row is there: nothing is seeded over it
+            (await context.PostKindUrls.IgnoreQueryFilters().AsNoTracking().SingleAsync(Ct)).Pattern.ShouldBe(UrlPatterns.Dated);
         }
     }
 
@@ -521,7 +589,7 @@ public abstract class MigrationHarness
     }
 
     /// <summary>A context on <paramref name="connection"/> with this engine's migration set, as the platform builds it.</summary>
-    private ContentDbContext Context(string connection)
+    private ContentDbContext Context(string connection, string tenant = "acme")
     {
         var services = new ServiceCollection();
         services.AddScoped<DomainEventDispatcher>();
@@ -532,7 +600,7 @@ public abstract class MigrationHarness
         DatabaseProviderAdapter.For(Provider).Use(options, connection, "content_tests");
         options.ReplaceService<IMigrationsAssembly, ProviderMigrationsAssembly>();
         options.UseApplicationServiceProvider(provider);
-        return new ContentDbContext(options.Options, new TestTenant("acme"));
+        return new ContentDbContext(options.Options, new TestTenant(tenant));
     }
 
     private sealed class TestTenant(string id) : ITenantContext

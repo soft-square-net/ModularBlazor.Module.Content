@@ -11,7 +11,7 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Clock;
 /// the prefix was kept stays scheduled until someone publishes it, schedules it again or calls <c>publish-due</c>.
 /// </summary>
 public sealed class DuePublishing(IReadRepository<Post> reads, IRepository<Post> posts, PostAccess access, PostContents contents,
-    WorkflowSwitch workflow)
+    WorkflowSwitch workflow, IContentStore store)
 {
     public const int BatchSize = 200;
 
@@ -30,10 +30,15 @@ public sealed class DuePublishing(IReadRepository<Post> reads, IRepository<Post>
         if (post is not { ScheduledUrlPrefix: { } prefix } || !post.IsDue(access.Now)) return false;
         if (await workflow.OwnsAsync(post, ct)) return false; // its workflow run publishes it
         var document = post.ContentLinks.Count == 0 ? null : await contents.PinnedDocumentAsync(post, ct);
-        // The pattern kept when it was scheduled; one scheduled before patterns were kept gets its kind's default.
-        var pattern = post.ScheduledUrlPattern ?? UrlPatterns.DefaultFor(post.PostKind);
+        // The pattern kept when it was scheduled; one scheduled before patterns were kept gets its kind's pattern in the
+        // tenant now (its own row, e.g. the slug pattern kept for a tenant that already had news, else the default).
+        var pattern = post.ScheduledUrlPattern ?? await KindPatternAsync(post.PostKind, ct);
         if (!post.PublishIfDue(ReviewHandover.ClockActor, access.Now, document, prefix, pattern)) return false;
         await posts.UpdateAsync(post, ct); // the version is a concurrency token: a racing change wins or loses whole
         return true;
     }
+
+    private async Task<string> KindPatternAsync(string kind, CancellationToken ct) =>
+        (await store.PostKindUrlsAsync(ct)).FirstOrDefault(r => r.Kind == PostKinds.Normalize(kind))?.Pattern
+        ?? UrlPatterns.DefaultFor(kind);
 }

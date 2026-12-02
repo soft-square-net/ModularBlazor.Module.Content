@@ -164,7 +164,7 @@ public class SharedContentHandlers
             ContentPipelines.StageOf(await _fixture.Pipelines.CurrentAsync(Ct), first), _fixture.Clock.Now);
         _fixture.Clock.Advance(TimeSpan.FromHours(2));
 
-        var published = await new DuePublishing(_fixture.Reader, _fixture.Posts, _fixture.PostAccess, _fixture.PostContents, _fixture.Workflow)
+        var published = await new DuePublishing(_fixture.Reader, _fixture.Posts, _fixture.PostAccess, _fixture.PostContents, _fixture.Workflow, _fixture.Store)
             .PublishAsync(post.Id, Ct);
 
         published.ShouldBeTrue();

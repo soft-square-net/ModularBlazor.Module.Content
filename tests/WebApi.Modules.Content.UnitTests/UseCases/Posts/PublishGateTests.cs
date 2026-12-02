@@ -239,7 +239,7 @@ public class PublishGateTests
 
         _fixture.Access.UserId.Returns((string?)null); // the clock acts for no user
         _fixture.Clock.Advance(TimeSpan.FromMinutes(10));
-        (await new DuePublishing(_fixture.Reader, _fixture.Posts, _fixture.PostAccess, _fixture.PostContents, _fixture.Workflow)
+        (await new DuePublishing(_fixture.Reader, _fixture.Posts, _fixture.PostAccess, _fixture.PostContents, _fixture.Workflow, _fixture.Store)
             .PublishAsync(post.Id, Ct)).ShouldBeTrue();
 
         post.State.ShouldBe(PostState.Published);

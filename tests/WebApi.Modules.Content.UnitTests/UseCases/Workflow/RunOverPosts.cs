@@ -55,7 +55,7 @@ public class RunOverPosts
     private async Task<(bool Clock, bool PublishDue)> PublishDueAsync(Post post)
     {
         var clock = await new DuePublishing(_run.Posts.Reader, _run.Posts.Posts, _run.Posts.PostAccess, _run.Posts.PostContents,
-            _run.Posts.Workflow).PublishAsync(post.Id, Ct);
+            _run.Posts.Workflow, _run.Posts.Store).PublishAsync(post.Id, Ct);
         _run.Posts.Posts.ListAsync(Arg.Any<ISpecification<Post>>(), Arg.Any<CancellationToken>())
             .Returns(call => call.Arg<ISpecification<Post>>().Evaluate([post]).ToList());
         _run.Posts.Access.ScopesAsync(ContentPermissions.Publish, Arg.Any<CancellationToken>()).Returns([AccessScope.Tenant]);

@@ -129,7 +129,7 @@ public class PostKindHandlers
         post.State.ShouldBe(PostState.Approved);
     }
 
-    private DuePublishing Clock() => new(_fixture.Reader, _fixture.Posts, _fixture.PostAccess, _fixture.PostContents, _fixture.Workflow);
+    private DuePublishing Clock() => new(_fixture.Reader, _fixture.Posts, _fixture.PostAccess, _fixture.PostContents, _fixture.Workflow, _fixture.Store);
 
     [Fact]
     public async Task TheClockPublishesUnderThePrefixKeptAtSchedulingWithoutAskingDynamicFields()
