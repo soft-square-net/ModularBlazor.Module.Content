@@ -23,6 +23,8 @@ public sealed class PostConfiguration : IEntityTypeConfiguration<Post>
         post.Property(a => a.PostKind).HasColumnName("Type").HasMaxLength(PostKinds.MaxLength).HasDefaultValue(PostKinds.Article);
         post.Property(a => a.PublishedUrlPrefix).HasMaxLength(UrlPrefixes.MaxLength);
         post.Property(a => a.ScheduledUrlPrefix).HasMaxLength(UrlPrefixes.MaxLength);
+        post.Property(a => a.PublishedUrlPattern).HasMaxLength(UrlPatterns.MaxLength);
+        post.Property(a => a.ScheduledUrlPattern).HasMaxLength(UrlPatterns.MaxLength);
         post.Property(a => a.PublicId).HasMaxLength(32);
         post.Property(a => a.SchemaId).HasMaxLength(128).HasDefaultValue("legacy.basic");
         post.Property(a => a.SchemaVersion).HasDefaultValue(1);
@@ -86,6 +88,20 @@ public sealed class PostAddressConfiguration : IEntityTypeConfiguration<PostAddr
         address.Ignore(a => a.Path);
         address.HasIndex(a => new { a.PostId, a.Culture, a.Prefix, a.Slug }).IsUnique();
         address.HasIndex(a => new { a.Slug, a.Prefix });
+    }
+}
+
+/// <summary>A post kind's own URL pattern: one row per kind in the tenant (none: the kind's default pattern).</summary>
+public sealed class PostKindUrlConfiguration : IEntityTypeConfiguration<PostKindUrl>
+{
+    public void Configure(EntityTypeBuilder<PostKindUrl> row)
+    {
+        row.ToTable("post_kind_urls");
+        row.Property(r => r.Kind).HasMaxLength(PostKinds.MaxLength);
+        row.Property(r => r.Pattern).HasMaxLength(UrlPatterns.MaxLength);
+        row.Property(r => r.UpdatedBy).HasMaxLength(DataSchemaConstants.UserIdLength);
+        row.Property(r => r.Version).IsConcurrencyToken();
+        row.HasIndex(r => new { r.TenantId, r.Kind }).IsUnique();
     }
 }
 

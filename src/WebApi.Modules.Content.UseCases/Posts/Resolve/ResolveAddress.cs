@@ -6,7 +6,9 @@ using soft.square.net.WebApi.Modules.Content.UseCases.Posts.GetPublished;
 namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.Resolve;
 
 /// <summary>
-/// What is at <c>/{prefix}/{slug}</c> now. Anonymous: only published data. Not found when no post ever had the address.
+/// What is at <c>/{prefix}/{slug}</c> now: <paramref name="Prefix"/> is everything before the last segment, which may hold
+/// slashes and a date (<c>news/2026/12/02</c>), <paramref name="Slug"/> the last segment (a slug or a public id).
+/// Anonymous: only published data. Not found when no post ever had the address.
 /// </summary>
 public sealed record ResolveAddressQuery(string Prefix, string Slug, string? Culture = null) : IQuery<Result<ResolvedAddress>>;
 

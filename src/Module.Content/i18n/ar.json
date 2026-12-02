@@ -275,5 +275,19 @@
   "Tablet": "اللوحي",
   "Desktop": "سطح المكتب",
   "As written": "كما كُتب",
-  "The preview could not be rendered.": "تعذّر عرض المعاينة."
+  "The preview could not be rendered.": "تعذّر عرض المعاينة.",
+  "Post kinds & addresses": "أنواع المنشورات وعناوينها",
+  "Each post kind has a URL pattern: how the addresses of its posts are made. A changed pattern reaches a post when it is next published, and its old address then redirects to the new one. Changing it needs the content.manage permission for the whole tenant.": "لكل نوع منشور نمط عنوان: طريقة صنع عناوين منشوراته. يصل النمط المعدَّل إلى المنشور عند نشره التالي، ثم يُحوَّل عنوانه القديم إلى الجديد. تعديله يحتاج صلاحية content.manage على مستوى المستأجر كله.",
+  "Tokens: {0}. The last segment is {{slug}} or {{publicId}}. The date is the post's first publish date (UTC), so a dated address never changes.": "الرموز: {0}. المقطع الأخير هو {{slug}} أو {{publicId}}. التاريخ هو تاريخ أول نشر للمنشور (بتوقيت UTC)، فلا يتغير العنوان المؤرَّخ أبدًا.",
+  "The tenant's post kinds could not be read. ({0})": "تعذّرت قراءة أنواع منشورات المستأجر. ({0})",
+  "Default pattern": "النمط الافتراضي",
+  "URL pattern": "نمط العنوان",
+  "Use the default": "استخدم الافتراضي",
+  "Example": "مثال",
+  "One address per language, with the post's slug (its public id when it has none).": "عنوان لكل لغة، بمعرّف المنشور النصي (ومعرّفه العام إن لم يكن له معرّف نصي).",
+  "One address for every language, with the post's public id.": "عنوان واحد لكل اللغات، بمعرّف المنشور العام.",
+  "The URL pattern of {0} is {1}.": "نمط عنوان {0} هو {1}.",
+  "URL pattern: {0}": "نمط العنوان: {0}",
+  "Address when published": "العنوان عند النشر",
+  "Address when next published": "العنوان عند النشر التالي"
 }

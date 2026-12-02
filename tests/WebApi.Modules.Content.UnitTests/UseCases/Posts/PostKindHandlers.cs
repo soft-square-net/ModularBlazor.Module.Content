@@ -92,7 +92,8 @@ public class PostKindHandlers
         result.IsSuccess.ShouldBeTrue();
         post.PublishedUrlPrefix.ShouldBe("news");
         result.Value.UrlPrefix.ShouldBe("news");
-        result.Value.CanonicalPath.ShouldBe($"/news/{post.StablePublicId}");
+        result.Value.CanonicalPath.ShouldBe($"/news/2026/11/20/{post.StablePublicId}"); // news is dated by default
+        post.PublishedUrlPattern.ShouldBe(UrlPatterns.Dated);
     }
 
     [Fact]
@@ -138,6 +139,7 @@ public class PostKindHandlers
             .Handle(new SchedulePostCommand(post.Id, post.Version, _fixture.Clock.Now.AddMinutes(5)), Ct);
         scheduled.IsSuccess.ShouldBeTrue(string.Join(" ", scheduled.Errors));
         post.ScheduledUrlPrefix.ShouldBe("news");
+        post.ScheduledUrlPattern.ShouldBe(UrlPatterns.Dated);
         _fixture.KindCatalog.Kinds.Clear(); // the field is gone and DynamicFields is down
         _fixture.KindCatalog.Down = true;
         var calls = _fixture.KindCatalog.Calls;
@@ -149,6 +151,7 @@ public class PostKindHandlers
 
         post.State.ShouldBe(PostState.Published);
         post.PublishedUrlPrefix.ShouldBe("news");
+        post.CanonicalPath().ShouldBe($"/news/2026/11/20/{post.StablePublicId}"); // the day it went live (the clock's start)
         post.PublishedBy.ShouldBe(PostBuilder.Desk);
         post.History.Last().Actor.ShouldBe(ReviewHandover.ClockActor);
         _fixture.KindCatalog.Calls.ShouldBe(calls);

@@ -6,8 +6,9 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.GetPublished;
 /// The live, immutable snapshot of a published Post, served at its permanent URL. <see cref="Languages"/>: the languages
 /// it is translated into; <see cref="ServedLanguages"/>: the ones this document's text came from, best first (none: its own).
 /// <see cref="PostKind"/> is a DynamicFields root post field key; <see cref="UrlPrefix"/> the kind's URL prefix when it was
-/// published, and <see cref="CanonicalPath"/> the post's public path, <c>/{urlPrefix}/{slug}</c>: the slug of the served
-/// culture (then the asked one and its parents, then the first), else the public id. Both are null for a post published
+/// published, and <see cref="CanonicalPath"/> the post's public path, made by the kind's URL pattern when it was published:
+/// <c>/{urlPrefix}/{slug}</c> with the slug of the served culture (then the asked one and its parents, then the first), else
+/// the public id; or one path for every language, such as dated news's <c>/news/2026/12/02/{publicId}</c>. Both are null for a post published
 /// before kinds had prefixes, until it is published again. <see cref="Body"/> is the published plain-text body: a root of a
 /// DynamicFields kind has no value for it, so it is served beside the document: in the served languages' translation of it
 /// when the root has no body of its own and one of them has it, else as written.

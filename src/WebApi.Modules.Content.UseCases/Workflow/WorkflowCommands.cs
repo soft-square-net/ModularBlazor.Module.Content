@@ -255,7 +255,8 @@ public sealed class RunWorkflowCommandHandler(IRepository<Post> posts, IContentS
                 var checks = await gate.CheckAsync(post, actor, command.OverrideReason, ct);
                 if (!checks.IsSuccess) return checks;
                 var plan = await desk.PlanAsync(post, ct, actor);
-                post.Schedule(actor, command.PublishAt!.Value.ToUniversalTime(), now, plan.Pins, kind.Value.UrlPrefix, byRun: true);
+                post.Schedule(actor, command.PublishAt!.Value.ToUniversalTime(), now, plan.Pins, kind.Value.UrlPrefix, byRun: true,
+                    urlPattern: kind.Value.UrlPattern);
                 return Result.Success();
             }
 
@@ -418,7 +419,7 @@ public sealed class RunWorkflowCommandHandler(IRepository<Post> posts, IContentS
         {
             // The right was checked when it was scheduled: the revisions pinned then go live.
             var document = post.ContentLinks.Count == 0 ? null : await contents.PinnedDocumentAsync(post, ct);
-            post.PublishIfDue(access.Me, now, document, kind.Value.UrlPrefix);
+            post.PublishIfDue(access.Me, now, document, kind.Value.UrlPrefix, kind.Value.UrlPattern);
             return Result.Success();
         }
         if (post.State != PostState.Published)
@@ -428,7 +429,8 @@ public sealed class RunWorkflowCommandHandler(IRepository<Post> posts, IContentS
         }
         var checks = await gate.CheckAsync(post, by.UserId, command.OverrideReason, ct);
         if (!checks.IsSuccess) return checks;
-        post.Publish(by.UserId, now, await desk.PlanAsync(post, ct, by.UserId), kind.Value.UrlPrefix, byRun: true);
+        post.Publish(by.UserId, now, await desk.PlanAsync(post, ct, by.UserId), kind.Value.UrlPrefix, byRun: true,
+            urlPattern: kind.Value.UrlPattern);
         return Result.Success();
     }
 

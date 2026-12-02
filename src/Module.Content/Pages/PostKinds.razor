@@ -1,0 +1,107 @@
+@page "/contents/kinds"
+@inherits ContentPageBase
+
+@*
+  The post kinds (GET /api/content/kinds) and each one's URL pattern: how its posts' addresses are made. Saving
+  (PUT /api/content/kinds/{kind}/url-pattern) needs content.manage for the whole tenant; the server checks the pattern.
+*@
+
+<PageHeader Title="@L["Post kinds & addresses"]" />
+
+<div class="mud-container ct-page">
+  <a href="contents" class="mud-button-root mud-button-text mud-button-primary mud-button-small ct-back">@L["← Contents Management"]</a>
+
+  <header class="ct-header">
+    <div>
+      <p class="mud-typography mud-typography-body1 ct-muted">
+        @L["Each post kind has a URL pattern: how the addresses of its posts are made. A changed pattern reaches a post when it is next published, and its old address then redirects to the new one. Changing it needs the content.manage permission for the whole tenant."]
+      </p>
+      <p class="mud-typography mud-typography-body2 ct-muted">
+        @L["Tokens: {0}. The last segment is {{slug}} or {{publicId}}. The date is the post's first publish date (UTC), so a dated address never changes.", string.Join(" ", UrlPatternPreview.Tokens)]
+      </p>
+    </div>
+    <div class="ct-actions">
+      <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="LoadAsync" disabled="@Busy">@L["Refresh"]</button>
+    </div>
+  </header>
+
+  @if (Error is not null)
+  {
+    <p class="mud-typography mud-typography-body2 ct-error" role="alert">@Error</p>
+  }
+  @if (KindsError is not null)
+  {
+    <p class="mud-typography mud-typography-body2 ct-error" role="alert">@L["The tenant's post kinds could not be read. ({0})", KindsError]</p>
+  }
+  else if (Kinds is { Count: 0 })
+  {
+    <p class="mud-typography mud-typography-body2 ct-muted" role="status">@L["No post kind is published yet: publish a root post field in Dynamic Fields first."]</p>
+  }
+
+  @foreach (var kind in Kinds ?? [])
+  {
+    var key = kind.Key;
+    var draft = _drafts.TryGetValue(key, out var typed) ? typed : kind.UrlPattern ?? "";
+    var inputId = "ct-pattern-" + key.Replace('.', '-');
+    <section class="mud-paper mud-elevation-1 ct-card ct-kind-url">
+      <div class="ct-card-head">
+        <h2 class="mud-typography mud-typography-h6">@KindName(key) <span class="ct-muted ct-kind-key">@key</span></h2>
+        @if (kind.UrlPatternIsDefault == true)
+        {
+          <span class="ct-chip">@L["Default pattern"]</span>
+        }
+      </div>
+      <form class="ct-inline-form" @onsubmit="() => SaveAsync(key)" @onsubmit:preventDefault>
+        <div class="mud-input-control ct-inline ct-grow">
+          <label class="mud-input-label" for="@inputId">@L["URL pattern"]</label>
+          <div class="mud-input-wrapper">
+            <input id="@inputId" class="mud-input-slot" dir="ltr" spellcheck="false" value="@draft"
+                   @oninput="e => _drafts[key] = e.Value?.ToString() ?? string.Empty" placeholder="{urlPrefix}/{slug}" />
+          </div>
+        </div>
+        <button type="submit" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium"
+                disabled="@(Busy || draft.Trim() == (kind.UrlPattern ?? ""))">@L["Save"]</button>
+        <button type="button" class="mud-button-root mud-button-text mud-button-primary mud-button-medium"
+                @onclick="() => ResetAsync(key)" disabled="@(Busy || kind.UrlPatternIsDefault == true)">@L["Use the default"]</button>
+      </form>
+      <p class="mud-typography mud-typography-body2 ct-example">
+        @L["Example"]: <bdi dir="ltr"><code>@UrlPatternPreview.Example(draft, kind.UrlPrefix, DateTimeOffset.UtcNow)</code></bdi>
+        <span class="ct-muted">
+          @(UrlPatternPreview.UsesSlug(draft)
+              ? L["One address per language, with the post's slug (its public id when it has none)."]
+              : L["One address for every language, with the post's public id."])
+        </span>
+      </p>
+    </section>
+  }
+</div>
+
+@code {
+  // What is typed, per kind, until it is saved.
+  private readonly Dictionary<string, string> _drafts = [];
+
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (firstRender) await LoadAsync();
+  }
+
+  private async Task LoadAsync()
+  {
+    await LoadKindsAsync();
+    _drafts.Clear();
+    StateHasChanged();
+  }
+
+  private Task SaveAsync(string key) => SetAsync(key, _drafts.GetValueOrDefault(key));
+
+  private Task ResetAsync(string key) => SetAsync(key, null);
+
+  private async Task SetAsync(string key, string? pattern)
+  {
+    await RunAsync(async () =>
+    {
+      var saved = await Content.SetPostKindUrlPatternAsync(key, new KindUrlPatternSetting { UrlPattern = pattern?.Trim() });
+      await MudTail.ToastAsync(L["The URL pattern of {0} is {1}.", KindName(key), saved.UrlPattern], "success");
+    }, then: LoadAsync);
+  }
+}

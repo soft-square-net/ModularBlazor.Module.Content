@@ -3,7 +3,9 @@ using soft.square.net.WebApi.Modules.Content.Core.FeedAggregate;
 namespace soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 
 /// <summary>
-/// A public address a post's live version has or had: <c>/{prefix}/{slug}</c> in one culture. Rows are added when a post is
+/// A public address a post's live version has or had: <c>/{prefix}/{slug}</c> in one culture. <see cref="Prefix"/> is all
+/// but the last segment the kind's URL pattern made (<c>news</c>, or <c>news/2026/12/02</c> for dated news), and
+/// <see cref="Slug"/> the last one (a slug, or the public id). Rows are added when a post is
 /// published and are never removed: an address that stopped being live answers with a redirect to the post's current one,
 /// or "gone" once the post is unpublished. A post published without slugs is addressed by its public id
 /// (<see cref="NoCulture"/>).

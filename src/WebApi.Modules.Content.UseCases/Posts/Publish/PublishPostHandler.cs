@@ -29,7 +29,7 @@ public sealed class PublishPostHandler(PostChanges changes, PostAccess access, D
                 var checks = await gate.CheckAsync(post, access.Me, command.OverrideReason, ct);
                 if (!checks.IsSuccess) return checks;
             }
-            post.Publish(access.Me, access.Now, await desk.PlanAsync(post, ct), kind.Value.UrlPrefix);
+            post.Publish(access.Me, access.Now, await desk.PlanAsync(post, ct), kind.Value.UrlPrefix, urlPattern: kind.Value.UrlPattern);
             return Result.Success();
         }, ct);
 }

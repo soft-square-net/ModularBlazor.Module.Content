@@ -89,6 +89,13 @@ public interface IContentStore
 
     void Add(WorkflowSettings settings);
 
+    /// <summary>The tenant's own URL patterns of post kinds, tracked (a kind without a row has its default pattern).</summary>
+    Task<IReadOnlyList<PostKindUrl>> PostKindUrlsAsync(CancellationToken ct);
+
+    void Add(PostKindUrl row);
+
+    void Remove(PostKindUrl row);
+
     /// <summary>The command this post already carried out under this key (the hash of its id), if any.</summary>
     Task<WorkflowCommandRecord?> CommandAsync(int postId, string commandKey, CancellationToken ct);
 

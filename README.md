@@ -183,11 +183,13 @@ field the tenant publishes. Its static URL prefix comes from that field.
 - **Publishing (decision D3).** A post whose kind has no published root field can still be edited. Publishing or
   scheduling it is refused with 409: "... has no published DynamicFields root post field, so it has no URL and cannot
   be published yet". The check is made when the post is scheduled and when it is published by hand.
-- **URLs.** When a post is published, its kind's prefix is kept with the live version (`PublishedUrlPrefix`). Its
-  canonical path is `/{urlPrefix}/{slug}`. The slug is the one of the served culture, else of its first culture, else the
-  public id.
-  - `GET /posts/{id}` returns `urlPrefix` (the kind's prefix now, null while it has none) and `canonicalPath` (the
-    live version's path).
+- **URLs.** When a post is published, its kind's prefix and URL pattern are kept with the live version
+  (`PublishedUrlPrefix`, `PublishedUrlPattern`). Its canonical path is made by that pattern (see **URL patterns** below):
+  `/{urlPrefix}/{slug}` for most kinds, `/news/2026/12/02/{publicId}` for news. With a slug pattern, the slug is the one
+  of the served culture, else of its first culture, else the public id.
+  - `GET /posts/{id}` returns `urlPrefix` (the kind's prefix now, null while it has none), `urlPattern` (the kind's
+    pattern now), `plannedPaths` (culture → the path a publication now would give it; `und` for the one path of every
+    language) and `canonicalPath` (the live version's path).
   - `GET /public/{publicId}` returns both without calling DynamicFields, so anonymous readers get them too. It also
     returns the published `body`: a kind's root has no value for it.
   - Posts published before this release have no prefix until they're published again.
@@ -206,6 +208,35 @@ field the tenant publishes. Its static URL prefix comes from that field.
   For one release the API still accepts the old names (and their numbers) as input. It always returns keys.
   DynamicFields' starter library has root fields for the first two; the others come with its starter kinds.
 
+### URL patterns
+
+Each post kind has a URL pattern: how its posts' addresses are made. It's Content's, since DynamicFields' root field
+knows only the static prefix, so it's kept in Content's `post_kind_urls` (one row per kind the tenant changed).
+
+| Kind | Default pattern | Example |
+| --- | --- | --- |
+| `post.news` | `{urlPrefix}/{year}/{month}/{day}/{publicId}` | `/news/2026/12/02/k3x9q2m7ab` |
+| any other | `{urlPrefix}/{slug}` | `/articles/my-post` (the public id when the post has no slug) |
+
+- **Tokens.** `{urlPrefix}` (the kind's prefix), `{year}`, `{month}`, `{day}` (four digits, then two, zero-padded),
+  `{slug}` and `{publicId}`. Segments are joined by `/` and may also hold lowercase letters `a-z`, digits and `-`.
+- **Rules** (400 with the reason otherwise): the last segment is exactly `{slug}` or `{publicId}`, and neither appears
+  anywhere else; at least one segment comes before it; each token at most once; no other `{…}`; what it makes must be a
+  valid address. So an address is still stored and resolved as a prefix and a last segment (`news/2026/12/02` +
+  the public id), and `GET /public/resolve` takes it as it always did.
+- **The date** is the post's **first publish date** (`FirstPublishedAt`), in UTC: tenants have no time zone setting yet.
+  It's set when the post first goes live and never changes, not when it is published again and not after it was taken
+  down, so a dated address is permanent. Posts published before this release get it from their history (the earliest
+  publication) when the module starts.
+- **`{publicId}` patterns** give a post one address for every language (`und`); the language is chosen with
+  `?culture=` as for `GET /public/{publicId}`. `{slug}` patterns keep one address per slug.
+- **Changing a pattern.** `GET /kinds` returns each kind's `urlPattern`, `urlPatternIsDefault` and `urlExample`.
+  `PUT /kinds/{kind}/url-pattern { urlPattern }` (`content.manage` for the whole tenant) sets it; a blank pattern
+  restores the default. The **Post kinds & addresses** page (`/contents/kinds`) edits it with a live example.
+- **Posts already published** keep their address until they are next published, as with a changed prefix. Then they
+  take the new one, and the old one answers `moved`, a permanent redirect, to it. A scheduled post keeps the pattern it
+  was scheduled with (`ScheduledUrlPattern`).
+
 ## Public addresses and going offline
 
 What a public site needs. All three reads are anonymous and return published data only; the tenant comes from the host
@@ -217,7 +248,10 @@ name or `X-Tenant`, as for `GET /public/{publicId}`.
 | `GET /public?page=&pageSize=&prefix=` | The published posts that have an address, oldest post first (for a sitemap): `publicId, postKind, title, urlPrefix, canonicalPath, addresses[{culture, path}], languages, publishedAt, updatedAt`, with `page, pageSize, total`. `pageSize` is 100, at most 500 |
 | `GET /public/{publicId}?culture=` | The published snapshot (404 when the post has no live version) |
 
-- **Addresses.** A live version has one address per slug, `/{urlPrefix}/{slug}`; without slugs, one with the public id.
+- **Addresses.** A live version's addresses are made by its kind's URL pattern: with `{urlPrefix}/{slug}`, one per
+  slug (without slugs, one with the public id); with a `{publicId}` pattern such as news's
+  `{urlPrefix}/{year}/{month}/{day}/{publicId}`, one for every language. `prefix` is then the dated part
+  (`prefix=news/2026/12/02&slug={publicId}`).
   They are taken when the post is published, so a slug changed on a published post (which waits for the desk) changes
   nothing public until it is published again. `canonicalPath` is read from them too. A kind's new prefix likewise
   reaches a post when it is next published.
