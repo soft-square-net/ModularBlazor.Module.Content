@@ -49,18 +49,21 @@ public sealed class CreatePostHandler(IReadRepository<Category> categories, IRep
         var kind = await kinds.ForNewPostAsync(command.PostKind, ct);
         if (!kind.IsSuccess) return kind.As<PostDetail>();
 
-        // Without a document of its own, the post gets a root of its kind (the title as its headline).
+        // Without a document of its own, the post gets a root of its kind (the title as its headline; its text in the body
+        // when the kind takes one, so it is rendered and checked like any other value, not kept beside the document).
         var given = command.Document;
+        var text = command.Body;
         if (given is null)
         {
-            var root = await kinds.NewRootAsync(kind.Value, command.Title, ct);
+            var root = await kinds.NewRootAsync(kind.Value, command.Title, command.Body, ct);
             if (!root.IsSuccess) return root.As<PostDetail>();
             given = root.Value;
+            if (given.HasBody) text = "";
         }
 
         var publicId = Post.NewPublicId();
         var (document, contents, created) = await split.CreateAsync(access.Me, category.PressId, category.Id, publicId, given, access.Now, ct);
-        var post = Post.Create(access.Me, category, command.Title, command.Body, access.Now, kind.Value.Key, document, contents, publicId, others);
+        var post = Post.Create(access.Me, category, command.Title, text, access.Now, kind.Value.Key, document, contents, publicId, others);
         foreach (var content in created) store.Add(content);
         async Task WriteAsync()
         {

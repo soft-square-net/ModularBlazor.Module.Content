@@ -40,13 +40,36 @@ public sealed record PostDocument(
     /// The root of a new post of <paramref name="kind"/> (a DynamicFields root post field, at its published version): its
     /// headline is the title when the field has one (<paramref name="hasHeadline"/>). The other values are left to be filled
     /// in; DynamicFields' checks say which of them the post still needs.
+    /// <para>When the kind takes a body (<paramref name="bodyVersion"/>, the version of <c>block.body</c> it names), the root
+    /// holds one, and the text the post was written with is the body's first paragraph, as the body migration makes it
+    /// (<see cref="BodyTree"/>): a post of such a kind keeps no plain body beside its document.</para>
     /// </summary>
-    public static PostDocument NewRoot(string kind, int version, bool hasHeadline, string title)
+    public static PostDocument NewRoot(string kind, int version, bool hasHeadline, string title, int? bodyVersion = null, string? text = null)
     {
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         if (hasHeadline && !string.IsNullOrWhiteSpace(title)) values[HeadlineKey] = title.Trim();
-        return new PostDocument(kind, version, JsonSerializer.SerializeToElement(values), JsonSerializer.SerializeToElement(new { }), []);
+        List<PostNode> children = [];
+        if (bodyVersion is { } body)
+        {
+            List<PostNode> paragraphs = [];
+            if (!string.IsNullOrWhiteSpace(text))
+                paragraphs.Add(new PostNode(TextNodeId, kind, BodyTree.Paragraph, ParagraphVersion,
+                    JsonSerializer.SerializeToElement(new Dictionary<string, string> { [BodyTree.ParagraphTextKey] = text.Trim() }), Empty(), []));
+            children.Add(new PostNode(BodyNodeId, kind, BodyTree.Body, body, Empty(), Empty(), paragraphs));
+        }
+        return new PostDocument(kind, version, JsonSerializer.SerializeToElement(values), Empty(), children);
     }
+
+    /// <summary>Whether the document holds a body at its top: its text is in the body, not in a plain body beside it.</summary>
+    public bool HasBody => (Children ?? []).Any(c => BodyTree.IsBody(c.SchemaId));
+
+    /// <summary>The node ids a new post's body and its first paragraph get (the body migration's own).</summary>
+    public const string BodyNodeId = "body", TextNodeId = "body-text";
+
+    /// <summary>The version of <c>block.paragraph</c> a new post's first paragraph names, as the body migration does.</summary>
+    public const int ParagraphVersion = 1;
+
+    private static JsonElement Empty() => JsonSerializer.SerializeToElement(new { });
 
     /// <summary>The string value of a root key, or null.</summary>
     public string? RootText(string key) =>
