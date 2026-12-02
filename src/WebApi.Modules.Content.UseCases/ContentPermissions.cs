@@ -16,6 +16,11 @@ public static class ContentPermissions
     public const string Return = "content.return";
     public const string Review = "content.review";
     public const string Publish = "content.publish";
+    /// <summary>
+    /// Publish or schedule a version although publish checks (SEO, ...) stop it, with a reason that the post's history keeps
+    /// (the desk; granted by nobody by default). It adds to <see cref="Publish"/>, it does not replace it.
+    /// </summary>
+    public const string PublishOverride = "content.publish-override";
     /// <summary>Presses and categories.</summary>
     public const string Manage = "content.manage";
     /// <summary>Read the change feed of the whole tenant (workflow services: Elsa).</summary>
@@ -39,6 +44,7 @@ public static class ContentPermissions
         new(Return, "Send a Post back to its author (shift Manager, Desk)."),
         new(Review, "Edit and approve Posts assigned to you (shift Editor)."),
         new(Publish, "Schedule and publish approved Posts (shift Desk)."),
+        new(PublishOverride, "Publish or schedule a Post although publish checks (SEO, ...) stop it, with a reason kept in its history."),
         new(Manage, "Manage presses and categories."),
         new(Events, "Read the change feed of posts and contents (workflow services), tenant-wide."),
         new(Pipeline, "Publish the content pipeline: stages and actions (workflow services, admins), tenant-wide."),

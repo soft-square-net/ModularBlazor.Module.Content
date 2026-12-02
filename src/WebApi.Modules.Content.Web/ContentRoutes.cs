@@ -78,10 +78,12 @@ public sealed class ContentRoutes : ICarterModule
         Post<Posts.Schedule>(posts, segment, documented);
         Post<Posts.Unschedule>(posts, segment, documented);
         Post<Posts.Publish>(posts, segment, documented);
+        Post<Posts.PublishAnyway>(posts, segment, documented);
         Post<Posts.Unpublish>(posts, segment, documented);
         Post<Posts.PublishDue>(posts, segment, documented);
         Post<Posts.Translate>(posts, segment, documented);
         Post<Posts.RemoveTranslation>(posts, segment, documented);
+        Post<Posts.ReleaseTranslation>(posts, segment, documented);
         Post<Posts.AttachContent>(posts, segment, documented);
         Post<Posts.DetachContent>(posts, segment, documented);
         Post<Posts.ReorderContents>(posts, segment, documented);

@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.UseCases.Publishing;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 using soft.square.net.WebApi.Contracts.Runs;
@@ -59,7 +60,7 @@ public sealed record WorkflowDecision(string UserId, string TaskId);
 public sealed record WorkflowCommand(string CommandId, string RunId, string PressId, string Type, int ExpectedVersion,
     Guid? ContentId = null, WorkflowDecision? Decision = null, Guid? ProjectId = null, string? State = null,
     string? AssigneeId = null, Guid? UnitId = null, DateTimeOffset? PublishAt = null, DateTimeOffset? DueAt = null,
-    string? Reason = null, string? Note = null);
+    string? Reason = null, string? Note = null, string? OverrideReason = null);
 
 /// <summary>
 /// The post (and the content, when the command named one) after a command. <see cref="Replayed"/>: Content had already
@@ -81,7 +82,8 @@ public sealed record RunWorkflowCommand(int PostId, WorkflowCommand Command) : I
 /// </summary>
 public sealed class RunWorkflowCommandHandler(IRepository<Post> posts, IContentStore store, PostAccess access, WorkflowSwitch workflow,
     IOptions<ContentOptions> options, DeskPublishing desk, PostKindRules kinds, ContentValidation validation, PostContents contents,
-    ContentPipelines pipelines, UnitRules units, ContentEventPublisher events, ReviewShifts shifts, AssignmentRights rights)
+    ContentPipelines pipelines, UnitRules units, ContentEventPublisher events, ReviewShifts shifts, AssignmentRights rights,
+    PublishGate gate)
     : ICommandHandler<RunWorkflowCommand, Result<WorkflowCommandResult>>
 {
     public async ValueTask<Result<WorkflowCommandResult>> Handle(RunWorkflowCommand request, CancellationToken ct)
@@ -173,6 +175,10 @@ public sealed class RunWorkflowCommandHandler(IRepository<Post> posts, IContentS
         if (c.AssigneeId is { Length: > WorkflowCommandRecord.UserLength }) return "assigneeId is too long.";
         if (c.Type == WorkflowCommandTypes.Unpublish && c.Reason is not (null or PostRemovalReasons.Unpublished or PostRemovalReasons.Takedown))
             return $"reason is '{PostRemovalReasons.Unpublished}' or '{PostRemovalReasons.Takedown}'.";
+        if (c.OverrideReason is not null && c.Type is not (WorkflowCommandTypes.Publish or WorkflowCommandTypes.Schedule))
+            return "overrideReason is only for publish and schedule.";
+        if (c.OverrideReason is not null && c.Decision is null)
+            return "overrideReason needs a person's decision: only a person overrides the publish checks.";
         if (c.Note?.Length > Post.MaxNote || c.Reason?.Length > Post.MaxNote) return $"A note or reason is at most {Post.MaxNote} characters.";
         return null;
     }
@@ -246,6 +252,8 @@ public sealed class RunWorkflowCommandHandler(IRepository<Post> posts, IContentS
                     var valid = await validation.CheckPostAsync(post, "schedule", ct);
                     if (!valid.IsSuccess) return valid;
                 }
+                var checks = await gate.CheckAsync(post, actor, command.OverrideReason, ct);
+                if (!checks.IsSuccess) return checks;
                 var plan = await desk.PlanAsync(post, ct, actor);
                 post.Schedule(actor, command.PublishAt!.Value.ToUniversalTime(), now, plan.Pins, kind.Value.UrlPrefix, byRun: true);
                 return Result.Success();
@@ -418,6 +426,8 @@ public sealed class RunWorkflowCommandHandler(IRepository<Post> posts, IContentS
             var valid = await validation.CheckPostAsync(post, "publish", ct);
             if (!valid.IsSuccess) return valid;
         }
+        var checks = await gate.CheckAsync(post, by.UserId, command.OverrideReason, ct);
+        if (!checks.IsSuccess) return checks;
         post.Publish(by.UserId, now, await desk.PlanAsync(post, ct, by.UserId), kind.Value.UrlPrefix, byRun: true);
         return Result.Success();
     }

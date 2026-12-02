@@ -39,12 +39,12 @@ public class RunOverPosts
 
     private async Task<Result<PostDetail>> Publish(Post post) =>
         await new PublishPostHandler(_run.Posts.Changes, _run.Posts.PostAccess, _run.Posts.Desk, _run.Posts.Kinds,
-                _run.Posts.Validation, _run.Posts.Workflow)
+                _run.Posts.Validation, _run.Posts.Workflow, _run.Posts.Gate)
             .Handle(new PublishPostCommand(post.Id, post.Version), Ct);
 
     private async Task<Result<PostDetail>> Schedule(Post post, DateTimeOffset at) =>
         await new SchedulePostHandler(_run.Posts.Changes, _run.Posts.PostAccess, _run.Posts.Desk, _run.Posts.Kinds,
-                _run.Posts.Validation, _run.Posts.Workflow)
+                _run.Posts.Validation, _run.Posts.Workflow, _run.Posts.Gate)
             .Handle(new SchedulePostCommand(post.Id, post.Version, at), Ct);
 
     private async Task<Result<PostDetail>> Submit(Post post) =>

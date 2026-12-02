@@ -1,4 +1,5 @@
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Kinds;
+using soft.square.net.WebApi.Modules.Content.UseCases.Publishing;
 using soft.square.net.WebApi.Modules.Content.UseCases.Validation;
 
 namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.Publish;
@@ -7,10 +8,10 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.Publish;
 /// Desk publishes now: the post's contents waiting for the Desk are accepted first, then every required content must be
 /// accepted; the published document is assembled from the accepted revisions, which the post pins. The post's kind must be
 /// a published DynamicFields root post field: its URL prefix is kept with the live version. DynamicFields first checks the
-/// whole post (<see cref="ContentValidation.CheckPostAsync"/>).
+/// whole post (<see cref="ContentValidation.CheckPostAsync"/>), then the publish checks (<see cref="PublishGate"/>).
 /// </summary>
 public sealed class PublishPostHandler(PostChanges changes, PostAccess access, DeskPublishing desk, PostKindRules kinds,
-    ContentValidation validation, WorkflowSwitch workflow) : ICommandHandler<PublishPostCommand, Result<PostDetail>>
+    ContentValidation validation, WorkflowSwitch workflow, PublishGate gate) : ICommandHandler<PublishPostCommand, Result<PostDetail>>
 {
     public async ValueTask<Result<PostDetail>> Handle(PublishPostCommand command, CancellationToken ct) =>
         await changes.ChangeAsync(command.Id, command.Version, async post =>
@@ -25,6 +26,8 @@ public sealed class PublishPostHandler(PostChanges changes, PostAccess access, D
             {
                 var valid = await validation.CheckPostAsync(post, "publish", ct);
                 if (!valid.IsSuccess) return valid;
+                var checks = await gate.CheckAsync(post, access.Me, command.OverrideReason, ct);
+                if (!checks.IsSuccess) return checks;
             }
             post.Publish(access.Me, access.Now, await desk.PlanAsync(post, ct), kind.Value.UrlPrefix);
             return Result.Success();

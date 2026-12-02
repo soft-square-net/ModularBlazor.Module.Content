@@ -251,7 +251,7 @@ public class ValidationAndEvents
         (await ApproveAsync(post)).IsSuccess.ShouldBeTrue();
         _fixture.SignIn(PostBuilder.Desk);
         _fixture.Allow(ContentPermissions.Publish);
-        var published = await new PublishPostHandler(_fixture.Changes, _fixture.PostAccess, _fixture.Desk, _fixture.Kinds, _fixture.Validation, _fixture.Workflow)
+        var published = await new PublishPostHandler(_fixture.Changes, _fixture.PostAccess, _fixture.Desk, _fixture.Kinds, _fixture.Validation, _fixture.Workflow, _fixture.Gate)
             .Handle(new PublishPostCommand(post.Id, post.Version), Ct);
 
         published.IsSuccess.ShouldBeTrue();
@@ -267,7 +267,7 @@ public class ValidationAndEvents
         _fixture.SignIn(PostBuilder.Desk);
         _fixture.Allow(ContentPermissions.Publish);
 
-        var result = await new PublishPostHandler(_fixture.Changes, _fixture.PostAccess, _fixture.Desk, _fixture.Kinds, _fixture.Validation, _fixture.Workflow)
+        var result = await new PublishPostHandler(_fixture.Changes, _fixture.PostAccess, _fixture.Desk, _fixture.Kinds, _fixture.Validation, _fixture.Workflow, _fixture.Gate)
             .Handle(new PublishPostCommand(post.Id, post.Version), Ct);
 
         result.Status.ShouldBe(ResultStatus.Unavailable);

@@ -51,3 +51,12 @@
 .ct-values dt { color: var(--mud-palette-text-secondary); }
 .ct-values dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 600px) { .ct-values { grid-template-columns: 1fr; } .ct-values dd { margin-bottom: 8px; } }
+/* What the publish checks (SEO, ...) found when they stopped a publish or a schedule. */
+.ct-checks { border-inline-start: 4px solid var(--mud-palette-error); padding-inline-start: 12px; margin-top: 12px; }
+.ct-checks > p { margin: 0 0 8px; }
+.ct-checks-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.ct-check { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.ct-check--blocks .ct-chip { border-color: var(--mud-palette-error); color: var(--mud-palette-error); }
+.ct-check--warning .ct-chip { border-color: var(--mud-palette-warning); }
+.ct-check--missing .ct-chip { border-style: dashed; }
+.ct-held { border-color: var(--mud-palette-warning); }

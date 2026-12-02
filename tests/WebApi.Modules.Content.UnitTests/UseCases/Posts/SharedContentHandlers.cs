@@ -73,7 +73,7 @@ public class SharedContentHandlers
     {
         _fixture.SignIn(PostBuilder.Desk);
         _fixture.Allow(ContentPermissions.Publish);
-        return new PublishPostHandler(_fixture.Changes, _fixture.PostAccess, _fixture.Desk, _fixture.Kinds, _fixture.Validation, _fixture.Workflow).Handle(new PublishPostCommand(post.Id, post.Version), Ct).AsTask();
+        return new PublishPostHandler(_fixture.Changes, _fixture.PostAccess, _fixture.Desk, _fixture.Kinds, _fixture.Validation, _fixture.Workflow, _fixture.Gate).Handle(new PublishPostCommand(post.Id, post.Version), Ct).AsTask();
     }
 
     [Fact]
@@ -156,7 +156,7 @@ public class SharedContentHandlers
         var post = await ApprovedAsync();
         _fixture.SignIn(PostBuilder.Desk);
         _fixture.Allow(ContentPermissions.Publish);
-        var scheduled = await new SchedulePostHandler(_fixture.Changes, _fixture.PostAccess, _fixture.Desk, _fixture.Kinds, _fixture.Validation, _fixture.Workflow)
+        var scheduled = await new SchedulePostHandler(_fixture.Changes, _fixture.PostAccess, _fixture.Desk, _fixture.Kinds, _fixture.Validation, _fixture.Workflow, _fixture.Gate)
             .Handle(new SchedulePostCommand(post.Id, post.Version, _fixture.Clock.Now.AddHours(1)), Ct);
         scheduled.IsSuccess.ShouldBeTrue(string.Join(" ", scheduled.Errors));
         var first = Content("p1");

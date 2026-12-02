@@ -27,7 +27,14 @@ public sealed record PostDetail(int Id, string PostKind, string PressId, string 
     string? TransferredFromShift, IReadOnlyList<PostEventDto> History, string PublicId, string Permalink,
     string SchemaId, int SchemaVersion, PostDocument Document, IReadOnlyList<PostTranslation> Translations,
     IReadOnlyList<PostContentDto> Contents, IReadOnlyDictionary<string, string> Slugs, string? UrlPrefix, string? CanonicalPath,
-    IReadOnlyList<string> Categories, Guid? UnitId, string? UnitPath, PostActions Actions, string? RunId);
+    IReadOnlyList<string> Categories, Guid? UnitId, string? UnitPath, PostActions Actions, string? RunId)
+{
+    /// <summary>
+    /// The languages whose translation is saved but not live yet: the publish checks of that language stopped it
+    /// (<c>POST .../translations/{language}/publish</c> asks again, or overrides). Readers keep what they had in it.
+    /// </summary>
+    public IReadOnlyList<string> HeldTranslations { get; init; } = [];
+}
 
 /// <summary>
 /// What the caller may do with a Post now (<see cref="PostDetail.Actions"/>): its state allows the step and they hold the
@@ -40,7 +47,14 @@ public sealed record PostDetail(int Id, string PostKind, string PressId, string 
 /// primary category; <see cref="Unpublish"/> taking the live version down.</para>
 /// </summary>
 public sealed record PostActions(bool Accept, bool Assign, bool Return, bool SaveCategories, bool EditValues, bool Submit,
-    bool Approve, bool Publish, bool Schedule, bool Unschedule, bool Translate, bool AddContent, bool Unpublish);
+    bool Approve, bool Publish, bool Schedule, bool Unschedule, bool Translate, bool AddContent, bool Unpublish)
+{
+    /// <summary>
+    /// The caller may publish or schedule it anyway when the publish checks stop it (<c>content.publish-override</c> on the
+    /// post, as well as <see cref="Publish"/>).
+    /// </summary>
+    public bool PublishOverride { get; init; }
+}
 
 /// <summary>One entry of <see cref="PostDetail.History"/>.</summary>
 /// <remarks><c>ActedBy</c>: the real person when <c>Actor</c> was acted as (impersonation).</remarks>

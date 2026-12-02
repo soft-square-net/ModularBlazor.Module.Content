@@ -225,6 +225,46 @@ public class PostRootHandlers
         result.Value.Document.RootText("headline").ShouldBe("A title");
     }
 
+    /// <summary>
+    /// SEO wave 2b: the <c>seo</c> group's values (DynamicFields' starter fields) are root values like any other: kept,
+    /// translated and published with the post, nothing apart.
+    /// </summary>
+    [Fact]
+    public async Task TheSeoValuesAreKeptTranslatedAndPublishedLikeAnyOther()
+    {
+        var post = Legacy();
+        var set = await SetRootAsync(post, 1, new
+        {
+            headline = "A title",
+            description = "One or two sentences for search results.",
+            seoTitle = "A title for search",
+            ogImage = new { assetId = "a-1", url = "/api/storage/a-1" },
+            noindex = true,
+            canonical = "https://example.com/elsewhere",
+            keywordLinkExceptions = new[] { "concept-1", "concept-2" }
+        });
+        set.IsSuccess.ShouldBeTrue(string.Join(" ", set.Errors));
+        Translate(post, "seoTitle", "عنوان للبحث");
+        var now = _fixture.Clock.Now;
+        post.Submit(PostBuilder.Owner, now);
+        post.Accept(PostBuilder.Manager, PostBuilder.Shift, now);
+        post.Assign(PostBuilder.Manager, PostBuilder.Reviewer, now);
+        post.Approve(PostBuilder.Reviewer, now);
+        post.Publish(PostBuilder.Desk, now, urlPrefix: "news");
+        _fixture.Reader.FirstOrDefaultAsync(Arg.Any<Ardalis.Specification.ISpecification<Post>>(), Arg.Any<CancellationToken>()).Returns(post);
+
+        var published = (await new GetPublishedPostHandler(_fixture.Reader).Handle(new GetPublishedPostQuery(post.PublicId), Ct)).Value;
+
+        var root = published.Document.Content;
+        root.GetProperty("seoTitle").GetString().ShouldBe("A title for search");
+        root.GetProperty("noindex").GetBoolean().ShouldBeTrue();
+        root.GetProperty("ogImage").GetProperty("assetId").GetString().ShouldBe("a-1");
+        root.GetProperty("canonical").GetString().ShouldBe("https://example.com/elsewhere");
+        root.GetProperty("keywordLinkExceptions").GetArrayLength().ShouldBe(2);
+        post.PublishedTranslations.ShouldHaveSingleItem().Nodes[PostTranslationRules.RootId]["seoTitle"].Value.GetString()
+            .ShouldBe("عنوان للبحث");
+    }
+
     [Fact]
     public async Task TheKindsAreThePublishedOnesByTitle()
     {

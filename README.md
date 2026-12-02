@@ -386,6 +386,35 @@ in progress, or a late check-in, time to act first. On Oracle the platform's ser
 is Approved again at the new version, and nothing publishes it until the Desk publishes or schedules it. A version
 published earlier stays live. 409 when the post is not scheduled.
 
+**Publish checks (the gate).** Before a version goes live, Content asks every publish check that a module provides
+(the platform's `IPublishChecks`; Module.Seo's first, later readability or a legal review). Content knows none of them.
+"Publish now", "Schedule" and a workflow run's `publish` and `schedule` (with a person's decision) ask; the clock, a run's
+due publish and `publish-due` publish the version that was scheduled, which was asked then (any edit cancels a schedule),
+and ask nothing. The request is `{ postId, version, cultures: [] }` (every language), as the caller.
+
+- No check provided (or a host without the service): publishing works as before.
+- Warnings stop nothing. A finding at `blocks`, or a check that **did not answer** (unreachable, failed, too slow:
+  publishing waits), stops the step with **422** `"The publish checks stopped it."` and a `checks` list of
+  `{ module, check, level: blocks | warning | missing, rule, message, fix, where }`; nothing changes.
+- **Override**: `content.publish-override` on the post's scopes (granted by nobody by default; it adds to
+  `content.publish`) publishes anyway with a reason (at most 300 characters): `POST /posts/{id}/publish-anyway
+  { version, reason }`, `POST /posts/{id}/schedule { version, publishAt, overrideReason }`, or a run's command with
+  `overrideReason` and the decider's grant. The history gets `publish checks overridden` (who, when) before
+  `published` / `scheduled`, its detail the reason, the blocking findings (`module/check:rule`) and the checks that did not
+  answer (500 characters at most; the whole answer is in the log). Without anything stopping it, it is an ordinary
+  publish and no override is recorded.
+- The post page lists what stopped it and, for holders of the override (`actions.publishOverride`), "Publish anyway" or
+  "Schedule anyway" with a reason box.
+- **Translations of a live post.** A translation saved on a published post whose live version is the current one would
+  reach readers at once, so it is checked like a publish in that language (`cultures: [language]`, at the version that
+  holds it). It is saved first, held; it goes live when the checks pass. What stops it holds **only that language**:
+  readers keep what they had in it (the other languages are untouched), and `heldTranslations` names it.
+  `POST /posts/{id}/translations/{language}/publish { version, overrideReason? }` asks again (422 with `checks`), or
+  overrides (the history records the language). The next publication of the post puts every language live, checked as
+  a whole. A draft's translations are not asked about; removing a translation is not checked.
+- A post's `seo` values (DynamicFields' starter `seo` group: `seoTitle`, the Open Graph and X sets, `noindex`,
+  `canonical`, ...) are root values like any other: stored, translated and published with the post.
+
 **Repeating a create.** `POST /posts` takes an optional `idempotencyKey` (at most 200 characters), unique in the tenant.
 A repeat by the same user answers with the post made first (the rest of the request is not compared); the key from
 another user is a 409.
