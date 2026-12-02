@@ -108,6 +108,8 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     /// DynamicFields again. Cleared with the schedule; null for Posts scheduled before the prefix was kept.
     /// </summary>
     public string? ScheduledUrlPrefix { get; private set; }
+    /// <summary>The kind's URL pattern when the Post was scheduled (<see cref="UrlPatterns"/>); cleared with the schedule.</summary>
+    public string? ScheduledUrlPattern { get; private set; }
     public DateTimeOffset? PublishedAt { get; private set; }
     public string? PublishedBy { get; private set; }
     /// <summary>Snapshot of the live version, retained when a later edit waits for Desk approval.</summary>
@@ -121,6 +123,16 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     /// had prefixes, until they are published again.
     /// </summary>
     public string? PublishedUrlPrefix { get; private set; }
+    /// <summary>
+    /// The kind's URL pattern when the live version was published (<see cref="UrlPatterns"/>), kept with it like
+    /// <see cref="PublishedUrlPrefix"/>. Null for posts published before patterns existed: theirs was <see cref="UrlPatterns.Default"/>.
+    /// </summary>
+    public string? PublishedUrlPattern { get; private set; }
+    /// <summary>
+    /// When the Post first went live. It never changes after that (not when it is published again, nor after it was taken
+    /// down), so a dated address (<c>/news/2026/12/02/{publicId}</c>) stays the same for good.
+    /// </summary>
+    public DateTimeOffset? FirstPublishedAt { get; private set; }
     /// <summary>When what readers get last changed (a publication, a live translation or filing); null until published.</summary>
     public DateTimeOffset? PublishedUpdatedAt { get; private set; }
     /// <summary>The contents of the live version and their revisions (<see cref="PublishedPin"/> list, JSON).</summary>
@@ -759,12 +771,13 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     /// one to its accepted revision (<paramref name="pins"/>); the due publication assembles the document from them.
     /// </summary>
     public void Schedule(string actor, DateTimeOffset publishAt, DateTimeOffset now, IReadOnlyDictionary<Guid, int>? pins = null,
-        string? urlPrefix = null, bool byRun = false)
+        string? urlPrefix = null, bool byRun = false, string? urlPattern = null)
     {
         Expect("schedule", byRun ? RunPublishableStates : PublishableStates);
         if (publishAt <= now) throw new DomainException("A scheduled publish time must be in the future.");
         var pinned = RequirePins(pins);
         var prefix = UrlPrefixOrNull(urlPrefix); // refused now rather than when it falls due
+        var pattern = UrlPatternOrNull(prefix, urlPattern);
         Change(actor, "scheduled", now, () =>
         {
             Pin(pinned);
@@ -773,6 +786,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
             ScheduledBy = actor;
             ScheduledVersion = Version + 1;
             ScheduledUrlPrefix = prefix;
+            ScheduledUrlPattern = pattern;
             ScheduledByRun = byRun;
         }, publishAt.ToString("O"));
     }
@@ -797,13 +811,16 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     /// revision, and the document assembled from the pinned revisions.
     /// </summary>
     /// <param name="urlPrefix">The kind's URL prefix now (the application layer refuses to publish a kind without one).</param>
-    public void Publish(string actor, DateTimeOffset now, PublishPlan? plan = null, string? urlPrefix = null, bool byRun = false)
+    /// <param name="urlPattern">The kind's URL pattern now (<see cref="UrlPatterns"/>); null: <see cref="UrlPatterns.Default"/>.</param>
+    public void Publish(string actor, DateTimeOffset now, PublishPlan? plan = null, string? urlPrefix = null, bool byRun = false,
+        string? urlPattern = null)
     {
         Expect("publish", byRun ? RunPublishableStates : PublishableStates);
         var pinned = RequirePins(plan?.Pins);
         var document = PublishedDocument(plan?.Document);
         var prefix = UrlPrefixOrNull(urlPrefix);
-        Change(actor, "published", now, () => { Pin(pinned); MarkPublished(actor, now, document, prefix)(); });
+        var pattern = UrlPatternOrNull(prefix, urlPattern);
+        Change(actor, "published", now, () => { Pin(pinned); MarkPublished(actor, now, document, prefix, pattern)(); });
     }
 
     /// <summary>The history action of a publish (or schedule) that went ahead although publish checks stopped it.</summary>
@@ -827,12 +844,15 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     /// Publishes a scheduled Post whose time has come, if it is still the version Desk scheduled (its right was
     /// checked when it was scheduled). False when nothing is due.
     /// </summary>
-    public bool PublishIfDue(string actor, DateTimeOffset now, PostDocument? pinnedDocument = null, string? urlPrefix = null)
+    public bool PublishIfDue(string actor, DateTimeOffset now, PostDocument? pinnedDocument = null, string? urlPrefix = null,
+        string? urlPattern = null)
     {
         if (!IsDue(now)) return false;
         var document = PublishedDocument(pinnedDocument);
         var prefix = UrlPrefixOrNull(urlPrefix);
-        Change(actor, "published (scheduled)", now, MarkPublished(ScheduledBy ?? actor, now, document, prefix), $"scheduled by {ScheduledBy}");
+        var pattern = UrlPatternOrNull(prefix, urlPattern);
+        Change(actor, "published (scheduled)", now, MarkPublished(ScheduledBy ?? actor, now, document, prefix, pattern),
+            $"scheduled by {ScheduledBy}");
         return true;
     }
 
@@ -841,32 +861,69 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         State == PostState.Scheduled && ScheduledFor is { } due && due <= now && ScheduledVersion == Version && !IsScheduleHeld;
 
     /// <summary>
-    /// The canonical path of the live version, <c>/{prefix}/{slug}</c> (the prefix kept when it was published); null until it
-    /// is published under a prefix. The slug is the one of the first of <paramref name="cultures"/> the post has a slug in,
-    /// else of its first culture (ordinal order), else its public id.
+    /// The canonical path of the live version, by the URL pattern and prefix kept when it was published
+    /// (<c>/{prefix}/{slug}</c>, or <c>/news/2026/12/02/{publicId}</c>); null until it is published under a prefix. Of the
+    /// live addresses, the one in the first of <paramref name="cultures"/> it has, else in its first culture (ordinal order).
     /// </summary>
     public string? CanonicalPath(IEnumerable<string>? cultures = null)
     {
         if (PublishedAt is null || string.IsNullOrWhiteSpace(PublishedUrlPrefix)) return null;
         // The live addresses, not the working slugs: an edit that waits for the desk changes no public address.
         var live = _addresses.Where(a => a.IsLive).OrderBy(a => a.Culture, StringComparer.Ordinal).ToList();
-        if (live.Count == 0) return $"/{PublishedUrlPrefix}/{PathSlug(cultures)}"; // published before addresses were kept
+        if (live.Count == 0) // published before addresses were kept
+            return UrlPatterns.RenderPath(PublishedUrlPattern ?? UrlPatterns.Default, PublishedUrlPrefix,
+                UrlPatterns.DateOf(FirstPublishedAt ?? PublishedAt.Value), PathSlug(cultures), StablePublicId);
         foreach (var culture in cultures ?? [])
             if (live.FirstOrDefault(a => string.Equals(a.Culture, culture, StringComparison.OrdinalIgnoreCase)) is { } match) return match.Path;
         return live[0].Path;
     }
 
-    /// <summary>The addresses of the version going live: one per slug under the prefix (the public id without slugs).</summary>
-    private void TakeAddresses(string? urlPrefix, DateTimeOffset now)
+    /// <summary>
+    /// The addresses of the version going live, by the kind's pattern: one per slug (the public id without slugs) for a
+    /// pattern that ends with <c>{slug}</c>; one with the public id, for every language, for one that ends with
+    /// <c>{publicId}</c>. A dated pattern takes the first publish date. The ones it no longer has are retired (they redirect).
+    /// </summary>
+    private void TakeAddresses(string? urlPrefix, string? urlPattern, DateTimeOffset now)
     {
-        List<(string Culture, string Slug)> wanted = urlPrefix is null ? []
-            : _slugs.Count == 0 ? [(PostAddress.NoCulture, StablePublicId)]
-            : [.. _slugs.OrderBy(s => s.Culture, StringComparer.Ordinal).Select(s => (s.Culture, s.Slug))];
-        foreach (var address in _addresses.Where(a => !wanted.Any(w => a.Is(w.Culture, urlPrefix!, w.Slug))).ToList()) address.Retire(now);
-        foreach (var (culture, slug) in wanted)
+        var wanted = urlPrefix is null ? [] : AddressesFor(urlPrefix, urlPattern ?? UrlPatterns.Default, FirstPublishedAt ?? now);
+        foreach (var address in _addresses.Where(a => !wanted.Any(w => a.Is(w.Culture, w.Prefix, w.Slug))).ToList()) address.Retire(now);
+        foreach (var (culture, prefix, slug) in wanted)
         {
-            if (_addresses.FirstOrDefault(a => a.Is(culture, urlPrefix!, slug)) is { } known) known.Revive(now);
-            else _addresses.Add(new PostAddress(culture, urlPrefix!, slug, now));
+            if (_addresses.FirstOrDefault(a => a.Is(culture, prefix, slug)) is { } known) known.Revive(now);
+            else _addresses.Add(new PostAddress(culture, prefix, slug, now));
+        }
+    }
+
+    /// <summary>The addresses (culture, prefix, last segment) a publication under this prefix and pattern gives the Post.</summary>
+    private List<(string Culture, string Prefix, string Slug)> AddressesFor(string urlPrefix, string urlPattern, DateTimeOffset firstPublished)
+    {
+        var prefix = UrlPatterns.RenderPrefix(urlPattern, urlPrefix, UrlPatterns.DateOf(firstPublished));
+        if (!UrlPrefixes.IsValid(prefix))
+            throw new DomainException(
+                $"The address prefix '{prefix}' (URL pattern '{urlPattern}') is not valid or is longer than {UrlPrefixes.MaxLength} characters.");
+        return UrlPatterns.UsesSlug(urlPattern) && _slugs.Count > 0
+            ? [.. _slugs.OrderBy(s => s.Culture, StringComparer.Ordinal).Select(s => (s.Culture, prefix, s.Slug))]
+            : [(PostAddress.NoCulture, prefix, StablePublicId)];
+    }
+
+    /// <summary>
+    /// The paths the working version would have if it were published now under this prefix and pattern (culture → path;
+    /// <see cref="PostAddress.NoCulture"/> for the one address of every language): what a page shows before publishing.
+    /// A dated pattern takes the first publish date, or <paramref name="now"/> for a post never published. Empty without
+    /// a prefix, or when the pattern cannot make an address.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> PlannedPaths(string? urlPrefix, string? urlPattern, DateTimeOffset now)
+    {
+        if (string.IsNullOrWhiteSpace(urlPrefix) || !UrlPrefixes.IsValid(urlPrefix.Trim())) return new Dictionary<string, string>();
+        var pattern = UrlPatterns.IsValid(urlPattern) ? UrlPatterns.Normalize(urlPattern) : UrlPatterns.Default;
+        try
+        {
+            return AddressesFor(urlPrefix.Trim(), pattern, FirstPublishedAt ?? now)
+                .ToDictionary(a => a.Culture, a => $"/{a.Prefix}/{a.Slug}", StringComparer.Ordinal);
+        }
+        catch (DomainException)
+        {
+            return new Dictionary<string, string>();
         }
     }
 
@@ -877,7 +934,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     public bool RecordLiveAddresses()
     {
         if (PublishedAt is not { } publishedAt || string.IsNullOrWhiteSpace(PublishedUrlPrefix) || _addresses.Count > 0) return false;
-        TakeAddresses(PublishedUrlPrefix, publishedAt);
+        TakeAddresses(PublishedUrlPrefix, PublishedUrlPattern, publishedAt);
         return true;
     }
 
@@ -925,6 +982,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
             PublishedTranslationsJson = null;
             PublishedPinsJson = null;
             PublishedUrlPrefix = null;
+            PublishedUrlPattern = null; // FirstPublishedAt stays: a dated address is for good
             _live = gone;
         }, text);
     }
@@ -944,14 +1002,39 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         return UrlPrefixes.IsValid(prefix) ? prefix : throw new DomainException($"'{urlPrefix}' is not a URL prefix such as news or ar/news.");
     }
 
-    private Action MarkPublished(string publisher, DateTimeOffset now, string document, string? urlPrefix) => () =>
+    /// <summary>
+    /// For a post published before the first publish date was kept: the earliest publication in its history, else its
+    /// current one. Not a change of the post. False when there is nothing to record.
+    /// </summary>
+    public bool RecordFirstPublished()
+    {
+        if (FirstPublishedAt is not null) return false;
+        FirstPublishedAt = EarliestPublication();
+        return FirstPublishedAt is not null;
+    }
+
+    private static bool IsPublication(PostEvent e) => e.Action is "published" or "published (scheduled)";
+
+    /// <summary>The earliest publication the history or the live version knows of; null when it was never published.</summary>
+    private DateTimeOffset? EarliestPublication()
+    {
+        var first = _history.Where(IsPublication).Select(e => (DateTimeOffset?)e.At).Min();
+        return first is { } f && (PublishedAt is not { } at || f < at) ? f : PublishedAt ?? first;
+    }
+
+    private static string? UrlPatternOrNull(string? prefix, string? urlPattern) =>
+        prefix is null ? null : UrlPatterns.Require(string.IsNullOrWhiteSpace(urlPattern) ? UrlPatterns.Default : urlPattern);
+
+    private Action MarkPublished(string publisher, DateTimeOffset now, string document, string? urlPrefix, string? urlPattern) => () =>
     {
         LiveChanged(PublishedAt is null ? PostLiveChange.Published : PostLiveChange.Republished, publisher, now);
-        TakeAddresses(urlPrefix, now);
+        FirstPublishedAt ??= EarliestPublication() ?? now;
+        TakeAddresses(urlPrefix, urlPattern, now);
         PublishedPinsJson = JsonSerializer.Serialize(
             Contents.Where(c => c.PinnedRevision is not null).Select(c => new PublishedPin(c.ContentId, c.PinnedRevision!.Value)).ToList(),
             PostJson.Options);
         PublishedUrlPrefix = urlPrefix;
+        PublishedUrlPattern = urlPattern;
         State = PostState.Published;
         PublishedAt = now;
         PublishedBy = publisher;
@@ -993,6 +1076,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         ScheduledBy = null;
         ScheduledVersion = null;
         ScheduledUrlPrefix = null;
+        ScheduledUrlPattern = null;
         ScheduledByRun = false;
     }
 

@@ -149,6 +149,13 @@ public sealed class ContentStore(ContentDbContext db) : IContentStore
 
     public void Add(WorkflowSettings settings) => db.WorkflowSettings.Add(settings);
 
+    public async Task<IReadOnlyList<PostKindUrl>> PostKindUrlsAsync(CancellationToken ct) =>
+        await db.PostKindUrls.OrderBy(r => r.Kind).ToListAsync(ct);
+
+    public void Add(PostKindUrl row) => db.PostKindUrls.Add(row);
+
+    public void Remove(PostKindUrl row) => db.PostKindUrls.Remove(row);
+
     public Task<WorkflowCommandRecord?> CommandAsync(int postId, string commandKey, CancellationToken ct) =>
         db.WorkflowCommands.AsNoTracking().FirstOrDefaultAsync(c => c.PostId == postId && c.CommandKey == commandKey, ct);
 

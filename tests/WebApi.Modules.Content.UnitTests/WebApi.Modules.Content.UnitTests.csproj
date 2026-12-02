@@ -16,6 +16,7 @@
     <Compile Include="..\..\src\Module.Content\BlockKinds.cs" Link="Client\BlockKinds.cs" />
     <Compile Include="..\..\src\Module.Content\BodyTranslation.cs" Link="Client\BodyTranslation.cs" />
     <Compile Include="..\..\src\Module.Content\SeoPanelHost.cs" Link="Client\SeoPanelHost.cs" />
+    <Compile Include="..\..\src\Module.Content\UrlPatternPreview.cs" Link="Client\UrlPatternPreview.cs" />
   </ItemGroup>
 
 </Project>

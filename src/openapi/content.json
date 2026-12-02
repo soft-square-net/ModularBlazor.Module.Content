@@ -146,6 +146,47 @@
         }
       }
     },
+    "/api/content/kinds/{kind}/url-pattern": {
+      "put": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Set a post kind's URL pattern (blank: the kind's default; news is dated). Reaches posts when they are next published.",
+        "operationId": "Content_SetPostKindUrlPattern",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KindUrlPatternSetting"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostKindUrlPatternDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/content/public": {
       "get": {
         "tags": [
@@ -3279,6 +3320,20 @@
         }
       },
       "JsonElement": { },
+      "KindUrlPatternSetting": {
+        "required": [
+          "urlPattern"
+        ],
+        "type": "object",
+        "properties": {
+          "urlPattern": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "NewCategory": {
         "required": [
           "id",
@@ -4072,6 +4127,18 @@
             "items": {
               "type": "string"
             }
+          },
+          "urlPattern": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "plannedPaths": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
           }
         }
       },
@@ -4204,6 +4271,49 @@
             "type": "integer",
             "format": "int32",
             "default": 1
+          },
+          "urlPattern": {
+            "type": "string"
+          },
+          "urlPatternIsDefault": {
+            "type": "boolean"
+          },
+          "urlExample": {
+            "type": "string"
+          }
+        }
+      },
+      "PostKindUrlPatternDto": {
+        "required": [
+          "kind",
+          "urlPattern",
+          "urlPatternIsDefault",
+          "updatedBy",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "urlPattern": {
+            "type": "string"
+          },
+          "urlPatternIsDefault": {
+            "type": "boolean"
+          },
+          "updatedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },

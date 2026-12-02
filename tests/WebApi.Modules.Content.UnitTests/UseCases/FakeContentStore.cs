@@ -119,6 +119,11 @@ public sealed class FakeContentStore : IContentStore
     public Task<WorkflowSettings?> WorkflowSettingsAsync(CancellationToken ct) => Task.FromResult(Settings);
     public void Add(WorkflowSettings settings) => Settings = settings;
 
+    public List<PostKindUrl> KindUrls { get; } = [];
+    public Task<IReadOnlyList<PostKindUrl>> PostKindUrlsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<PostKindUrl>>([.. KindUrls]);
+    public void Add(PostKindUrl row) => KindUrls.Add(row);
+    public void Remove(PostKindUrl row) => KindUrls.Remove(row);
+
     public Task<WorkflowCommandRecord?> CommandAsync(int postId, string commandKey, CancellationToken ct) =>
         Task.FromResult(Commands.FirstOrDefault(c => c.PostId == postId && c.CommandKey == commandKey));
 

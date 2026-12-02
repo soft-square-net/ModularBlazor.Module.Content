@@ -11,9 +11,12 @@ using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data;
 
 /// <summary>
-/// The data steps of two migrations. That of <c>PostAddresses</c>: posts published before addresses were kept get the ones
+/// The data steps of three migrations. That of <c>KindUrlPatterns</c>: posts published before the first publish date was
+/// kept get it (<see cref="Post.RecordFirstPublished"/>: the earliest publication in their history), so that a dated
+/// address made when they are next published carries the day they first went live.
+/// <para>That of <c>PostAddresses</c>: posts published before addresses were kept get the ones
 /// their live version has (<see cref="Post.RecordLiveAddresses"/>), so they resolve by address. Their earlier slugs and
-/// prefixes were never kept, so those get no redirect.
+/// prefixes were never kept, so those get no redirect.</para>
 /// <para>That of the <c>SharedContents</c> migration, per tenant, after the schema migrations (registered after them, so
 /// it runs after them): the posts not split yet get their contents (<see cref="PostSplit"/>), a batch per save. Idempotent:
 /// it only reads rows still flagged unsplit, and one replica at a time does it (the tenant database's advisory lock).
@@ -29,6 +32,14 @@ public sealed class ContentBackfill(IServiceProvider services, TenantDatabases d
     {
         await using var scope = services.CreateTenantScope(tenant);
         var db = scope.ServiceProvider.GetRequiredService<ContentDbContext>();
+        if (await Undated(db).AnyAsync(ct))
+        {
+            await using (await databases.LockAsync(tenant, "content:first-published", ct))
+            {
+                var dated = await RecordFirstPublishedAsync(db, ct);
+                if (dated > 0) log.LogInformation("Recorded the first publish date of {Count} posts for tenant {Tenant}", dated, tenant.Id);
+            }
+        }
         if (await Unaddressed(db).AnyAsync(ct))
         {
             await using (await databases.LockAsync(tenant, "content:post-addresses", ct))
@@ -43,6 +54,26 @@ public sealed class ContentBackfill(IServiceProvider services, TenantDatabases d
         {
             var count = await SplitAsync(db, clock.GetUtcNow(), ct);
             if (count > 0) log.LogInformation("Split {Count} posts into shared contents for tenant {Tenant}", count, tenant.Id);
+        }
+    }
+
+    private static IQueryable<Post> Undated(ContentDbContext db) =>
+        db.Posts.Where(p => p.FirstPublishedAt == null
+                            && (p.PublishedAt != null || p.History.Any(e => e.Action == "published" || e.Action == "published (scheduled)")));
+
+    /// <summary>Records the first publish date of the context's tenant's posts published before it was kept; returns how many.</summary>
+    public static async Task<int> RecordFirstPublishedAsync(ContentDbContext db, CancellationToken ct)
+    {
+        var total = 0;
+        var after = 0;
+        while (true)
+        {
+            var posts = await Undated(db).Where(p => p.Id > after).OrderBy(p => p.Id).Include(p => p.History).Take(Batch).ToListAsync(ct);
+            if (posts.Count == 0) return total;
+            after = posts[^1].Id;
+            total += posts.Count(p => p.RecordFirstPublished());
+            await db.SaveChangesAsync(ct);
+            db.ChangeTracker.Clear();
         }
     }
 

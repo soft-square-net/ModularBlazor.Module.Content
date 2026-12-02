@@ -67,7 +67,7 @@ public sealed class PostFixture
         Access.UserId.Returns(userId);
         Services.GetService(typeof(IPublishChecks)).Returns(_ => ChecksInstalled ? Checks : null);
         PostAccess = new PostAccess(Access, Clock);
-        Kinds = new PostKindRules(KindCatalog, Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
+        Kinds = new PostKindRules(KindCatalog, Store, Clock, Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
         Editors = new PostEditors(PostAccess, Options);
         // Reads the settings when it is asked, so a test may switch the workflow's ownership on.
         Details = new PostDetails(Reader, ContentReader, PostAccess, Options, Kinds, new AssignmentRights(PostAccess, Options), Editors,

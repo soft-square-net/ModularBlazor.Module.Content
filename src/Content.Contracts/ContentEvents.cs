@@ -155,9 +155,11 @@ public static class PostPublicationChanges
 /// <param name="PublishedAt">When the live version was published.</param>
 /// <param name="UpdatedAt">When what readers get last changed.</param>
 /// <param name="By">The id of the user who made the change; it must not reach readers.</param>
-/// <param name="Permalink">The canonical path, <c>/{urlPrefix}/{slug}</c>; null when the post has no URL prefix.</param>
+/// <param name="Permalink">The canonical path, made by the kind's URL pattern when it was published (<c>/{urlPrefix}/{slug}</c>,
+/// or <c>/news/2026/12/02/{publicId}</c> for dated news); null when the post has no URL prefix.</param>
 /// <param name="PublicPath">The permanent API path, <c>/api/content/public/{publicId}</c>.</param>
-/// <param name="Addresses">Every address of the live version, one per culture it has a slug in.</param>
+/// <param name="Addresses">Every address of the live version: one per culture it has a slug in, or one without a culture
+/// (for every language) when its kind's pattern ends with the public id or it has no slug.</param>
 /// <param name="RedirectsFrom">Earlier addresses that answer with a redirect to this post now. One that another post has
 /// since taken is not listed; when another post takes one later, that post's own event lists it in
 /// <see cref="Addresses"/>, which wins.</param>
