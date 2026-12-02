@@ -34,6 +34,7 @@ public sealed class ContentRoutes : ICarterModule
         Posts.ListPublished.Map(content);
         Posts.Resolve.Map(content);
         Posts.GetPublished.Map(content);
+        Posts.RenderPublishedPost.Map(content);
 
         Contents.List.Map(content);
         Contents.Get.Map(content);
@@ -67,6 +68,7 @@ public sealed class ContentRoutes : ICarterModule
     {
         Post<Posts.List>(posts, segment, documented);
         Post<Posts.GetById>(posts, segment, documented);
+        Post<Posts.RenderPost>(posts, segment, documented);
         Post<Posts.Create>(posts, segment, documented);
         Post<Posts.Edit>(posts, segment, documented);
         Post<Posts.Submit>(posts, segment, documented);

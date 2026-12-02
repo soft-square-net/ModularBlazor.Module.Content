@@ -81,7 +81,8 @@ public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<Co
     public async Task<bool> SeesAsync(int id, CancellationToken ct) =>
         await reader.FirstOrDefaultAsync(new PostByIdReadSpec(id), ct) is { } post && await SeesAsync(post, ct);
 
-    private async Task<bool> SeesAsync(Post post, CancellationToken ct) =>
+    /// <summary>Whether the caller may see this post (its owner, its assignee, or a content permission on its scopes).</summary>
+    public async Task<bool> SeesAsync(Post post, CancellationToken ct) =>
         post.OwnerId == access.Me || post.AssigneeId == access.Me || await access.SeesAsync(post.Scopes, ct);
 
     public static Result<PostDetail> NotFound(int id) => Result<PostDetail>.NotFound($"Post {id} was not found.");

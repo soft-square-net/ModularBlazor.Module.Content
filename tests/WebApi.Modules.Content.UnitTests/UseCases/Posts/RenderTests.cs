@@ -1,0 +1,369 @@
+using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using soft.square.net.DynamicFields.Rendering;
+using soft.square.net.DynamicFields.Rendering.Catalog;
+using soft.square.net.DynamicFields.Rendering.Host;
+using soft.square.net.DynamicFields.Rendering.Model;
+using soft.square.net.WebApi.Contracts.Messaging;
+using soft.square.net.WebApi.Contracts.Tenancy;
+using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
+using soft.square.net.WebApi.Modules.Content.UnitTests.Core.PostAggregate;
+using soft.square.net.WebApi.Modules.Content.UseCases;
+using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render;
+using static soft.square.net.WebApi.Modules.Content.UnitTests.Core.ContentAggregate.ContentBuilder;
+
+namespace soft.square.net.WebApi.Modules.Content.UnitTests.UseCases.Posts;
+
+/// <summary>
+/// The post render (wave 3c): a post rendered through DynamicFields' displays with the shared library, as a whole page;
+/// who may see what (the working copy for those who may see the post, the live version for anyone); translations; the
+/// page's addresses and AMP; the page cache and its drop on <c>dynamicfields.display-published.v1</c>.
+/// </summary>
+public class RenderTests
+{
+    private const string Tenant = "acme";
+    private const string Kind = PostKinds.News;
+
+    private readonly PostFixture _fixture = new(PostBuilder.Owner);
+    private readonly FakeCatalog _catalog = new();
+    private readonly FakeLookups _lookups = new();
+    private readonly PostRenderCache _cache;
+    private readonly ITenantContext _tenant = Substitute.For<ITenantContext>();
+    private CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public RenderTests()
+    {
+        _tenant.TenantId.Returns(Tenant);
+        _fixture.Options.Value.Render.SiteBaseUrl = "https://news.example.com";
+        _fixture.Options.Value.Render.SiteName = "Example News";
+        _cache = new PostRenderCache(_fixture.Options, _fixture.Clock);
+    }
+
+    private PostRendering Rendering => new(
+        new DisplayPageRenderer(new ServiceCollection().BuildServiceProvider(), NullLoggerFactory.Instance),
+        _catalog, _lookups, _cache, _tenant, _fixture.Options, _fixture.Clock, Substitute.For<IServiceProvider>(),
+        NullLogger<PostRendering>.Instance);
+
+    private static JsonElement Json(object value) => JsonSerializer.SerializeToElement(value);
+
+    private static PostDocument Root(string headline) =>
+        new(Kind, 1, Json(new { headline, description = "What happened today.", inLanguage = "en", image = "file-1" }), Json(new { }), []);
+
+    /// <summary>A draft of the news kind, stored, its owner signed in.</summary>
+    private Post Draft(string headline = "Cairo opens its new museum")
+    {
+        var post = WithId(Post.Create(PostBuilder.Owner, PostBuilder.Category(), headline, "", _fixture.Clock.Now, Kind, Root(headline)), 7);
+        _fixture.Stored(post);
+        return post;
+    }
+
+    private Post Published(string headline = "Cairo opens its new museum")
+    {
+        var post = Draft(headline);
+        var now = _fixture.Clock.Now;
+        post.Submit(PostBuilder.Owner, now);
+        post.Accept(PostBuilder.Manager, PostBuilder.Shift, now);
+        post.Assign(PostBuilder.Manager, PostBuilder.Reviewer, now);
+        post.Approve(PostBuilder.Reviewer, now);
+        post.Publish(PostBuilder.Desk, now, urlPrefix: "news");
+        return post;
+    }
+
+    private static IReadOnlyDictionary<string, IReadOnlyDictionary<string, TranslatedText>> Headline(string text) =>
+        new Dictionary<string, IReadOnlyDictionary<string, TranslatedText>>
+        {
+            [PostTranslationRules.RootId] = new Dictionary<string, TranslatedText> { ["headline"] = new(Json(text), "hash") }
+        };
+
+    private Task<Result<RenderedPost>> RenderAsync(int id, string? device = null, string? culture = null, string? display = null) =>
+        new RenderPostHandler(_fixture.Reader, _fixture.Details, Rendering)
+            .Handle(new RenderPostQuery(id, display, device, culture), Ct).AsTask();
+
+    private Task<Result<RenderedPost>> RenderPublicAsync(Post post, string? device = null, string? culture = null) =>
+        new RenderPublishedPostHandler(_fixture.Reader, _fixture.Access, Rendering)
+            .Handle(new RenderPublishedPostQuery(post.StablePublicId, null, device, culture), Ct).AsTask();
+
+    [Fact]
+    public async Task The_owner_gets_the_whole_page_of_a_draft_never_indexed()
+    {
+        var post = Draft();
+
+        var result = await RenderAsync(post.Id);
+
+        Assert.True(result.IsSuccess, string.Join("; ", result.Errors.Concat(result.ValidationErrors.Select(e => e.ErrorMessage))));
+        var html = result.Value.Html;
+        Assert.StartsWith("<!DOCTYPE html>", html, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("<title>Cairo opens its new museum", html, StringComparison.Ordinal);
+        Assert.Contains("<h1", html, StringComparison.Ordinal);
+        Assert.Contains("noindex", html, StringComparison.Ordinal);
+        Assert.Contains("application/ld+json", html, StringComparison.Ordinal);
+        Assert.Equal("en", result.Value.Culture);
+        // Signed in: Storage is asked as the caller, and the image is in the page with an absolute address.
+        Assert.False(_lookups.LastAnonymous);
+        Assert.Contains("file-1", _lookups.Needs!.Assets);
+        Assert.Contains("https://api.example.com/api/storage/public/acme/file-1", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_caller_who_may_not_see_the_post_gets_not_found()
+    {
+        var post = Draft();
+        _fixture.SignIn("someone-else");
+
+        var result = await RenderAsync(post.Id);
+
+        Assert.Equal(ResultStatus.NotFound, result.Status);
+        Assert.Null(_lookups.Needs);
+    }
+
+    [Fact]
+    public async Task A_draft_has_no_public_page()
+    {
+        var post = Draft();
+
+        var result = await RenderPublicAsync(post);
+
+        Assert.Equal(ResultStatus.NotFound, result.Status);
+    }
+
+    [Fact]
+    public async Task The_public_page_is_the_live_version_while_the_working_copy_shows_the_edit()
+    {
+        var post = Published("The live headline");
+        post.ChangeRoot(PostEditor.Desk, PostBuilder.Desk, 1, Root("The edited headline").Content, Json(new { }), _fixture.Clock.Now,
+            TimeSpan.FromDays(1));
+
+        var live = await RenderPublicAsync(post);
+        var working = await RenderAsync(post.Id);
+
+        Assert.Contains("The live headline", live.Value.Html, StringComparison.Ordinal);
+        Assert.DoesNotContain("The edited headline", live.Value.Html, StringComparison.Ordinal);
+        Assert.Contains("The edited headline", working.Value.Html, StringComparison.Ordinal);
+        // The live page is the site's, with its address; the working copy still never indexed.
+        Assert.Contains($"https://news.example.com/news/{post.StablePublicId}", live.Value.Html, StringComparison.Ordinal);
+        Assert.DoesNotContain("noindex", live.Value.Html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_translation_that_is_not_live_shows_only_in_the_working_copy()
+    {
+        var post = Published();
+        post.Translate(PostBuilder.Desk, "ar", Headline("القاهرة تفتتح متحفها الجديد"), _fixture.Clock.Now, hold: true);
+
+        var working = await RenderAsync(post.Id, culture: "ar-EG");
+        var live = await RenderPublicAsync(post, culture: "ar-EG");
+
+        Assert.Equal("ar", working.Value.Culture);
+        Assert.Contains("القاهرة تفتتح متحفها الجديد", working.Value.Html, StringComparison.Ordinal);
+        Assert.Contains("dir=\"rtl\"", working.Value.Html, StringComparison.Ordinal);
+        Assert.Equal("en", live.Value.Culture);
+        Assert.DoesNotContain("القاهرة", live.Value.Html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_live_translation_is_served_to_readers_of_its_language()
+    {
+        var post = Published();
+        post.Translate(PostBuilder.Desk, "ar", Headline("القاهرة تفتتح متحفها الجديد"), _fixture.Clock.Now);
+
+        var live = await RenderPublicAsync(post, culture: "ar");
+
+        Assert.Equal("ar", live.Value.Culture);
+        Assert.Contains("lang=\"ar\"", live.Value.Html, StringComparison.Ordinal);
+        Assert.Contains("القاهرة تفتتح متحفها الجديد", live.Value.Html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_anonymous_reader_is_looked_up_for_as_anonymous()
+    {
+        var post = Published();
+        _fixture.Access.UserId.Returns((string?)null);
+
+        var live = await RenderPublicAsync(post);
+
+        Assert.True(live.IsSuccess);
+        Assert.True(_lookups.LastAnonymous);
+    }
+
+    [Fact]
+    public async Task Amp_is_the_full_amp_document_only_when_the_tenant_has_it_on()
+    {
+        var post = Published();
+
+        var off = await RenderPublicAsync(post, device: "amp");
+        _fixture.Options.Value.Render.AmpTenants = "other, ACME";
+        var on = await RenderPublicAsync(post, device: "amp");
+
+        Assert.False(off.Value.Amp);
+        Assert.DoesNotContain("amphtml", off.Value.Html, StringComparison.Ordinal);
+        Assert.True(on.Value.Amp);
+        Assert.Contains("https://cdn.ampproject.org/v0.js", on.Value.Html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_web_page_links_its_amp_page_when_the_tenant_has_amp()
+    {
+        var post = Published();
+        _fixture.Options.Value.Render.AmpTenants = "*";
+
+        var web = await RenderPublicAsync(post);
+
+        Assert.Contains($"https://news.example.com/amp/news/{post.StablePublicId}", web.Value.Html, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Full Page", null, null)]
+    [InlineData(null, "watch", null)]
+    [InlineData(null, null, "not a language")]
+    public async Task Bad_asks_are_invalid(string? display, string? device, string? culture)
+    {
+        var post = Draft();
+
+        var result = await RenderAsync(post.Id, device, culture, display);
+
+        Assert.Equal(ResultStatus.Invalid, result.Status);
+    }
+
+    [Fact]
+    public async Task A_post_without_a_kind_cannot_be_rendered()
+    {
+        var post = WithId(Post.Create(PostBuilder.Owner, PostBuilder.Category(), "A title", "A body", _fixture.Clock.Now, Kind), 8);
+        _fixture.Stored(post);
+
+        var result = await RenderAsync(post.Id);
+
+        Assert.Equal(ResultStatus.Invalid, result.Status);
+    }
+
+    [Fact]
+    public async Task Without_the_field_from_DynamicFields_the_render_is_unavailable()
+    {
+        var post = Published();
+        _catalog.Fields.Clear();
+
+        var result = await RenderPublicAsync(post);
+
+        Assert.Equal(ResultStatus.Unavailable, result.Status);
+    }
+
+    [Fact]
+    public async Task Published_pages_are_cached_until_a_display_of_their_fields_is_published()
+    {
+        var post = Published();
+
+        await RenderPublicAsync(post);
+        await RenderPublicAsync(post);
+        Assert.Equal(1, _lookups.Calls);
+        Assert.Equal(1, _cache.Count);
+
+        // Another field's display changes nothing; one of the post's kind drops the page.
+        await Handle("block.gallery");
+        Assert.Equal(1, _cache.Count);
+        await Handle(Kind);
+        Assert.Equal(0, _cache.Count);
+
+        await RenderPublicAsync(post);
+        Assert.Equal(2, _lookups.Calls);
+    }
+
+    [Fact]
+    public async Task Each_language_and_device_is_its_own_page_and_working_copies_are_not_cached()
+    {
+        var post = Published();
+        post.Translate(PostBuilder.Desk, "ar", Headline("عنوان"), _fixture.Clock.Now);
+
+        await RenderPublicAsync(post);
+        await RenderPublicAsync(post, culture: "ar");
+        await RenderPublicAsync(post, device: "mobile");
+        await RenderAsync(post.Id);
+        await RenderAsync(post.Id);
+
+        Assert.Equal(3, _cache.Count);
+        Assert.Equal(5, _lookups.Calls);
+    }
+
+    [Fact]
+    public async Task A_cached_page_expires()
+    {
+        var post = Published();
+        await RenderPublicAsync(post);
+
+        _fixture.Clock.Advance(TimeSpan.FromMinutes(11));
+        await RenderPublicAsync(post);
+
+        Assert.Equal(2, _lookups.Calls);
+    }
+
+    [Fact]
+    public void Needs_tell_keywords_from_terms()
+    {
+        var catalog = new RenderCatalog().Add(new RenderField("post.x", 1, "X", "NewsArticle",
+        [
+            new RenderProperty("about", "About", PropertyKind.Keyword, Multiple: true),
+            new RenderProperty("section", "Section", PropertyKind.Term),
+            new RenderProperty("editor", "Editor", PropertyKind.User),
+            new RenderProperty("image", "Image", PropertyKind.Asset)
+        ]));
+        var root = new RenderContent("post.x", 1, Json(new { about = new[] { "5", "6" }, section = "5", editor = "u-1", image = "f-1" }));
+
+        var needs = PostRendering.Needs(root, catalog);
+
+        Assert.Equal(["5", "6"], needs.Keywords.Order());
+        Assert.Equal(["5"], needs.Terms);
+        Assert.Equal(["u-1"], needs.Users);
+        Assert.Equal(["f-1"], needs.Assets);
+    }
+
+    private Task Handle(string field) =>
+        new DisplayPublishedHandler(_cache, NullLogger<DisplayPublishedHandler>.Instance).HandleAsync(
+            new IntegrationEnvelope(Guid.NewGuid(), DisplayPublishedHandler.Type, Tenant, $"field:{field}", _fixture.Clock.Now, "c", "dynamicfields",
+                Json(new { field, display = "full", revision = 2, fits = "^1", removed = false, at = _fixture.Clock.Now })), Ct);
+
+    /// <summary>DynamicFields: the news kind, version 1, and no display of the tenant's own (the library's starters serve).</summary>
+    private sealed class FakeCatalog : IRenderCatalogSource
+    {
+        public Dictionary<(string, int), RenderField> Fields { get; } = new()
+        {
+            [(Kind, 1)] = new RenderField(Kind, 1, "News", "NewsArticle",
+            [
+                new RenderProperty("headline", "Headline", PropertyKind.Text, SchemaProperty: "headline"),
+                new RenderProperty("description", "Description", PropertyKind.Text, SchemaProperty: "description"),
+                new RenderProperty("inLanguage", "Language", PropertyKind.Text, SchemaProperty: "inLanguage"),
+                new RenderProperty("image", "Image", PropertyKind.Asset, SchemaProperty: "image")
+            ], CanBeRoot: true, UrlPrefix: "news")
+        };
+
+        public Task<RenderField?> FieldAsync(string key, int version, CancellationToken ct = default) =>
+            Task.FromResult(Fields.GetValueOrDefault((key, version)));
+
+        public Task<IReadOnlyList<DisplayResolution>> ResolveAsync(IReadOnlyList<DisplayRequest> requests, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<DisplayResolution>>(
+                [.. requests.Select(r => new DisplayResolution(r.Field, r.Version, r.Display, Fields.ContainsKey((r.Field, r.Version)), []))]);
+    }
+
+    /// <summary>Storage, Keywords, Taxonomies and the members: an image for <c>file-1</c>; counts its calls.</summary>
+    private sealed class FakeLookups : IRenderLookups
+    {
+        public int Calls { get; private set; }
+        public RenderLookupNeeds? Needs { get; private set; }
+        public bool LastAnonymous { get; private set; }
+
+        public Task<RenderSources> SourcesAsync(RenderLookupNeeds needs, string culture, bool anonymous, CancellationToken ct)
+        {
+            Calls++;
+            Needs = needs;
+            LastAnonymous = anonymous;
+            return Task.FromResult(new RenderSources
+            {
+                AssetOrigin = "https://api.example.com",
+                Images = new Dictionary<string, RenderImage>
+                {
+                    ["file-1"] = new("file-1", 1920, 1080, Path: "/api/storage/public/acme/file-1", Slug: "museum", Version: "3",
+                        Formats: ["webp", "jpg"], Crops: [new ImageCrop("original", 16d / 9, [new ImageSize(1280, 720), new ImageSize(1920, 1080)])],
+                        Alt: "The museum's hall")
+                }
+            });
+        }
+    }
+}

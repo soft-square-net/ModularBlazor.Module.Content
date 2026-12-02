@@ -1,0 +1,154 @@
+using System.Net;
+using System.Text;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using soft.square.net.WebApi.Contracts.Security;
+using soft.square.net.WebApi.Contracts.Tenancy;
+using soft.square.net.WebApi.Modules.Content.Infrastructure.Http;
+using soft.square.net.WebApi.Modules.Content.UseCases;
+using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render;
+
+namespace soft.square.net.WebApi.Modules.Content.IntegrationTests.Http;
+
+/// <summary>
+/// The post render's host over HTTP: DynamicFields' fields, Storage's images, Keywords' and Taxonomies' names through the
+/// gateway with the caller's token and tenant, and with Content's service client for an anonymous reader.
+/// </summary>
+public sealed class GatewayRenderTests
+{
+    private readonly FakeGateway _gateway = new();
+    private readonly ContentOptions _options = new() { ApiBaseUrl = "http://gateway:5080" };
+    private readonly IUserNames _names = Substitute.For<IUserNames>();
+    private CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public GatewayRenderTests()
+    {
+        _options.Render.SiteBaseUrl = "https://news.example.com";
+        _options.Render.KeywordUrlTemplate = "/en/tags/{slug}";
+        _names.ResolveAsync(Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>())
+            .Returns([new UserDisplayName("u-1", "Mona Editor")]);
+    }
+
+    private RenderGateway Gateway(string? token)
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Scheme = "https";
+        context.Request.Host = new HostString("api.example.com");
+        context.Request.Headers[TenancyNames.Header] = "acme";
+        if (token is not null) context.Request.Headers.Authorization = token;
+        var tenant = Substitute.For<ITenantContext>();
+        tenant.TenantId.Returns("acme");
+        var clients = Substitute.For<IHttpClientFactory>();
+        clients.CreateClient(Arg.Any<string>()).Returns(_ => new HttpClient(_gateway, disposeHandler: false));
+        var options = Options.Create(_options);
+        return new RenderGateway(clients, new HttpContextAccessor { HttpContext = context }, tenant, new RenderServiceToken(clients, options), options);
+    }
+
+    private GatewayRenderLookups Lookups(RenderGateway gateway)
+    {
+        var services = Substitute.For<IServiceProvider>();
+        services.GetService(typeof(IUserNames)).Returns(_names);
+        return new GatewayRenderLookups(gateway, services, Options.Create(_options), NullLogger<GatewayRenderLookups>.Instance);
+    }
+
+    private static RenderLookupNeeds Needs() => new(
+        new HashSet<string> { "file-1" }, new HashSet<string> { "5" }, new HashSet<string> { "5", "9" }, new HashSet<string> { "u-1" });
+
+    [Fact]
+    public async Task ASignedInCallerIsLookedUpForWithTheirOwnTokenAndTenant()
+    {
+        var sources = await Lookups(Gateway("Bearer editor")).SourcesAsync(Needs(), "ar", anonymous: false, Ct);
+
+        _gateway.Requests.ShouldAllBe(r => r.Authorization == "Bearer editor" && r.Tenant == "acme");
+        _gateway.Requests.ShouldContain(r => r.Path == "/api/storage/items/file-1/image");
+        _gateway.Requests.ShouldContain(r => r.Path == "/api/keywords/concepts/lookup?ids=5&language=ar");
+        sources.Images!["file-1"].Width.ShouldBe(1920);
+        sources.Image("file-1")!.Path.ShouldBe("https://api.example.com/api/storage/public/acme/file-1");
+        // A term never hides the keyword of the same id; the keyword's page comes from the template.
+        sources.Concepts!["5"].ShouldBe(new DynamicFields.Rendering.Host.RenderConcept("Cairo", Url: "https://news.example.com/en/tags/cairo"));
+        sources.Concepts["9"].Name.ShouldBe("Culture");
+        sources.Users!["u-1"].Name.ShouldBe("Mona Editor");
+    }
+
+    [Fact]
+    public async Task AnAnonymousReaderGetsPublicFilesNoMemberNamesAndTheServiceClientsToken()
+    {
+        _options.Render.ServiceAuthority = "http://identity:5090";
+        _options.Render.ServiceClientId = "content-render";
+        _options.Render.ServiceClientSecret = "secret";
+
+        var sources = await Lookups(Gateway(token: null)).SourcesAsync(Needs(), "en", anonymous: true, Ct);
+
+        _gateway.Requests.ShouldContain(r => r.Path == "/connect/token");
+        _gateway.Requests.Where(r => r.Path != "/connect/token").ShouldAllBe(r => r.Authorization == "Bearer service-token");
+        _gateway.Requests.ShouldContain(r => r.Path == "/api/storage/images/acme/file-1");
+        sources.Users.ShouldBeNull();
+        await _names.DidNotReceiveWithAnyArgs().ResolveAsync(default!, Ct);
+    }
+
+    [Fact]
+    public async Task WithoutAServiceClientAnAnonymousReadersCallsCarryNoToken()
+    {
+        await Lookups(Gateway(token: null)).SourcesAsync(Needs(), "en", anonymous: true, Ct);
+
+        _gateway.Requests.ShouldNotBeEmpty();
+        _gateway.Requests.ShouldAllBe(r => r.Authorization == null);
+    }
+
+    [Fact]
+    public async Task TheCatalogReadsFieldsAndDisplaysFromDynamicFields()
+    {
+        var catalog = new GatewayRenderCatalogSource(Gateway("Bearer editor"));
+
+        var field = await catalog.FieldAsync("post.render-test", 3, Ct);
+        var displays = await catalog.ResolveAsync([new DynamicFields.Rendering.Catalog.DisplayRequest("post.render-test", 3, "full")], Ct);
+
+        field.ShouldNotBeNull().SchemaType.ShouldBe("NewsArticle");
+        displays.ShouldHaveSingleItem().FieldFound.ShouldBeTrue();
+        _gateway.Requests.ShouldContain(r => r.Path == "/api/dynamicfields/fields/post.render-test/versions/3");
+        _gateway.Requests.ShouldContain(r => r.Path == "/api/dynamicfields/displays/resolve");
+    }
+
+    [Fact]
+    public async Task NothingToLookUpCallsNobody()
+    {
+        var sources = await Lookups(Gateway("Bearer editor")).SourcesAsync(
+            new RenderLookupNeeds(new HashSet<string>(), new HashSet<string>(), new HashSet<string>(), new HashSet<string>()), "en", false, Ct);
+
+        _gateway.Requests.ShouldBeEmpty();
+        sources.AssetOrigin.ShouldBe("https://api.example.com");
+    }
+
+    /// <summary>The gateway and the identity service: canned answers, and every request it got.</summary>
+    private sealed class FakeGateway : HttpMessageHandler
+    {
+        public sealed record Seen(string Path, string? Authorization, string? Tenant);
+
+        public List<Seen> Requests { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var path = request.RequestUri!.PathAndQuery;
+            Requests.Add(new Seen(path, request.Headers.Authorization?.ToString(),
+                request.Headers.TryGetValues(TenancyNames.Header, out var t) ? t.Single() : null));
+            var json = path switch
+            {
+                "/connect/token" => """{ "access_token": "service-token", "expires_in": 3600 }""",
+                _ when path.StartsWith("/api/storage/", StringComparison.Ordinal) =>
+                    """{ "fileId": "file-1", "width": 1920, "height": 1080, "version": "3", "slug": "museum", "formats": ["webp","jpg"], "path": "/api/storage/public/acme/file-1", "crops": [] }""",
+                _ when path.StartsWith("/api/keywords/concepts/lookup", StringComparison.Ordinal) => """[{ "id": 5, "slug": "cairo", "name": "Cairo" }]""",
+                _ when path.StartsWith("/api/taxonomies/terms/lookup", StringComparison.Ordinal) =>
+                    """[{ "id": 5, "schemeKey": "sections", "name": "Politics", "slug": "politics" }, { "id": 9, "schemeKey": "sections", "name": "Culture", "slug": "culture" }]""",
+                "/api/dynamicfields/fields/post.render-test/versions/3" =>
+                    """{ "field": { "key": "post.render-test", "version": 3, "title": "News", "schemaType": "NewsArticle", "properties": [] } }""",
+                "/api/dynamicfields/displays/resolve" =>
+                    """[{ "field": "post.render-test", "version": 3, "display": "full", "fieldFound": true, "displays": [] }]""",
+                _ => null
+            };
+            return Task.FromResult(json is null
+                ? new HttpResponseMessage(HttpStatusCode.NotFound)
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") });
+        }
+    }
+}

@@ -19,6 +19,11 @@
     <PackageReference Include="Mediator.Abstractions" Version="$(MediatorVersion)" />
     <!-- Private, like the two above: IUnitDirectory and HttpUnitDirectory, UnitScopes / UnitPaths, the org.* event records. -->
     <PackageReference Include="soft.square.net.Organization.Contracts" Version="$(OrganizationPackagesVersion)" />
+    <!--
+      Private too: DynamicFields' displays rendered to HTML (DisplayPageRenderer over .NET's HtmlRenderer), with the page's
+      head and JSON-LD, for GET /posts/{id}/render and /public/{publicId}/render. Components.Web comes from ASP.NET Core.
+    -->
+    <PackageReference Include="soft.square.net.DynamicFields.Rendering" Version="$(DynamicFieldsRenderingVersion)" />
   </ItemGroup>
 
   <ItemGroup>
