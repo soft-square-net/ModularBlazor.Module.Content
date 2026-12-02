@@ -237,15 +237,89 @@ public class RenderTests
     }
 
     [Fact]
-    public async Task Without_the_field_from_DynamicFields_the_render_is_unavailable()
+    public async Task An_anonymous_reader_without_the_field_and_no_cached_page_gets_unavailable()
     {
         var post = Published();
-        _catalog.Fields.Clear();
+        Anonymous();
+        _catalog.Fields.Clear(); // DynamicFields refuses an anonymous reader (no service client)
 
         var result = await RenderPublicAsync(post);
 
         Assert.Equal(ResultStatus.Unavailable, result.Status);
+        Assert.Equal(0, _lookups.Calls);
     }
+
+    [Fact]
+    public async Task An_anonymous_reader_without_the_field_gets_the_cached_page()
+    {
+        var post = Published();
+        var rendered = await RenderPublicAsync(post); // a signed-in reader, or the service client, rendered it
+        Anonymous();
+        _catalog.Fields.Clear();
+
+        var result = await RenderPublicAsync(post);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(rendered.Value.Html, result.Value.Html);
+        Assert.Equal(1, _lookups.Calls);
+    }
+
+    [Fact]
+    public async Task When_DynamicFields_does_not_answer_the_cached_page_is_served()
+    {
+        var post = Published();
+        var rendered = await RenderPublicAsync(post);
+        _catalog.Fails = true;
+
+        var result = await RenderPublicAsync(post);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(rendered.Value.Html, result.Value.Html);
+    }
+
+    [Fact]
+    public async Task A_cached_page_of_another_language_device_or_version_is_never_the_fallback()
+    {
+        var post = Published("The live headline");
+        await RenderPublicAsync(post);
+        Anonymous();
+        _catalog.Fields.Clear();
+
+        var mobile = await RenderPublicAsync(post, device: "mobile");
+        post.Translate(PostBuilder.Desk, "ar", Headline("عنوان"), _fixture.Clock.Now); // live at once: a new content version
+        var changed = await RenderPublicAsync(post);
+
+        Assert.Equal(ResultStatus.Unavailable, mobile.Status);
+        Assert.Equal(ResultStatus.Unavailable, changed.Status);
+    }
+
+    [Fact]
+    public async Task An_expired_page_is_not_the_fallback()
+    {
+        var post = Published();
+        await RenderPublicAsync(post);
+        Anonymous();
+        _catalog.Fields.Clear();
+
+        _fixture.Clock.Advance(TimeSpan.FromMinutes(11));
+        var result = await RenderPublicAsync(post);
+
+        Assert.Equal(ResultStatus.Unavailable, result.Status);
+    }
+
+    [Fact]
+    public async Task A_working_copy_never_falls_back_to_the_cache()
+    {
+        var post = Published();
+        await RenderPublicAsync(post);
+        _catalog.Fields.Clear();
+
+        var result = await RenderAsync(post.Id);
+
+        Assert.Equal(ResultStatus.Unavailable, result.Status);
+    }
+
+    private void Anonymous() => _fixture.Access.UserId.Returns((string?)null);
 
     [Fact]
     public async Task Published_pages_are_cached_until_a_display_of_their_fields_is_published()
@@ -334,8 +408,11 @@ public class RenderTests
             ], CanBeRoot: true, UrlPrefix: "news")
         };
 
+        /// <summary>DynamicFields cannot be reached.</summary>
+        public bool Fails { get; set; }
+
         public Task<RenderField?> FieldAsync(string key, int version, CancellationToken ct = default) =>
-            Task.FromResult(Fields.GetValueOrDefault((key, version)));
+            Fails ? throw new HttpRequestException("DynamicFields is down") : Task.FromResult(Fields.GetValueOrDefault((key, version)));
 
         public Task<IReadOnlyList<DisplayResolution>> ResolveAsync(IReadOnlyList<DisplayRequest> requests, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<DisplayResolution>>(

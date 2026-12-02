@@ -661,13 +661,15 @@ the post, its translations and who may see them, so it hosts the render. The ans
   answers 503.
 - **Anonymous readers.** DynamicFields, Keywords and Taxonomies answer signed-in callers only, so a public render calls
   them with Content's own service client (`Content:Render:ServiceAuthority`, `ServiceClientId`, `ServiceClientSecret`;
-  grant it `dynamicfields.read` and the Keywords and Taxonomies read permissions in each tenant). Without one, an
-  anonymous public render answers 503.
+  grant it `dynamicfields.read` and the Keywords and Taxonomies read permissions in each tenant). Without one (or when
+  DynamicFields does not answer), a public render serves the cached page of that content version when there is one
+  (whatever display revision rendered it), and answers 503 only when there is none.
 - **Addresses.** The page is `Content:Render:SiteBaseUrl` plus the post's live address in that language (else its
   canonical one), the AMP page the same under `/amp`. Each published language with an address of its own is an
   `hreflang`; the root's `inLanguage` (else `en`) is the original language (`x-default`).
-- **AMP** is off for every tenant unless `Content:Render:AmpTenants` names it (comma separated, `*` for all): until
-  Module.Seo's publication profile holds the tenant's AMP setting. Off, `device=amp` renders the Mobile tree as a web page.
+- **AMP** is off for every tenant unless `Content:Render:AmpTenants` names it (comma separated, `*` for all). This setting
+  is a stop-gap: the tenant's AMP setting moves to Module.Seo's publication profile, and Content will read it from there
+  (the setting then goes away). Off, `device=amp` renders the Mobile tree as a web page.
 - **Caching.** Published pages are cached by (tenant, field, field version, display, display revision, device, culture,
   post, content version, AMP) for `Content:Render:CacheMinutes` (10), at most `CacheEntries` (500) pages.
   `dynamicfields.display-published.v1` drops every page its field is part of, and the resolved displays of that field.
