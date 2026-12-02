@@ -95,23 +95,26 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
         var tenantId = tenant.TenantId ?? "";
 
         var content = Tree(document);
+        var amp = o.AmpOn(tenantId);
+        // The page's place in the cache but for the display revision, which only DynamicFields knows.
+        var key = new PostRenderKey(tenantId, content.Field, content.FieldVersion, ask.Display, -1, ask.Device.ToString(), culture,
+            post.Id, ContentVersion(post, working), amp);
+
         RenderCatalog catalog;
         try { catalog = await new RenderCatalogLoader(catalogs).LoadAsync(content, ask.Display, ask.Device, ct); }
         catch (Exception e) when (e is HttpRequestException or JsonException or InvalidOperationException
                                       || (e is TaskCanceledException && !ct.IsCancellationRequested))
         {
             log.LogWarning(e, "DynamicFields did not answer for the render of post {Post}", post.Id);
-            return Result.Unavailable("DynamicFields could not be reached to render the post.");
+            return Cached(key, working, post.Id) is { } cached ? cached : Result<RenderedPost>.Unavailable("DynamicFields could not be reached to render the post.");
         }
         if (catalog.Field(content.Field, content.FieldVersion) is not { } rootField)
-            return Result.Unavailable($"DynamicFields gave no field {content.Field} version {content.FieldVersion} to render the post with"
-                + (anonymous ? " (a public render needs Content's service client, Content:Render:Service*)." : "."));
+            return Cached(key, working, post.Id) is { } cached ? cached
+                : Result<RenderedPost>.Unavailable($"DynamicFields gave no field {content.Field} version {content.FieldVersion} to render the post with"
+                    + (anonymous ? " (a public render needs Content's service client, Content:Render:Service*)." : "."));
         content = WithPlainBody(content, rootField, plainBody);
 
-        var amp = o.AmpOn(tenantId);
-        var revision = catalog.Display(content.Field, content.FieldVersion, ask.Display)?.Revision ?? -1;
-        var key = new PostRenderKey(tenantId, content.Field, content.FieldVersion, ask.Display, revision, ask.Device.ToString(), culture,
-            post.Id, ContentVersion(post, working), amp);
+        key = key with { Revision = catalog.Display(content.Field, content.FieldVersion, ask.Display)?.Revision ?? -1 };
         if (!working && cache.Get(key) is { } hit) return hit;
 
         var sources = await lookups.SourcesAsync(Needs(content, catalog), culture, anonymous, ct);
@@ -122,6 +125,17 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
         var result = new RenderedPost(html, culture, ask.Device.ToString(), rendered.Amp);
         if (!working) cache.Set(key, result, Fields(content));
         return result;
+    }
+
+    /// <summary>
+    /// Without DynamicFields' answer, a published page already rendered (by a signed-in caller, or with the service client)
+    /// is still right for this content version: serve it rather than 503. Working copies are never cached.
+    /// </summary>
+    private RenderedPost? Cached(PostRenderKey key, bool working, int postId)
+    {
+        if (working || cache.AnyRevision(key) is not { } page) return null;
+        log.LogInformation("Post {Post} served from the render cache: DynamicFields gave no field for it", postId);
+        return page;
     }
 
     /// <summary>What changes when the post's content does: its version (every change of the aggregate counts it up).</summary>

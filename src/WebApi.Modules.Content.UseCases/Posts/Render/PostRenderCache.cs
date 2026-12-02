@@ -19,7 +19,7 @@ public sealed record PostRenderKey(string Tenant, string Field, int FieldVersion
 /// </summary>
 public sealed class PostRenderCache(IOptions<ContentOptions> options, TimeProvider clock)
 {
-    private sealed record Entry(RenderedPost Page, IReadOnlySet<string> Fields, DateTimeOffset Expires);
+    private sealed record Entry(RenderedPost Page, IReadOnlySet<string> Fields, DateTimeOffset Stored, DateTimeOffset Expires);
 
     private readonly ConcurrentDictionary<PostRenderKey, Entry> _pages = new();
 
@@ -39,7 +39,19 @@ public sealed class PostRenderCache(IOptions<ContentOptions> options, TimeProvid
         if (o.CacheMinutes <= 0 || o.CacheEntries <= 0) return;
         var now = clock.GetUtcNow();
         if (_pages.Count >= o.CacheEntries) Trim(now, o.CacheEntries);
-        _pages[key] = new Entry(page, fields, now.AddMinutes(o.CacheMinutes));
+        _pages[key] = new Entry(page, fields, now, now.AddMinutes(o.CacheMinutes));
+    }
+
+    /// <summary>
+    /// The newest unexpired page for <paramref name="key"/> whatever display revision served it: what a public render
+    /// falls back to when DynamicFields cannot say which revision serves now (an anonymous reader without Content's
+    /// service client, or DynamicFields not answering). Null when there is none.
+    /// </summary>
+    public RenderedPost? AnyRevision(PostRenderKey key)
+    {
+        var now = clock.GetUtcNow();
+        return _pages.Where(p => p.Value.Expires > now && p.Key with { Revision = key.Revision } == key)
+            .OrderByDescending(p => p.Value.Stored).Select(p => p.Value.Page).FirstOrDefault();
     }
 
     /// <summary>Drops every page of <paramref name="tenant"/> that <paramref name="field"/> is part of.</summary>

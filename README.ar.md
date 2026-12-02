@@ -266,9 +266,10 @@ dotnet test
 - `GET /public/{publicId}/render?display=&device=&culture=`: **النسخة المنشورة** وترجماتها المنشورة فقط، لأي أحد.
 - يقرأ Content الحقول وطرق العرض من DynamicFields، والصور من Storage، وأسماء الكلمات المفتاحية والمصطلحات من Keywords
   وTaxonomies، عبر البوابة بصلاحيات المستخدم. وللقارئ المجهول يستخدم عميل الخدمة الخاص به
-  (`Content:Render:ServiceAuthority` و`ServiceClientId` و`ServiceClientSecret`)، وبدونه يكون الجواب 503.
-- يُفعَّل AMP للمستأجرين المذكورين في `Content:Render:AmpTenants` (أو `*` للجميع) إلى أن يحمل ملف النشر في Module.Seo
-  هذا الإعداد.
+  (`Content:Render:ServiceAuthority` و`ServiceClientId` و`ServiceClientSecret`). وبدونه تُعرض الصفحة المخزّنة مؤقتًا لهذه
+  النسخة إن وُجدت، ولا يكون الجواب 503 إلا إذا لم توجد.
+- يُفعَّل AMP للمستأجرين المذكورين في `Content:Render:AmpTenants` (أو `*` للجميع). وهذا إعداد مؤقت: سينتقل إعداد AMP
+  للمستأجر إلى ملف النشر في Module.Seo، وسيقرؤه Content من هناك.
 - تُخزّن الصفحات المنشورة مؤقتًا (`Content:Render:CacheMinutes`، 10 دقائق افتراضيًا)، ويُسقط الحدث
   `dynamicfields.display-published.v1` كل صفحة يدخل فيها حقله.
 
