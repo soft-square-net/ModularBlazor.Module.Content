@@ -54,7 +54,7 @@ public sealed class ContentClockTicks : IDisposable
             var context = sp.GetRequiredService<ContentDbContext>();
             return new DuePublishing(new EfRepository<Post>(context), new EfRepository<Post>(context),
                 new PostAccess(access, TimeProvider.System), new PostContents(new ContentStore(context)),
-                new WorkflowSwitch(new ContentStore(context)));
+                new WorkflowSwitch(new ContentStore(context)), new ContentStore(context));
         });
         services.AddScoped(sp =>
         {

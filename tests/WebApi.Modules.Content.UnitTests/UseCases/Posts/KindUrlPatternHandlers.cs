@@ -1,6 +1,7 @@
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UnitTests.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases;
+using soft.square.net.WebApi.Modules.Content.UseCases.Clock;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Kinds;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Publish;
@@ -109,6 +110,61 @@ public class KindUrlPatternHandlers
 
         result.Status.ShouldBe(ResultStatus.Forbidden);
         _fixture.Store.KindUrls.ShouldBeEmpty();
+    }
+
+    /// <summary>The row the <c>ExistingNewsKeepSlugs</c> migration writes for a tenant that already published news.</summary>
+    private void KeptSlugs() =>
+        _fixture.Store.KindUrls.Add(PostKindUrl.Create(PostKinds.News, UrlPatterns.Default, "content:existing-news", _fixture.Clock.Now));
+
+    [Fact]
+    public async Task ATenantThatAlreadyHadNewsKeepsSlugAddressesUntilAnAdminOptsIn()
+    {
+        KeptSlugs();
+
+        var news = (await ListAsync()).Value.Single(k => k.Key == PostKinds.News);
+        news.UrlPattern.ShouldBe(UrlPatterns.Default);
+        news.UrlPatternIsDefault.ShouldBeFalse(); // so "Use the default" (dated) is offered
+        news.UrlExample.ShouldBe($"/news/{PostKindRules.ExampleSlug}");
+        var post = Approved(PostKinds.News);
+        (await _fixture.Details.GetAsync(post.Id, Ct)).Value.PlannedPaths!.Values.ShouldBe([$"/news/{post.StablePublicId}"]);
+
+        AllowManage();
+        var optedIn = await SetAsync(PostKinds.News, null); // the kinds page's "Use the default"
+
+        optedIn.Value.UrlPattern.ShouldBe(UrlPatterns.Dated);
+        optedIn.Value.UrlPatternIsDefault.ShouldBeTrue();
+        _fixture.Store.KindUrls.ShouldBeEmpty();
+        var published = await PublishAsync(post);
+        published.Value.CanonicalPath.ShouldBe($"/news/2026/11/20/{post.StablePublicId}");
+    }
+
+    [Fact]
+    public async Task ANewTenantsNewsIsDated()
+    {
+        var post = Approved(PostKinds.News);
+
+        var published = await PublishAsync(post);
+
+        published.IsSuccess.ShouldBeTrue(string.Join(" ", published.Errors));
+        published.Value.CanonicalPath.ShouldBe($"/news/2026/11/20/{post.StablePublicId}");
+        published.Value.UrlPattern.ShouldBe(UrlPatterns.Dated);
+    }
+
+    [Fact]
+    public async Task ANewsPostScheduledBeforePatternsWereKeptGoesOutUnderTheTenantsPattern()
+    {
+        KeptSlugs();
+        var post = Approved(PostKinds.News);
+        post.Schedule(PostBuilder.Desk, _fixture.Clock.Now.AddMinutes(5), _fixture.Clock.Now, urlPrefix: "news");
+        typeof(Post).GetProperty(nameof(Post.ScheduledUrlPattern))!.SetValue(post, null); // as scheduled before patterns were kept
+
+        _fixture.Access.UserId.Returns((string?)null); // the clock acts for no user
+        _fixture.Clock.Advance(TimeSpan.FromMinutes(10));
+        (await new DuePublishing(_fixture.Reader, _fixture.Posts, _fixture.PostAccess, _fixture.PostContents, _fixture.Workflow, _fixture.Store)
+            .PublishAsync(post.Id, Ct)).ShouldBeTrue();
+
+        post.PublishedUrlPattern.ShouldBe(UrlPatterns.Default);
+        post.CanonicalPath().ShouldBe($"/news/{post.StablePublicId}");
     }
 
     [Fact]

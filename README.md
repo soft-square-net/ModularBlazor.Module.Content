@@ -235,7 +235,14 @@ knows only the static prefix, so it's kept in Content's `post_kind_urls` (one ro
   restores the default. The **Post kinds & addresses** page (`/contents/kinds`) edits it with a live example.
 - **Posts already published** keep their address until they are next published, as with a changed prefix. Then they
   take the new one, and the old one answers `moved`, a permanent redirect, to it. A scheduled post keeps the pattern it
-  was scheduled with (`ScheduledUrlPattern`).
+  was scheduled with (`ScheduledUrlPattern`); one scheduled before patterns were kept gets its kind's pattern in the
+  tenant when it goes out.
+- **Existing tenants opt in to dated news.** Dated news is the default for new tenants only. The `ExistingNewsKeepSlugs`
+  migration gives every tenant that had already published news an explicit `{urlPrefix}/{slug}` row for `post.news`
+  (by `content:existing-news`), so its news addresses don't change. An admin opts in on the kinds page (**Use the
+  default**, or typing the dated pattern); each news post then moves to its dated address, with a 301 from the old one,
+  the next time it is published. The migration runs once per database, so a tenant that opted in is never switched back.
+- **No `{language}` token.** Patterns are language-free: the site adds the `/{language}` subfolder in front of them.
 
 ## Public addresses and going offline
 
