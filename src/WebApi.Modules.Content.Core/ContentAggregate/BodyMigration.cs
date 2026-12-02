@@ -19,13 +19,13 @@ namespace soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
 public static class BodyMigration
 {
     /// <summary>The node id of the body it makes (another one when the post already uses it).</summary>
-    public const string BodyNodeId = "body";
+    public const string BodyNodeId = PostDocument.BodyNodeId;
 
     /// <summary>The node id of the paragraph made from the old body text.</summary>
-    public const string TextNodeId = "body-text";
+    public const string TextNodeId = PostDocument.TextNodeId;
 
     /// <summary>The version of <c>block.paragraph</c> it names when the post has none of its own to copy.</summary>
-    public const int DefaultFieldVersion = 1;
+    public const int DefaultFieldVersion = PostDocument.ParagraphVersion;
 
     /// <summary>What the migration did to one post: the contents it made and what the post was before.</summary>
     public sealed record Result(IReadOnlyList<ContentItem> Created, PostBodyBackup Backup);

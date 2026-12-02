@@ -75,6 +75,45 @@ public class PostRootHandlers
     }
 
     [Fact]
+    public async Task ANewPostOfAKindWithABodyWritesItsTextInTheBody()
+    {
+        _fixture.KindCatalog.Kinds.Add(new("post.review", "Review", "reviews", "Review", 2));
+        _fixture.KindCatalog.Bodies["post.review"] = 1;
+
+        var result = await CreateAsync("post.review");
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Body.ShouldBeEmpty();
+        var body = result.Value.Document.Children.ShouldHaveSingleItem();
+        body.SchemaId.ShouldBe(BodyTree.Body);
+        body.SchemaVersion.ShouldBe(1);
+        body.NodeId.ShouldBe(PostDocument.BodyNodeId);
+        var paragraph = body.Children.ShouldHaveSingleItem();
+        paragraph.SchemaId.ShouldBe(BodyTree.Paragraph);
+        paragraph.NodeId.ShouldBe(PostDocument.TextNodeId);
+        paragraph.Content.GetProperty(BodyTree.ParagraphTextKey).GetString().ShouldBe("A body");
+        result.Value.Document.RootText("headline").ShouldBe("A title");
+    }
+
+    [Fact]
+    public void ANewRootWithABodyAndNoTextHasAnEmptyBody()
+    {
+        var root = PostDocument.NewRoot(PostKinds.News, 2, true, "A title", bodyVersion: 1, text: "  ");
+
+        root.HasBody.ShouldBeTrue();
+        root.Children.ShouldHaveSingleItem().Children.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task ANewPostOfAKindWithoutABodyKeepsItsPlainBody()
+    {
+        var result = await CreateAsync(PostKinds.News);
+
+        result.Value.Body.ShouldBe("A body");
+        result.Value.Document.Children.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task AKindWithoutAHeadlineGetsAnEmptyRoot()
     {
         _fixture.KindCatalog.Values[PostKinds.News] = ["name"];

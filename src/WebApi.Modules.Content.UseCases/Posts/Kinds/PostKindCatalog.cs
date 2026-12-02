@@ -82,14 +82,16 @@ public sealed class PostKindRules(IPostKindCatalog catalog, IContentStore store,
 
     /// <summary>
     /// The root of a new post of this kind: made against the field's published version, with the title as its headline when
-    /// the field has one. Unavailable when DynamicFields cannot answer.
+    /// the field has one, and, when the version takes a body, a body whose first paragraph is <paramref name="text"/>.
+    /// Unavailable when DynamicFields cannot answer.
     /// </summary>
-    public async Task<Result<PostDocument>> NewRootAsync(PostKindInfo kind, string title, CancellationToken ct)
+    public async Task<Result<PostDocument>> NewRootAsync(PostKindInfo kind, string title, string? text, CancellationToken ct)
     {
         try
         {
             var keys = await catalog.ValueKeysAsync(kind.Key, kind.Version, ct);
-            return PostDocument.NewRoot(kind.Key, kind.Version, keys.Contains(PostDocument.HeadlineKey, StringComparer.Ordinal), title);
+            var body = await catalog.BodyVersionAsync(kind.Key, kind.Version, ct);
+            return PostDocument.NewRoot(kind.Key, kind.Version, keys.Contains(PostDocument.HeadlineKey, StringComparer.Ordinal), title, body, text);
         }
         catch (PostKindCatalogUnavailableException e)
         {
