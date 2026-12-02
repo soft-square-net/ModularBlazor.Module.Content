@@ -64,5 +64,6 @@
 /* The post page's preview: a frame as wide as the device it shows. */
 .ct-preview-frame { margin-top: 12px; border: 1px solid var(--mud-palette-lines-default); border-radius: 8px; overflow: hidden; max-width: 100%; }
 .ct-preview-frame iframe { display: block; width: 100%; height: 720px; border: 0; background: #fff; }
+.ct-goto:focus { outline: 2px solid var(--mud-palette-primary); outline-offset: 2px; border-radius: 8px; }
 .ct-preview-frame[data-device="mobile"], .ct-preview-frame[data-device="amp"] { width: 390px; }
 .ct-preview-frame[data-device="tablet"] { width: 768px; }

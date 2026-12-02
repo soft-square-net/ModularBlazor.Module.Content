@@ -1,5 +1,7 @@
 @page "/contents/posts/{Id:int}"
 @inherits ContentPageBase
+@implements IDisposable
+@inject IServiceProvider ShellServices
 @using System.Globalization
 @using System.Text.Json
 @using soft.square.net.ModularBlazor.Abstractions.Users
@@ -11,6 +13,8 @@
   shift). The API checks every step again, and every step sends the version you see (409 if it changed).
   When the publish checks (SEO, ...) stop a publish or a schedule, what they found is listed under the steps; whoever may
   override them (actions.publishOverride, content.publish-override) can publish or schedule anyway, with a reason.
+  With Module.Seo, its SEO panel beside the page hears about the post through the page context (SeoPanelHost): the post,
+  the version open, the preview's language and unsaved changes; its "go to" moves focus here, and its saves are read again.
 *@
 
 <PageHeader Title="@(_post?.Title ?? L["Post {0}", Id])" />
@@ -34,7 +38,7 @@
 
   @if (_post is not null)
   {
-    <div class="ct-facts">
+    <div class="ct-facts ct-goto" tabindex="-1" @ref="_addressRef">
       <span class="ct-chip ct-state">@L["State"] <strong>@Words(_post.State)</strong></span>
       <span class="ct-chip">@L["Owner"] <strong dir="auto">@Person(_post.OwnerId)</strong></span>
       <span class="ct-chip" title="@L["Set by the workflow from the moderator's choice; it cannot be changed here."] @_post.UnitId">
@@ -196,7 +200,7 @@
       </form>
     </section>
 
-    <section class="mud-paper mud-elevation-1 ct-card">
+    <section class="mud-paper mud-elevation-1 ct-card ct-goto" tabindex="-1" @ref="_valuesRef">
       <h2 class="mud-typography mud-typography-h6">@L["{0} values", KindName(_post.PostKind)]</h2>
       @if (IsLegacy)
       {
@@ -226,7 +230,7 @@
       }
     </section>
 
-    <section class="mud-paper mud-elevation-1 ct-card">
+    <section class="mud-paper mud-elevation-1 ct-card ct-goto" tabindex="-1" @ref="_itemsRef">
       <h2 class="mud-typography mud-typography-h6">@L["Content items"]</h2>
       @if (_post.Contents.Count == 0)
       {
@@ -237,7 +241,7 @@
         <ul class="ct-items">
           @foreach (var item in _post.Contents.OrderBy(c => c.Order))
           {
-            <li>
+            <li class="ct-goto" tabindex="-1" @ref="_itemRefs[item.NodeId]">
               <a href="contents/items/@item.ContentId"><strong dir="auto">@(string.IsNullOrWhiteSpace(item.Title) ? item.NodeId : item.Title)</strong></a>
               <span class="ct-chip">@StageName(item.Stage)</span>
               <span class="ct-muted">@item.FieldKey · @(item.AssigneeId is { } who ? L["Assignee: {0}", Person(who)] : L["not assigned"])</span>
@@ -300,7 +304,7 @@
       }
     </section>
 
-    <section class="mud-paper mud-elevation-1 ct-card">
+    <section class="mud-paper mud-elevation-1 ct-card ct-goto" tabindex="-1" @ref="_contentRef">
       <h2 class="mud-typography mud-typography-h6">@L["Content"]</h2>
       @if (!Actions.EditValues)
       {
@@ -311,11 +315,11 @@
         <div class="ct-grid">
           <div class="mud-input-control ct-wide">
             <label class="mud-input-label" for="ct-edit-title">@L["Title"]</label>
-            <div class="mud-input-wrapper"><input id="ct-edit-title" class="mud-input-slot" @bind="_title" required maxlength="300" /></div>
+            <div class="mud-input-wrapper"><input id="ct-edit-title" class="mud-input-slot" @ref="_titleRef" @bind="_title" required maxlength="300" /></div>
           </div>
           <div class="mud-input-control ct-wide">
             <label class="mud-input-label" for="ct-edit-body">@L["Body"]</label>
-            <div class="mud-input-wrapper"><textarea id="ct-edit-body" class="mud-input-slot ct-body" rows="12" @bind="_body"></textarea></div>
+            <div class="mud-input-wrapper"><textarea id="ct-edit-body" class="mud-input-slot ct-body" rows="12" @ref="_bodyRef" @bind="_body"></textarea></div>
             @if (!_post.OwnerMayEdit && _post.State is not (PostState.Draft or PostState.Returned))
             {
               <div class="mud-input-helper-text">@L["The owner's edit window has closed; reviewers on shift may still edit."]</div>
@@ -628,8 +632,93 @@
     await LoadUnitNameAsync(_post?.UnitId);
   }
 
-  // After every render: whatever showed the page (load, a step, a refusal), new user ids get their names.
-  protected override Task OnAfterRenderAsync(bool firstRender) => LoadPeopleAsync();
+  // After every render: whatever showed the page (load, a step, a refusal), new user ids get their names, and the SEO
+  // panel hears what the page now shows.
+  protected override Task OnAfterRenderAsync(bool firstRender)
+  {
+    TellSeoPanel();
+    return LoadPeopleAsync();
+  }
+
+  // ------------------------------------------------------------ The SEO panel (Module.Seo), through the page context
+
+  private IPageContext? _pageContext;
+  private SeoPanelHost? _seo;
+  private ElementReference _titleRef, _bodyRef, _contentRef, _valuesRef, _itemsRef, _addressRef;
+  private readonly Dictionary<string, ElementReference> _itemRefs = new(StringComparer.Ordinal);
+
+  protected override void OnInitialized()
+  {
+    // A host without the shell's page context has no panels either: the page then works as before.
+    _pageContext = ShellServices.GetService(typeof(IPageContext)) as IPageContext;
+    if (_pageContext is not { } context) return;
+    _seo = new SeoPanelHost(context.Get, context.Set, context.Clear);
+    context.Changed += OnPageContextChanged;
+  }
+
+  /// <summary>The post, the version open, the preview's language and whether the forms have unsaved changes.</summary>
+  private void TellSeoPanel()
+  {
+    if (_seo is null || _post is null) return;
+    _seo.Show(_post.Id, _post.Version, string.IsNullOrEmpty(_previewCulture) ? null : _previewCulture, HasUnsavedChanges);
+  }
+
+  /// <summary>What the forms hold that is not saved: the title, the body, the categories, a body translation.</summary>
+  private bool HasUnsavedChanges => _post is { } post
+    && (_title != post.Title
+        || (_body ?? "") != (post.Body ?? "")
+        || (_primary ?? post.CategoryId) != post.CategoryId
+        || !_others.SetEquals(post.Categories.Where(c => c != post.CategoryId))
+        || (HasPlainBody && BodyLanguage is not null && _bodyTranslation != SavedBodyText));
+
+  // Read at once: the panel sets "seo.saved" and clears it in the same breath.
+  private void OnPageContextChanged()
+  {
+    if (_seo is null) return;
+    var saved = _seo.TakeSaved();
+    var goTo = _post is null ? null : _seo.TakeGoTo(Id);
+    if (saved) _ = InvokeAsync(ReadAfterPanelSaveAsync);
+    if (goTo is not null) _ = InvokeAsync(() => GoToAsync(goTo));
+  }
+
+  /// <summary>The panel saved the post's SEO values as a new version: show it (the panel saves only while nothing here is unsaved).</summary>
+  private async Task ReadAfterPanelSaveAsync()
+  {
+    await RunAsync(async () => Show(await Content.GetPostAsync(Id)), toast: false);
+    StateHasChanged();
+  }
+
+  /// <summary>
+  /// Moves focus to where the panel's finding is: the title or body field while they hold the value (and may be edited),
+  /// a content item's row, the address facts for the slug, else the kind's values.
+  /// </summary>
+  private async Task GoToAsync(SeoGoTo goTo)
+  {
+    if (_post is not { } post) return;
+    var root = post.Document.Content;
+    string? Text(string key) =>
+      root.ValueKind == JsonValueKind.Object && root.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+    var headline = Text("headline");
+    var place = goTo.Place(headlineIsTitle: string.IsNullOrEmpty(headline) || headline == post.Title,
+      plainBody: IsLegacy || string.IsNullOrWhiteSpace(Text("body")));
+    var editable = Actions.EditValues;
+    var target = place switch
+    {
+      SeoPlace.Title => editable ? _titleRef : _contentRef,
+      SeoPlace.Body => editable ? _bodyRef : _contentRef,
+      SeoPlace.Address => _addressRef,
+      SeoPlace.Content => _itemRefs.TryGetValue(goTo.Content!, out var item) && post.Contents.Any(c => c.NodeId == goTo.Content) ? item : _itemsRef,
+      _ => _valuesRef
+    };
+    try { await target.FocusAsync(); }
+    catch (Exception e) when (e is InvalidOperationException or Microsoft.JSInterop.JSException) { /* not on the page now */ }
+  }
+
+  public void Dispose()
+  {
+    if (_pageContext is not null) _pageContext.Changed -= OnPageContextChanged;
+    _seo?.Leave();
+  }
 
   /// <summary>Names for the post's user ids (owner, assignee, its content items' assignees, history).</summary>
   private Task LoadPeopleAsync() => _post is not { } post ? Task.CompletedTask : LoadNamesAsync(
