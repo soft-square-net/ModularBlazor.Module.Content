@@ -40,8 +40,10 @@ public sealed class ContentModule : IRuntimeModule
             ["Content:Render:ServiceAuthority"] = "", ["Content:Render:ServiceClientId"] = "", ["Content:Render:ServiceClientSecret"] = "" },
         Permissions = ContentPermissions.All,
         // Content's own service client (public renders for anonymous readers, Content:Render:ServiceClientId) reads
-        // DynamicFields' fields and displays: the host grants it in every active tenant while Content is active.
-        ServiceClient = new ServiceClientRights("Content:Render:ServiceClientId", ["dynamicfields.read"]),
+        // DynamicFields' fields and displays, Keywords' concepts (the keyword links and the post's concepts) and Taxonomies'
+        // terms: the host grants it in every active tenant while Content is active (any module's permission, granted
+        // even while that module is not installed).
+        ServiceClient = new ServiceClientRights("Content:Render:ServiceClientId", ["dynamicfields.read", "keywords.read", "taxonomies.read"]),
         // For lists such as the platform's "My work": a content's page in the client, and when it needs no more work. The
         // states are the built-in pipeline's keys; a tenant's own pipeline with other keys has no closed state here.
         WorkItemTypes =
