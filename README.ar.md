@@ -255,4 +255,21 @@ dotnet test
 - **المنشورات المنشورة من قبل** تبقى تعرض النص كما كُتب إلى أن تُدخل ترجمته مرة واحدة لكل لغة في ذلك المربع، وتظهر
   فورًا إذا كانت النسخة المنشورة هي الحالية.
 
+## عرض صفحة المنشور
+
+يعرض Content صفحة المنشور عبر **طرق العرض** في DynamicFields بالمكتبة المشتركة `soft.square.net.DynamicFields.Rendering`،
+على الخادم. والجواب مستند HTML كامل: الرأس (العنوان والوصف وOpen Graph والرابط الأساسي و`hreflang` وJSON-LD) والمتن، ومع
+`device=amp` وتفعيل AMP للمستأجر مستند AMP كامل.
+
+- `GET /posts/{id}/render?display=&device=&culture=`: **النسخة قيد العمل** وكل ترجماتها، ومنها المسودات، لمن يحق له رؤية
+  المنشور (وإلا 404). لا تُفهرس ولا تُخزّن مؤقتًا، وتستخدمها **المعاينة** في صفحة المنشور.
+- `GET /public/{publicId}/render?display=&device=&culture=`: **النسخة المنشورة** وترجماتها المنشورة فقط، لأي أحد.
+- يقرأ Content الحقول وطرق العرض من DynamicFields، والصور من Storage، وأسماء الكلمات المفتاحية والمصطلحات من Keywords
+  وTaxonomies، عبر البوابة بصلاحيات المستخدم. وللقارئ المجهول يستخدم عميل الخدمة الخاص به
+  (`Content:Render:ServiceAuthority` و`ServiceClientId` و`ServiceClientSecret`)، وبدونه يكون الجواب 503.
+- يُفعَّل AMP للمستأجرين المذكورين في `Content:Render:AmpTenants` (أو `*` للجميع) إلى أن يحمل ملف النشر في Module.Seo
+  هذا الإعداد.
+- تُخزّن الصفحات المنشورة مؤقتًا (`Content:Render:CacheMinutes`، 10 دقائق افتراضيًا)، ويُسقط الحدث
+  `dynamicfields.display-published.v1` كل صفحة يدخل فيها حقله.
+
 </div>

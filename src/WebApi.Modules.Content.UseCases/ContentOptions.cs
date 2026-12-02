@@ -42,6 +42,9 @@ public sealed class ContentOptions
 
     /// <summary>The processing times (section <c>Content:Processing</c>).</summary>
     public ProcessingOptions Processing { get; set; } = new();
+
+    /// <summary>Rendering posts through DynamicFields' displays (section <c>Content:Render</c>).</summary>
+    public Posts.Render.RenderOptions Render { get; set; } = new();
 }
 
 /// <summary>Section <c>Content:Workflow</c>. Whether the commands are on is a setting of each tenant, not of the module.</summary>

@@ -223,5 +223,15 @@
   "Waiting for the publish checks": "بانتظار فحوص النشر",
   "Publish this language": "نشر هذه اللغة",
   "The translation is live.": "الترجمة منشورة.",
-  "The translation is live despite the publish checks.": "الترجمة منشورة رغم فحوص النشر."
+  "The translation is live despite the publish checks.": "الترجمة منشورة رغم فحوص النشر.",
+  "Preview": "معاينة",
+  "The post's page as readers will see it, rendered through its displays: the working copy, in each device and language.": "صفحة المنشور كما يراها القراء، معروضة عبر طرق عرضه: النسخة قيد العمل، على كل جهاز وبكل لغة.",
+  "Give the post a kind first: its page is rendered through the kind's displays.": "اختر نوعًا للمنشور أولًا: تُعرض صفحته عبر طرق عرض نوعه.",
+  "Device": "الجهاز",
+  "Default": "الافتراضي",
+  "Mobile": "الجوال",
+  "Tablet": "اللوحي",
+  "Desktop": "سطح المكتب",
+  "As written": "كما كُتب",
+  "The preview could not be rendered.": "تعذّر عرض المعاينة."
 }

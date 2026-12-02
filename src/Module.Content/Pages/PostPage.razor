@@ -426,6 +426,54 @@
     </section>
 
     <section class="mud-paper mud-elevation-1 ct-card">
+      <h2 class="mud-typography mud-typography-h6">@L["Preview"]</h2>
+      <p class="mud-typography mud-typography-body2 ct-muted">
+        @L["The post's page as readers will see it, rendered through its displays: the working copy, in each device and language."]
+      </p>
+      @if (IsLegacy)
+      {
+        <p class="mud-typography mud-typography-body2 ct-muted">@L["Give the post a kind first: its page is rendered through the kind's displays."]</p>
+      }
+      else
+      {
+        <div class="ct-row-actions">
+          <div class="mud-input-control ct-inline">
+            <label class="mud-input-label" for="ct-preview-device">@L["Device"]</label>
+            <div class="mud-input-wrapper">
+              <select id="ct-preview-device" class="mud-input-slot" @bind="_previewDevice">
+                <option value="default">@L["Default"]</option>
+                <option value="mobile">@L["Mobile"]</option>
+                <option value="tablet">@L["Tablet"]</option>
+                <option value="desktop">@L["Desktop"]</option>
+                <option value="amp">AMP</option>
+              </select>
+            </div>
+          </div>
+          <div class="mud-input-control ct-inline">
+            <label class="mud-input-label" for="ct-preview-language">@L["Language"]</label>
+            <div class="mud-input-wrapper">
+              <select id="ct-preview-language" class="mud-input-slot" @bind="_previewCulture">
+                <option value="">@L["As written"]</option>
+                @foreach (var t in _post.Translations.OrderBy(t => t.Language))
+                {
+                  <option value="@t.Language">@t.Language</option>
+                }
+              </select>
+            </div>
+          </div>
+          <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="PreviewAsync" disabled="@Busy">@L["Preview"]</button>
+        </div>
+        @if (_previewHtml is not null)
+        {
+          <div class="ct-preview-frame" data-device="@_previewShown">
+            @* sandbox: no scripts and no same-origin access; the page's stylesheets still load. *@
+            <iframe sandbox="" srcdoc="@_previewHtml" title="@L["Preview"]"></iframe>
+          </div>
+        }
+      }
+    </section>
+
+    <section class="mud-paper mud-elevation-1 ct-card">
       <h2 class="mud-typography mud-typography-h6">@L["History"]</h2>
       @if (_post.History.Count == 0)
       {
@@ -595,6 +643,39 @@
     || Actions.Schedule || Actions.Unschedule || Actions.Return || Actions.Unpublish;
 
   private bool IsLegacy => _post?.Document.SchemaId == "legacy.basic";
+
+  private string _previewDevice = "default";
+  private string _previewCulture = "";
+  private string _previewShown = "default";
+  private string? _previewHtml;
+
+  /// <summary>
+  /// The post's page through its displays (GET /posts/{id}/render): the working copy in the chosen device and language,
+  /// shown in a sandboxed frame as wide as the device.
+  /// </summary>
+  private Task PreviewAsync() => RunAsync(async () =>
+  {
+    var query = "device=" + Uri.EscapeDataString(_previewDevice)
+      + (string.IsNullOrEmpty(_previewCulture) ? "" : "&culture=" + Uri.EscapeDataString(_previewCulture));
+    using var response = await HttpClients.CreateClient(HttpClientNames.WebApi).GetAsync($"api/content/posts/{Id}/render?{query}");
+    var text = await response.Content.ReadAsStringAsync();
+    if (!response.IsSuccessStatusCode) throw new InvalidOperationException(ProblemDetail(text) ?? L["The preview could not be rendered."]);
+    _previewHtml = text;
+    _previewShown = _previewDevice;
+  }, toast: true);
+
+  /// <summary>The detail (else the title) of a problem response.</summary>
+  private static string? ProblemDetail(string text)
+  {
+    try
+    {
+      using var problem = JsonDocument.Parse(text);
+      foreach (var name in new[] { "detail", "title" })
+        if (problem.RootElement.TryGetProperty(name, out var value) && value.GetString() is { Length: > 0 } message) return message;
+    }
+    catch (JsonException) { }
+    return null;
+  }
 
   /// <summary>
   /// Opens DynamicFields' edit-content dialog on the document's root (the values of the post's kind) and keeps what it

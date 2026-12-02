@@ -636,6 +636,44 @@ as any other value, and the top-level `body` then stays as written.
 - **Posts already published** keep serving the body as written until its translation is entered, once per language, in
   that box (by who may translate the post, as above). It is live at once when the live version is the current one.
 
+## Rendering a post's page
+
+Content renders a post through DynamicFields' **displays** with the shared library `soft.square.net.DynamicFields.Rendering`
+(DynamicFields `docs/displays.md`, "Rendering in other modules"), on the server with .NET's `HtmlRenderer`. Content owns
+the post, its translations and who may see them, so it hosts the render. The answer is a whole HTML document
+(`text/html`): the head (title, description, Open Graph, canonical, `hreflang`, `amphtml`, JSON-LD) and the body; with
+`device=amp` and AMP on for the tenant, the full AMP document.
+
+| Endpoint | What it renders |
+| --- | --- |
+| `GET /posts/{id}/render?display=&device=&culture=` | The **working copy** and every translation, drafts included, for callers who may see the post (as `GET /posts/{id}`; otherwise 404). Always `noindex`, never cached (`Cache-Control: private, no-store`). The post page's **Preview** uses it |
+| `GET /public/{publicId}/render?display=&device=&culture=` | The **live version** and its published translations only, for anyone (`{publicId}` or `legacy-{id}`; 404 without a live version) |
+
+- `display` is the display key (default `full`), `device` one of `default`, `mobile`, `tablet`, `desktop`, `amp`, and
+  `culture` a language tag: the values come from its translation, then its parent's (ar-EG, then ar), else as written.
+  `Content-Language` says which. A post of no kind (`legacy.basic`) answers 400.
+- **The host contract.** Fields and displays come from DynamicFields (`/fields/{key}/versions/{n}`,
+  `/displays/resolve`), images from Storage (signed in: `/api/storage/items/{id}/image`; anonymous: the public
+  `/api/storage/images/{tenant}/{id}`), keyword and term names from Keywords' and Taxonomies' `lookup` routes, member
+  names from the platform's `IUserNames` (signed-in callers only), all through the gateway (`Content:ApiBaseUrl`) with
+  the caller's token. Storage's paths are made absolute with `Content:Render:AssetOrigin` (default: the address the
+  request came in at). Whatever fails is left out of the page; without the post's field from DynamicFields the render
+  answers 503.
+- **Anonymous readers.** DynamicFields, Keywords and Taxonomies answer signed-in callers only, so a public render calls
+  them with Content's own service client (`Content:Render:ServiceAuthority`, `ServiceClientId`, `ServiceClientSecret`;
+  grant it `dynamicfields.read` and the Keywords and Taxonomies read permissions in each tenant). Without one, an
+  anonymous public render answers 503.
+- **Addresses.** The page is `Content:Render:SiteBaseUrl` plus the post's live address in that language (else its
+  canonical one), the AMP page the same under `/amp`. Each published language with an address of its own is an
+  `hreflang`; the root's `inLanguage` (else `en`) is the original language (`x-default`).
+- **AMP** is off for every tenant unless `Content:Render:AmpTenants` names it (comma separated, `*` for all): until
+  Module.Seo's publication profile holds the tenant's AMP setting. Off, `device=amp` renders the Mobile tree as a web page.
+- **Caching.** Published pages are cached by (tenant, field, field version, display, display revision, device, culture,
+  post, content version, AMP) for `Content:Render:CacheMinutes` (10), at most `CacheEntries` (500) pages.
+  `dynamicfields.display-published.v1` drops every page its field is part of, and the resolved displays of that field.
+- Other settings: `Content:Render:SiteName` (`og:site_name`, publisher), `Stylesheets` (comma separated), `AmpCss`,
+  `KeywordUrlTemplate` and `TermUrlTemplate` (`{id}`, `{slug}`, `{scheme}`, `{tenant}`; a path goes after the site).
+
 ## Branches
 
 Trunk-based: `main` always produces an installable bundle; short-lived `feat/...` and `fix/...` branches; a release

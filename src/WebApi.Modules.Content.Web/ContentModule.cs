@@ -33,7 +33,11 @@ public sealed class ContentModule : IRuntimeModule
             ["Content:ApiBaseUrl"] = "http://localhost:5080", ["Content:PostKindCacheSeconds"] = "60", ["Content:UnitCacheSeconds"] = "60",
             ["Content:Newsroom:WorkflowOwnsAssignment"] = "false", ["Content:Newsroom:ReviewHandoverGrace"] = "00:10:00",
             ["Content:ClockInterval"] = "00:00:15", ["Content:Workflow:ServiceSubject"] = "elsa-workflows",
-            ["Content:Locks:Timeout"] = "00:30:00", ["Content:Processing:Default"] = "1.00:00:00" },
+            ["Content:Locks:Timeout"] = "00:30:00", ["Content:Processing:Default"] = "1.00:00:00",
+            ["Content:Render:SiteBaseUrl"] = "", ["Content:Render:SiteName"] = "", ["Content:Render:AssetOrigin"] = "",
+            ["Content:Render:AmpTenants"] = "", ["Content:Render:CacheMinutes"] = "10", ["Content:Render:CacheEntries"] = "500",
+            ["Content:Render:KeywordUrlTemplate"] = "", ["Content:Render:TermUrlTemplate"] = "",
+            ["Content:Render:ServiceAuthority"] = "", ["Content:Render:ServiceClientId"] = "", ["Content:Render:ServiceClientSecret"] = "" },
         Permissions = ContentPermissions.All,
         // For lists such as the platform's "My work": a content's page in the client, and when it needs no more work. The
         // states are the built-in pipeline's keys; a tenant's own pipeline with other keys has no closed state here.
@@ -45,7 +49,9 @@ public sealed class ContentModule : IRuntimeModule
         LiveTopics = [PostLive.Topic],
         // Integration events it follows: a Shifts section that moved to Organization, Organization's unit changes, and
         // NewsRoom's projects (which posts the newsroom workflow is working on).
+        // DynamicFields' published displays drop the rendered pages of their field.
         Subscriptions = [SectionMovedHandler.Type, OrgUnitEventsHandler.Pattern, .. NewsRoomProjectEventsHandler.Types,
+            soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render.DisplayPublishedHandler.Type,
             .. soft.square.net.WebApi.Modules.Content.UseCases.Shifts.ShiftLockReleaseHandler.Types]
     };
 

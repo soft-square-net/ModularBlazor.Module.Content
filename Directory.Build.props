@@ -20,5 +20,7 @@
     <MediatorVersion>3.0.2</MediatorVersion>
     <!-- The Organization service's contracts (IUnitDirectory / HttpUnitDirectory, UnitScopes, the org.* event records). -->
     <OrganizationPackagesVersion>1.0.0-preview.1</OrganizationPackagesVersion>
+    <!-- DynamicFields' display renderer (web and AMP, the page's head and JSON-LD): the post render endpoints. -->
+    <DynamicFieldsRenderingVersion>1.0.0-preview.1</DynamicFieldsRenderingVersion>
   </PropertyGroup>
 </Project>

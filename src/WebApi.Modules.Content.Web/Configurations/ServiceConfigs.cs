@@ -65,6 +65,10 @@ public static class ServiceConfigs
         services.AddScoped<IDomainEventHandler<PostLiveChanged>, LiveVersionToOutbox>(); // content.post-published/updated/unpublished
         services.AddScoped<ContentValidation>(); // DynamicFields' checks before review, acceptance and publication
         services.AddScoped<PublishGate>(); // the publish checks (IPublishChecks, the host's) before publish and schedule
+        // The post render through DynamicFields' displays (the shared library's DisplayPageRenderer), and its page cache.
+        soft.square.net.DynamicFields.Rendering.RenderingServices.AddDynamicFieldsRendering(services);
+        services.AddSingleton<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render.PostRenderCache>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render.PostRendering>();
         services.TryAddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Translate.ReleasePostTranslationHandler>(); // translate asks it after holding a live language
 
         // Live: a nudge on content:post:{id} once feed rows are committed, and the post's scopes for the hub's check.
