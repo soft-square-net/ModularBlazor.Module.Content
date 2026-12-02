@@ -120,6 +120,59 @@ public sealed class GatewayRenderTests
         sources.AssetOrigin.ShouldBe("https://api.example.com");
     }
 
+    [Fact]
+    public async Task AFileThatIsNotAnImageGetsItsPublicAddressAndAnUncleanOneIsLeftOut()
+    {
+        var needs = new RenderLookupNeeds(new HashSet<string> { "doc-1", "bad-1" }, new HashSet<string>(), new HashSet<string>(), new HashSet<string>());
+
+        var sources = await Lookups(Gateway("Bearer editor")).SourcesAsync(needs, "en", anonymous: false, Ct);
+
+        sources.Images.ShouldBeEmpty();
+        var file = sources.File("doc-1").ShouldNotBeNull();
+        file.Url.ShouldBe("https://api.example.com/api/storage/public/acme/doc-1/Budget%202027.pdf");
+        file.Name.ShouldBe("Budget 2027.pdf");
+        file.ContentType.ShouldBe("application/pdf");
+        sources.File("bad-1").ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task BylinesAndMembersLinkToTheirAuthorPagesWhenTheSiteHasThem()
+    {
+        _options.Render.AuthorUrlTemplate = "/{language}/authors/{slug}";
+        var needs = new RenderLookupNeeds(new HashSet<string>(), new HashSet<string>(), new HashSet<string>(), new HashSet<string> { "u-1" })
+        {
+            Authors = new HashSet<string> { "Ahmed  El-Sayed", "سارة علي" }
+        };
+
+        var sources = await Lookups(Gateway("Bearer editor")).SourcesAsync(needs, "ar", anonymous: false, Ct);
+
+        sources.Authors!["Ahmed  El-Sayed"].Url.ShouldBe("https://news.example.com/ar/authors/ahmed-el-sayed");
+        sources.Authors["سارة علي"].Url.ShouldBe("https://news.example.com/ar/authors/" + Uri.EscapeDataString("سارة-علي"));
+        sources.Users!["u-1"].ShouldBe(new DynamicFields.Rendering.Host.RenderPerson("Mona Editor", "https://news.example.com/ar/authors/mona-editor"));
+    }
+
+    [Fact]
+    public async Task WithoutAnAuthorTemplateBylinesHaveNoPage()
+    {
+        var needs = new RenderLookupNeeds(new HashSet<string>(), new HashSet<string>(), new HashSet<string>(), new HashSet<string> { "u-1" })
+        {
+            Authors = new HashSet<string> { "Ahmed El-Sayed" }
+        };
+
+        var sources = await Lookups(Gateway("Bearer editor")).SourcesAsync(needs, "en", anonymous: false, Ct);
+
+        sources.Authors.ShouldBeNull();
+        sources.Users!["u-1"].Url.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData("Mona  El-Sayed", "mona-el-sayed")]
+    [InlineData("  --Dr. Hany!  ", "dr-hany")]
+    [InlineData("سارة علي", "سارة-علي")]
+    [InlineData("!!!", "")]
+    public void SlugsKeepLettersOfAnyScriptAndSingleHyphens(string name, string slug) =>
+        GatewayRenderLookups.Slug(name).ShouldBe(slug);
+
     /// <summary>The gateway and the identity service: canned answers, and every request it got.</summary>
     private sealed class FakeGateway : HttpMessageHandler
     {
@@ -135,6 +188,9 @@ public sealed class GatewayRenderTests
             var json = path switch
             {
                 "/connect/token" => """{ "access_token": "service-token", "expires_in": 3600 }""",
+                "/api/storage/items/doc-1/image" or "/api/storage/items/bad-1/image" => null, // not images
+                "/api/storage/items/doc-1" => """{ "item": { "name": "Budget 2027.pdf", "contentType": "application/pdf", "scan": "Clean" }, "path": [], "versions": [] }""",
+                "/api/storage/items/bad-1" => """{ "item": { "name": "evil.exe", "contentType": "application/octet-stream", "scan": "Infected" }, "path": [], "versions": [] }""",
                 _ when path.StartsWith("/api/storage/", StringComparison.Ordinal) =>
                     """{ "fileId": "file-1", "width": 1920, "height": 1080, "version": "3", "slug": "museum", "formats": ["webp","jpg"], "path": "/api/storage/public/acme/file-1", "crops": [] }""",
                 _ when path.StartsWith("/api/keywords/concepts/lookup", StringComparison.Ordinal) => """[{ "id": 5, "slug": "cairo", "name": "Cairo" }]""",

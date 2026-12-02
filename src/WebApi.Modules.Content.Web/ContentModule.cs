@@ -36,7 +36,7 @@ public sealed class ContentModule : IRuntimeModule
             ["Content:Locks:Timeout"] = "00:30:00", ["Content:Processing:Default"] = "1.00:00:00",
             ["Content:Render:SiteBaseUrl"] = "", ["Content:Render:SiteName"] = "", ["Content:Render:AssetOrigin"] = "",
             ["Content:Render:AmpTenants"] = "", ["Content:Render:CacheMinutes"] = "10", ["Content:Render:CacheEntries"] = "500",
-            ["Content:Render:KeywordUrlTemplate"] = "", ["Content:Render:TermUrlTemplate"] = "",
+            ["Content:Render:KeywordUrlTemplate"] = "", ["Content:Render:TermUrlTemplate"] = "", ["Content:Render:AuthorUrlTemplate"] = "",
             ["Content:Render:ServiceAuthority"] = "", ["Content:Render:ServiceClientId"] = "", ["Content:Render:ServiceClientSecret"] = "" },
         Permissions = ContentPermissions.All,
         // For lists such as the platform's "My work": a content's page in the client, and when it needs no more work. The
