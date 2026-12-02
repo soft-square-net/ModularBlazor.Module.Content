@@ -32,3 +32,15 @@ public interface IRenderLookups
     /// </param>
     Task<RenderSources> SourcesAsync(RenderLookupNeeds needs, string culture, bool anonymous, CancellationToken ct);
 }
+
+/// <summary>
+/// What other modules add to a post's page, set up just before each render (working copies and published pages alike):
+/// Module.Seo's keyword links and related posts (<c>Seo.Linking.Rendering</c>, wired in the Web project when its package
+/// is referenced). None registered: the page renders without them. It never fails a render.
+/// </summary>
+public interface IPostRenderExtras
+{
+    /// <param name="content">The tree about to be rendered, in <paramref name="culture"/> (its translation applied).</param>
+    Task BeforeRenderAsync(soft.square.net.WebApi.Modules.Content.Core.PostAggregate.Post post, soft.square.net.DynamicFields.Rendering.Model.RenderContent content,
+        string culture, CancellationToken ct);
+}

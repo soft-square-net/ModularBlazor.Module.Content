@@ -17,7 +17,7 @@ using soft.square.net.WebApi.SharedKernel;
 
 namespace soft.square.net.WebApi.Modules.Content.Web.Configurations;
 
-public static class ServiceConfigs
+public static partial class ServiceConfigs
 {
     /// <summary>
     /// Everything the module registers, in the module's own container (never the host's): settings, data access, the
@@ -77,7 +77,13 @@ public static class ServiceConfigs
         services.AddScoped<IFeedCommitObserver, LivePostPublisher>();
         services.AddScoped<ILiveScopeResolver, PostLiveScopeResolver>();
 
+        // Module.Seo's keyword links and related posts on every rendered page (SeoLinking.cs), when its package is referenced.
+        AddSeoLinking(services);
+
         services.AddMediatorSourceGen();
         return services;
     }
+
+    /// <summary>Implemented in SeoLinking.cs, which is compiled only with the Seo.Linking.Rendering package (SeoLinkingRenderingVersion).</summary>
+    static partial void AddSeoLinking(IServiceCollection services);
 }

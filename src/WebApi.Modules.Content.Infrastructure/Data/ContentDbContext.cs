@@ -73,6 +73,7 @@ public sealed class ContentDbContext : TenantDbContext
     public DbSet<ContentItem> Contents => Set<ContentItem>();
     public DbSet<ContentRevision> ContentRevisions => Set<ContentRevision>();
     public DbSet<PostContent> PostContents => Set<PostContent>();
+    public DbSet<PostBodyBackup> PostBodyBackups => Set<PostBodyBackup>();
     public DbSet<PostSlug> PostSlugs => Set<PostSlug>();
     public DbSet<PostCategory> PostCategories => Set<PostCategory>();
     public DbSet<PostAddress> PostAddresses => Set<PostAddress>();
@@ -102,6 +103,10 @@ public sealed class ContentDbContext : TenantDbContext
             modelBuilder.Entity<ContentItem>().Property(c => c.ValuesJson).HasColumnType("NCLOB");
             modelBuilder.Entity<ContentRevision>().Property(r => r.ValuesJson).HasColumnType("NCLOB");
             modelBuilder.Entity<Pipeline>().Property(p => p.DefinitionJson).HasColumnType("NCLOB");
+            foreach (var json in new[] { nameof(PostBodyBackup.ContentsJson), nameof(PostBodyBackup.DocumentJson), nameof(PostBodyBackup.PublishedDocumentJson),
+                         nameof(PostBodyBackup.PublishedPinsJson), nameof(PostBodyBackup.Body), nameof(PostBodyBackup.PublishedBody),
+                         nameof(PostBodyBackup.TranslationsJson), nameof(PostBodyBackup.PublishedTranslationsJson), nameof(PostBodyBackup.CreatedJson) })
+                modelBuilder.Entity<PostBodyBackup>().Property(json).HasColumnType("NCLOB");
 
             // Oracle stores '' as NULL, and a post's body may be empty (a document-only post): the column takes NULL, and EF
             // reads it into the post's nullable backing field, so Body reads back as "". The model's other required strings

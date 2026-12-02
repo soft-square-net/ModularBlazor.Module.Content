@@ -31,6 +31,18 @@
                       IncludeAssets="runtime; build; native; contentfiles; analyzers; buildtransitive" />
   </ItemGroup>
 
+  <!--
+    Module.Seo's keyword links and related posts on rendered pages (Configurations/SeoLinking.cs) need
+    soft.square.net.Seo.Linking.Rendering, which is not on the feed yet: set SeoLinkingRenderingVersion in
+    Directory.Build.props once it is published. Until then the file is left out and pages render without keyword links.
+  -->
+  <ItemGroup Condition="'$(SeoLinkingRenderingVersion)' != ''">
+    <PackageReference Include="soft.square.net.Seo.Linking.Rendering" Version="$(SeoLinkingRenderingVersion)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(SeoLinkingRenderingVersion)' == ''">
+    <Compile Remove="Configurations\SeoLinking.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\WebApi.Modules.Content.UseCases\WebApi.Modules.Content.UseCases.csproj" />
     <ProjectReference Include="..\WebApi.Modules.Content.Infrastructure\WebApi.Modules.Content.Infrastructure.csproj" />

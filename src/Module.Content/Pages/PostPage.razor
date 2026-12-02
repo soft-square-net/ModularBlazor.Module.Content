@@ -238,24 +238,42 @@
     </section>
 
     <section class="mud-paper mud-elevation-1 ct-card ct-goto" tabindex="-1" @ref="_itemsRef">
-      <h2 class="mud-typography mud-typography-h6">@L["Content items"]</h2>
+      <h2 class="mud-typography mud-typography-h6">@L["Body"]</h2>
       @if (_post.Contents.Count == 0)
       {
         <p class="mud-typography mud-typography-body2 ct-muted">@L["This post uses no content items."]</p>
       }
       else
       {
-        <ul class="ct-items">
-          @foreach (var item in _post.Contents.OrderBy(c => c.Order))
+        @if (BodyOutline.Tree(Outline).Count == 0)
+        {
+          <p class="mud-typography mud-typography-body2 ct-muted">@L["Nothing is placed in the post's body: place a content from the tray."]</p>
+        }
+        <ul class="ct-items ct-outline" role="tree" aria-label="@L["Body outline"]">
+          @foreach (var node in BodyOutline.Tree(Outline))
           {
-            <li class="ct-goto" tabindex="-1" @ref="_itemRefs[item.NodeId]">
-              <a href="contents/items/@item.ContentId"><strong dir="auto">@(string.IsNullOrWhiteSpace(item.Title) ? item.NodeId : item.Title)</strong></a>
-              <span class="ct-chip">@StageName(item.Stage)</span>
-              <span class="ct-muted">@item.FieldKey · @(item.AssigneeId is { } who ? L["Assignee: {0}", Person(who)] : L["not assigned"])</span>
-              @if (item.Archived) { <span class="ct-chip">@L["Archived"]</span> }
-            </li>
+            @OutlineNode(node)
           }
         </ul>
+        @if (BodyOutline.Tray(Outline) is { Count: > 0 } tray)
+        {
+          <h3 class="mud-typography mud-typography-subtitle1">@L["Tray"]</h3>
+          <p class="mud-typography mud-typography-body2 ct-muted">@L["Contents this post uses that are not in its body. They are kept, never published, and can be placed again."]</p>
+          <ul class="ct-items ct-tray">
+            @foreach (var entry in tray)
+            {
+              var item = ContentOf(entry.Id);
+              <li class="ct-goto" tabindex="-1" @ref="_itemRefs[item.NodeId]">
+                @ItemLine(item)
+                @if (Actions.EditValues)
+                {
+                  <button type="button" class="mud-button-root mud-button-text mud-button-primary mud-button-small" disabled="@Busy"
+                          @onclick="() => ReshapeAsync(BodyOutline.Place(Outline, entry.Id))">@L["Place in the body"]</button>
+                }
+              </li>
+            }
+          </ul>
+        }
       }
       @if (Actions.AddContent)
       {
@@ -287,6 +305,21 @@
             }
             else
             {
+              @if (BodyOutline.Containers(Outline) is { Count: > 0 } containers)
+              {
+                <div class="mud-input-control ct-inline">
+                  <label class="mud-input-label" for="ct-new-where">@L["Where"]</label>
+                  <div class="mud-input-wrapper mud-input-wrapper--select">
+                    <select id="ct-new-where" class="mud-input-slot" value="@(_newParent?.ToString() ?? "")" @onchange="WhereChangedAsync">
+                      <option value="">@L["The top of the post"]</option>
+                      @foreach (var (container, depth) in containers)
+                      {
+                        <option value="@container.Id">@(new string('·', (depth - 1) * 2))@ItemTitle(ContentOf(container.Id))</option>
+                      }
+                    </select>
+                  </div>
+                </div>
+              }
               <div class="mud-input-control ct-inline">
                 <label class="mud-input-label" for="ct-new-kind">@L["Content kind"]</label>
                 <div class="mud-input-wrapper mud-input-wrapper--select">
@@ -527,6 +560,84 @@
     await LoadAsync();
   }
 
+  // ------------------------------------------------------------ Body outline and tray
+
+  /// <summary>The post's contents as the outline reads them (reading order, each with its container or in the tray).</summary>
+  private IReadOnlyList<BodyOutline.Item> Outline =>
+    _post is null ? [] : [.. _post.Contents.OrderBy(c => c.Order).Select(c => new BodyOutline.Item(c.ContentId, c.FieldKey, c.Required, c.Parent, c.InTray))];
+
+  private PostContentDto ContentOf(Guid id) => _post!.Contents.First(c => c.ContentId == id);
+
+  private string ItemTitle(PostContentDto item) => string.IsNullOrWhiteSpace(item.Title) ? BlockName(item.FieldKey, null) : item.Title;
+
+  /// <summary>Folded containers (by content id): their contents are hidden in the outline.</summary>
+  private readonly HashSet<Guid> _folded = [];
+
+  private void ToggleFold(Guid id)
+  {
+    if (!_folded.Remove(id)) _folded.Add(id);
+  }
+
+  private RenderFragment ItemLine(PostContentDto item) => __builder =>
+  {
+    <a href="contents/items/@item.ContentId"><strong dir="auto">@ItemTitle(item)</strong></a>
+    <span class="ct-chip">@StageName(item.Stage)</span>
+    <span class="ct-muted">@BlockName(item.FieldKey, null) · @(item.AssigneeId is { } who ? L["Assignee: {0}", Person(who)] : L["not assigned"])</span>
+    @if (item.Archived) { <span class="ct-chip">@L["Archived"]</span> }
+  };
+
+  /// <summary>One row of the outline: fold (a body or section), the content, its moves, and what it holds.</summary>
+  private RenderFragment OutlineNode(BodyOutline.Node node) => __builder =>
+  {
+    var item = ContentOf(node.Item.Id);
+    var folded = _folded.Contains(node.Item.Id);
+    <li class="ct-goto ct-outline-node" tabindex="-1" role="treeitem" aria-expanded="@(node.IsContainer ? (!folded).ToString().ToLowerInvariant() : null)" @ref="_itemRefs[item.NodeId]">
+      <div class="ct-outline-row">
+        @if (node.IsContainer)
+        {
+          <button type="button" class="mud-button-root mud-icon-button mud-button-small" aria-label="@(folded ? L["Unfold"] : L["Fold"])"
+                  @onclick="() => ToggleFold(node.Item.Id)">@(folded ? "▸" : "▾")</button>
+        }
+        @ItemLine(item)
+        @if (Actions.EditValues)
+        {
+          <span class="ct-row-actions ct-outline-moves">
+            <button type="button" class="mud-button-root mud-button-text mud-button-small" disabled="@Busy" title="@L["Move up"]" aria-label="@L["Move up"]"
+                    @onclick="() => ReshapeAsync(BodyOutline.MoveUp(Outline, node.Item.Id))">↑</button>
+            <button type="button" class="mud-button-root mud-button-text mud-button-small" disabled="@Busy" title="@L["Move down"]" aria-label="@L["Move down"]"
+                    @onclick="() => ReshapeAsync(BodyOutline.MoveDown(Outline, node.Item.Id))">↓</button>
+            <button type="button" class="mud-button-root mud-button-text mud-button-small" disabled="@Busy" title="@L["Into the section above"]" aria-label="@L["Into the section above"]"
+                    @onclick="() => ReshapeAsync(BodyOutline.Indent(Outline, node.Item.Id))">→</button>
+            <button type="button" class="mud-button-root mud-button-text mud-button-small" disabled="@Busy" title="@L["Out of its section"]" aria-label="@L["Out of its section"]"
+                    @onclick="() => ReshapeAsync(BodyOutline.Outdent(Outline, node.Item.Id))">←</button>
+            <button type="button" class="mud-button-root mud-button-text mud-button-small" disabled="@Busy"
+                    @onclick="() => ReshapeAsync(BodyOutline.ToTray(Outline, node.Item.Id))">@L["To the tray"]</button>
+          </span>
+        }
+      </div>
+      @if (node.Children.Count > 0 && !folded)
+      {
+        <ul class="ct-items ct-outline" role="group">
+          @foreach (var child in node.Children)
+          {
+            @OutlineNode(child)
+          }
+        </ul>
+      }
+    </li>
+  };
+
+  /// <summary>Saves a new shape of the outline (PUT /posts/{id}/contents); unchanged shapes are not sent.</summary>
+  private async Task ReshapeAsync(IReadOnlyList<BodyOutline.Item> next)
+  {
+    if (_post is null || next.SequenceEqual(Outline)) return;
+    await StepAsync((c, v) => c.ReorderPostContentsAsync(Id, new PostContentOrder
+    {
+      Version = v,
+      Contents = [.. next.Select(i => new ContentRef { ContentId = i.Id, Required = i.Required, Parent = i.Parent, InTray = i.InTray })],
+    }), "Saved.");
+  }
+
   // ------------------------------------------------------------ New content
 
   /// <summary>A block the post's kind takes, as the "New content" form offers it.</summary>
@@ -537,11 +648,15 @@
 
   private bool _adding;
   private bool _newRequired = true;
+  /// <summary>The body or section the new content goes in (null: the top of the post).</summary>
+  private Guid? _newParent;
   private string _newKind = "";
   private List<BlockChoice>? _blocks;
   private string? _blocksError;
 
-  private bool IsFull(BlockChoice choice) => BlockKinds.IsFull(choice.Block, _post!.Contents.Select(c => c.FieldKey));
+  /// <summary>Whether the place chosen holds as many of this block as it takes (counted among what sits right in it).</summary>
+  private bool IsFull(BlockChoice choice) =>
+    BlockKinds.IsFull(choice.Block, _post!.Contents.Where(c => !c.InTray && c.Parent == _newParent).Select(c => c.FieldKey));
 
   private string ChoiceName(BlockChoice choice) =>
     choice.NeedsParts ? L["{0} (needs parts that cannot be added here)", choice.Name]
@@ -555,14 +670,36 @@
     _blocksError = null;
     _newKind = "";
     _newRequired = true;
+    _newParent = null;
   }
 
-  /// <summary>Opens the form and reads what the post's kind takes, at the version the post's values are made with.</summary>
+  /// <summary>Another place for the new content: the kinds offered are what that body or section takes.</summary>
+  private async Task WhereChangedAsync(ChangeEventArgs e)
+  {
+    _newParent = Guid.TryParse(e.Value?.ToString(), out var id) ? id : null;
+    _newKind = "";
+    await ReadChoicesAsync();
+  }
+
+  /// <summary>
+  /// Opens the form, in the post's body when it has one, and reads what that place takes: the body's or section's allowed
+  /// fields, or at the top the post's kind's, at the versions they are made with.
+  /// </summary>
   private async Task OpenNewContentAsync()
   {
     if (_post is null) return;
-    var (id, kind, version) = (_post.Id, _post.Document.SchemaId, _post.Document.SchemaVersion);
     _adding = true;
+    _newParent = BodyOutline.Body(Outline)?.Id;
+    await ReadChoicesAsync();
+  }
+
+  private async Task ReadChoicesAsync()
+  {
+    if (_post is null) return;
+    var holder = _newParent is { } parent ? _post.Contents.FirstOrDefault(c => c.ContentId == parent) : null;
+    var (id, kind, version) = holder is null
+      ? (_post.Id, _post.Document.SchemaId, _post.Document.SchemaVersion)
+      : (_post.Id, holder.FieldKey, holder.FieldVersion);
     _blocks = null;
     _blocksError = null;
     StateHasChanged();
@@ -603,6 +740,7 @@
         PostId = post.Id,
         PostVersion = post.Version,
         Required = _newRequired,
+        Parent = _newParent,
         Values = new PostNode
         {
           NodeId = "",

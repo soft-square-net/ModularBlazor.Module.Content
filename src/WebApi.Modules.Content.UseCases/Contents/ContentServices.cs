@@ -79,11 +79,22 @@ public sealed class PostContents(IContentStore store)
     public static PostDocument Working(Post post, IEnumerable<Guid> order, IReadOnlyDictionary<Guid, ContentItem> contents) =>
         PostComposition.Working(post.Root, order, contents);
 
+    /// <summary>The working document of the post from its root and these contents, as this tree.</summary>
+    public static PostDocument Working(Post post, IEnumerable<ContentRef> tree, IReadOnlyDictionary<Guid, ContentItem> contents) =>
+        PostComposition.Working(post.Root, tree, contents);
+
+    /// <summary>
+    /// Checks the tree against the contents' fields: only a body or a section (<see cref="BodyTree.IsContainer"/>) holds
+    /// other contents.
+    /// </summary>
+    public static void RequireTree(IReadOnlyList<ContentRef> tree, IReadOnlyDictionary<Guid, ContentItem> contents) =>
+        BodyTree.Validate(tree, id => contents.TryGetValue(id, out var c) && BodyTree.IsContainer(c.FieldKey));
+
     /// <summary>Refreshes the post's working document from its contents' current revisions.</summary>
     public async Task RecomposeAsync(Post post, CancellationToken ct)
     {
         var contents = await LoadAsync(post, ct);
-        post.Recompose(Working(post, post.Contents.Select(c => c.ContentId), contents));
+        post.Recompose(Working(post, post.Contents.Select(c => c.ToRef()), contents));
     }
 
     /// <summary>The plan for publishing now: every content with an accepted revision, pinned to it.</summary>
@@ -167,7 +178,8 @@ public sealed class PostEditors(PostAccess access, IOptions<ContentOptions> opti
 /// A whole-document edit of a post (today's editor, <c>PUT /posts/{id}</c>) made into shared contents: the root goes to the
 /// post; each child is matched to the post's contents by node id. A changed one gets a new revision (only a content made for
 /// this post: a shared one is edited in the library), a new one becomes a content of this post, a missing one is detached
-/// (it stays in the library).
+/// (it stays in the library). A body or a section (<see cref="BodyTree"/>) is split too: each node it holds is a content
+/// sitting in it. The tray is not part of the document and stays as it is.
 /// </summary>
 public sealed class PostDocumentSplit(IContentStore store, PostContents postContents, ContentPipelines pipelines)
 {
@@ -182,29 +194,44 @@ public sealed class PostDocumentSplit(IContentStore store, PostContents postCont
         var contents = new Dictionary<Guid, ContentItem>(existing);
         var order = new List<ContentRef>();
 
-        foreach (var child in document.Children ?? [])
+        void Walk(IEnumerable<PostNode> nodes, Guid? parent)
         {
-            if (child.NodeId is { Length: > 0 } nodeId && byNode.TryGetValue(nodeId, out var content))
+            foreach (var child in nodes)
             {
-                if (Changed(content, child))
+                // A body or a section is split: what it holds becomes contents of their own, sitting in it.
+                var container = BodyTree.IsContainer(child.SchemaId);
+                var own = container ? child with { Children = [] } : child;
+                Guid id;
+                if (child.NodeId is { Length: > 0 } nodeId && byNode.TryGetValue(nodeId, out var content))
                 {
-                    if (content.OriginPostId != post.StablePublicId)
-                        throw new DomainException($"Content '{nodeId}' is shared from another post or the library: edit it in the library.");
-                    content.Edit(actor, child, ContentPipelines.StageOf(pipeline, content), now);
+                    if (Changed(content, own))
+                    {
+                        if (content.OriginPostId != post.StablePublicId)
+                            throw new DomainException($"Content '{nodeId}' is shared from another post or the library: edit it in the library.");
+                        content.Edit(actor, own, ContentPipelines.StageOf(pipeline, content), now);
+                    }
+                    id = content.Id;
+                    order.Add(new ContentRef(id, links.TryGetValue(id, out var link) ? link.Required : true, parent));
                 }
-                order.Add(new ContentRef(content.Id, links[content.Id].Required));
-            }
-            else
-            {
-                var created = ContentItem.Create(actor, post.PressId, post.PrimaryCategoryId, post.StablePublicId, child, pipeline.StartStage, now);
-                store.Add(created);
-                contents[created.Id] = created;
-                order.Add(new ContentRef(created.Id));
+                else
+                {
+                    var created = ContentItem.Create(actor, post.PressId, post.PrimaryCategoryId, post.StablePublicId, own, pipeline.StartStage, now);
+                    store.Add(created);
+                    contents[created.Id] = created;
+                    id = created.Id;
+                    order.Add(new ContentRef(id, Parent: parent));
+                }
+                if (container) Walk(child.Children ?? [], id);
             }
         }
+        Walk(document.Children ?? [], null);
+        // The tray is not in the document: it stays as it is, unless the document now places one of its contents.
+        var placed = order.Select(o => o.ContentId).ToHashSet();
+        order.AddRange(post.Contents.Where(c => c.InTray && !placed.Contains(c.ContentId)).Select(c => c.ToRef()));
+        PostContents.RequireTree(order, contents);
         PostComposition.RequireUniqueNodes(order.Select(o => contents[o.ContentId]));
         var root = document with { Children = [] };
-        return new PostChange(title, body, PostComposition.Working(root, order.Select(o => o.ContentId), contents), order);
+        return new PostChange(title, body, PostComposition.Working(root, order, contents), order);
     }
 
     /// <summary>For a new post: every child of its document becomes one of its contents.</summary>
@@ -213,11 +240,26 @@ public sealed class PostDocumentSplit(IContentStore store, PostContents postCont
     {
         if (document is not { Children.Count: > 0 }) return (document, null, []);
         var pipeline = await pipelines.CurrentAsync(ct);
-        var created = document.Children.Select(child => ContentItem.Create(actor, pressId, categoryId, postPublicId, child, pipeline.StartStage, now)).ToList();
+        var created = new List<ContentItem>();
+        var order = new List<ContentRef>();
+        void Walk(IEnumerable<PostNode> nodes, Guid? parent)
+        {
+            foreach (var child in nodes)
+            {
+                var container = BodyTree.IsContainer(child.SchemaId);
+                var content = ContentItem.Create(actor, pressId, categoryId, postPublicId, container ? child with { Children = [] } : child,
+                    pipeline.StartStage, now);
+                created.Add(content);
+                order.Add(new ContentRef(content.Id, Parent: parent));
+                if (container) Walk(child.Children ?? [], content.Id);
+            }
+        }
+        Walk(document.Children, null);
         PostComposition.RequireUniqueNodes(created);
         var contents = created.ToDictionary(c => c.Id);
+        PostContents.RequireTree(order, contents);
         var root = document with { Children = [] };
-        return (PostComposition.Working(root, created.Select(c => c.Id), contents), created.Select(c => new ContentRef(c.Id)).ToList(), created);
+        return (PostComposition.Working(root, order, contents), order, created);
     }
 
     private static bool Changed(ContentItem content, PostNode node) =>

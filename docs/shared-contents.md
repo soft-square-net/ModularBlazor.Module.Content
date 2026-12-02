@@ -82,6 +82,42 @@ lock: each unsplit post's top-level children become contents (revision 1, same n
 contents are accepted and pinned; approved and awaiting-re-approval ones wait at the Desk; the rest start in the start stage (`assigned`).
 Published snapshots are untouched. It writes no feed events.
 
+## The body tree
+
+SEO phase 2 (Module.Seo `docs/rollout.md`, wave 6a): a post holds **one body** (`block.body`) with its blocks and sections
+(`block.section`), plus its lead and related fields.
+
+- Every node of the tree is a content of the post. A `post_contents` row says which body or section it sits in
+  (`ParentId`; null at the top) or that it is in the post's **tray** (`InTray`). `Order` stays the reading order over the
+  whole tree, a parent before what it holds, the tray last.
+- A container's own content holds only its own values. The documents (working and published) are assembled as a tree; the
+  tray is left out of both and is never required to publish.
+- `PUT /posts/{id}/contents/order` takes the whole shape (`parent`, `inTray` per content). Attaching or creating a content
+  takes a `parent` (and an `index` among what it holds) or `inTray`. Detaching a section puts what it held in its place.
+- A whole-document edit splits bodies and sections too: each node they hold becomes a content sitting in them. The tray
+  stays as it was.
+- A container is `block.body`, `block.section`, or a tenant's copy keyed under them (`block.body.long`, `block.section-faq`).
+
+The post page shows the **body outline**: sections fold, contents move up and down, into the section above and out of
+their section, and go to the tray and back. "New content" asks where the content goes and offers only the fields that place
+allows (the body's or section's child rules; at the top, the kind's).
+
+### The body migration
+
+`POST /body-migration?dryRun=true|false` (content.manage, tenant-wide) wraps each post's top contents in a new
+`block.body` made for the post. The old plain body text (`Post.Body`, never part of the document) becomes the body's first
+paragraph (`block.paragraph`, value `text`), and its translations move with it. Readers get the same text, now rendered
+and checked like any other value.
+
+- The new contents follow the post's state, as the split of shared contents did. A scheduled or published post gets them
+  accepted and pinned to revision 1, and its published document and pins are wrapped the same way.
+- It leaves out legacy posts (no kind), posts not split yet, and posts that already have a body at their top. Running it
+  again changes nothing.
+- One `post_body_backups` row per wrapped post keeps what it was. `POST /body-migration/revert` puts back every post nobody
+  changed since (same version) and removes the contents it made unless another post uses them. A reverted post is not
+  wrapped again.
+- It is an admin step, not a startup step: run it once the tenant's post kinds allow `block.body`.
+
 ## Not yet
 
 - Translations stay per post (overlays on the working document); per-content translations come with the designer.

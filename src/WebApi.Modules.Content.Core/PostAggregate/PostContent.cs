@@ -23,10 +23,29 @@ public sealed class PostContent : EntityBase<int>
     /// <summary>A required content must be accepted before the post is published; an optional one is left out until it is.</summary>
     public bool Required { get; internal set; }
     public int? PinnedRevision { get; internal set; }
+
+    /// <summary>
+    /// The content this one sits in (a body or a section of the same post: <see cref="BodyTree"/>); null at the top of the
+    /// post. <see cref="Order"/> stays the post's reading order over the whole tree (a parent before what it holds).
+    /// </summary>
+    public Guid? ParentId { get; internal set; }
+
+    /// <summary>
+    /// In the post's tray: used by the post but not placed in it (taken out of the body, or not placed yet). Not part of
+    /// the documents, never required to publish, never in a container and holding nothing.
+    /// </summary>
+    public bool InTray { get; internal set; }
+
+    /// <summary>This reference as the post's commands take it.</summary>
+    public ContentRef ToRef() => new(ContentId, Required, ParentId, InTray);
 }
 
-/// <summary>What a post's contents should be, in order (an attach, detach, reorder, or a whole-document edit).</summary>
-public sealed record ContentRef(Guid ContentId, bool Required = true);
+/// <summary>
+/// What a post's contents should be, in reading order (an attach, detach, reorder, or a whole-document edit): each one's
+/// container (<see cref="Parent"/>, a body or section listed before it; null: the top of the post) or the tray
+/// (<see cref="InTray"/>).
+/// </summary>
+public sealed record ContentRef(Guid ContentId, bool Required = true, Guid? Parent = null, bool InTray = false);
 
 /// <summary>What a publication goes live with: the accepted revision of each content, and the document assembled from them.</summary>
 public sealed record PublishPlan(IReadOnlyDictionary<Guid, int> Pins, PostDocument Document);

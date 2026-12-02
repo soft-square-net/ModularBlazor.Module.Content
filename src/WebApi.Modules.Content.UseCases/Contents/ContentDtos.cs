@@ -48,4 +48,11 @@ public sealed record ContentHistoryDto(DateTimeOffset At, string Actor, string A
 /// </summary>
 public sealed record PostContentDto(Guid ContentId, int Order, bool Required, int? PinnedRevision, string NodeId, string FieldKey,
     int FieldVersion, string Stage, string? SectionId, string? AssigneeId, int Revision, int? AcceptedRevision, string? ReviewNote,
-    int Version, bool Archived, bool Drift, Guid? UnitId, string Title, DateTimeOffset? DueAt, ContentLockDto? Lock);
+    int Version, bool Archived, bool Drift, Guid? UnitId, string Title, DateTimeOffset? DueAt, ContentLockDto? Lock)
+{
+    /// <summary>The body or section of the post it sits in (a content id); null at the top of the post or in the tray.</summary>
+    public Guid? Parent { get; init; }
+
+    /// <summary>In the post's tray: used by the post, not placed in its body (left out of its documents).</summary>
+    public bool InTray { get; init; }
+}

@@ -100,7 +100,10 @@ public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<Co
             ? PostDocument.FromLegacy(title, body)
             : JsonSerializer.Deserialize<PostDocument>(json, Json) ?? throw new InvalidOperationException(invalidMessage);
 
-    private static PostContentDto ToDto(PostContent link, ContentItem? c, ContentLockDto? held) => c is null
+    private static PostContentDto ToDto(PostContent link, ContentItem? c, ContentLockDto? held) =>
+        ToDtoCore(link, c, held) with { Parent = link.ParentId, InTray = link.InTray };
+
+    private static PostContentDto ToDtoCore(PostContent link, ContentItem? c, ContentLockDto? held) => c is null
         ? new(link.ContentId, link.Order, link.Required, link.PinnedRevision, "", "", 0, "", null, null, 0, null, null, 0, true, false, null, "",
             null, null)
         : new(link.ContentId, link.Order, link.Required, link.PinnedRevision, c.NodeId, c.FieldKey, c.FieldVersion, c.Stage, c.SectionId,

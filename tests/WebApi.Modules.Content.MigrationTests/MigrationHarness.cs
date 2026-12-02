@@ -44,6 +44,9 @@ namespace soft.square.net.WebApi.Modules.Content.MigrationTests;
 /// <item>the data step of <c>ExistingNewsKeepSlugs</c>: a tenant that already published news gets an explicit
 /// <c>{urlPrefix}/{slug}</c> pattern for news, a tenant with only unpublished news (or other kinds) gets none; down removes
 /// only the seeded row an admin did not change;</item>
+/// <item>the body migration (<c>BodyTree</c>'s data step, run by <see cref="BodyMigrationRunner"/>): a post's top contents
+/// and its old body text go into one new body, its contents become a tree on this engine; a second run changes nothing;
+/// the revert puts the post back and removes the contents it made;</item>
 /// <item>every migration's Down runs (down to an empty schema), and every Up again.</item>
 /// </list>
 /// Without Docker the database tests are skipped.
@@ -250,6 +253,9 @@ public abstract class MigrationHarness
         // 5f. Tenants that already published news keep their slug addresses (opt in to dated ones).
         await ExistingNewsAsync(connection);
 
+        // 5g. The body migration: wrap, again (nothing), revert.
+        await BodyTreeAsync(connection);
+
         // 6. Every Down, then every Up again.
         await using (var context = Context(connection))
         {
@@ -257,6 +263,70 @@ public abstract class MigrationHarness
             (await context.Database.GetAppliedMigrationsAsync(Ct)).ShouldBeEmpty();
             await context.Database.MigrateAsync(Ct);
             (await context.Database.GetPendingMigrationsAsync(Ct)).ShouldBeEmpty();
+        }
+    }
+
+    private async Task BodyTreeAsync(string connection)
+    {
+        const string tenant = "bodies";
+        int postId;
+        Guid first, second;
+        await using (var context = Context(connection, tenant))
+        {
+            var politics = await context.Categories.IgnoreQueryFilters().AsNoTracking().FirstAsync(c => c.Id == "politics", Ct);
+            static PostNode Paragraph(string id, string text) => new(id, PostKinds.News, "block.paragraph", 1,
+                JsonSerializer.SerializeToElement(new { text }), JsonSerializer.SerializeToElement(new { }), []);
+            var a = ContentItem.Create("owner-1", politics.PressId, politics.Id, null, Paragraph("p1", "First"), "assigned", Now);
+            var b = ContentItem.Create("owner-1", politics.PressId, politics.Id, null, Paragraph("p2", "Second"), "assigned", Now);
+            context.Contents.AddRange(a, b);
+            var root = PostDocument.NewRoot(PostKinds.News, 3, hasHeadline: true, "Wrapped");
+            var document = PostComposition.Working(root, [a.Id, b.Id], new Dictionary<Guid, ContentItem> { [a.Id] = a, [b.Id] = b });
+            var post = Post.Create("owner-1", politics, "Wrapped", "The old body", Now, PostKinds.News, document, [new ContentRef(a.Id), new ContentRef(b.Id)]);
+            context.Add(post);
+            await context.SaveChangesAsync(Ct);
+            (postId, first, second) = (post.Id, a.Id, b.Id);
+        }
+
+        await using (var context = Context(connection, tenant))
+        {
+            var dry = await BodyMigrationRunner.MigrateAsync(context, Now, dryRun: true, Ct);
+            dry.Posts.ShouldBe([postId]);
+            (await context.PostBodyBackups.CountAsync(Ct)).ShouldBe(0);
+            (await BodyMigrationRunner.MigrateAsync(context, Now, dryRun: false, Ct)).Posts.ShouldBe([postId]);
+        }
+        await using (var context = Context(connection, tenant))
+        {
+            var post = await context.Posts.AsNoTracking().Include(p => p.ContentLinks).SingleAsync(p => p.Id == postId, Ct);
+            post.Body.ShouldBe("");
+            var links = post.Contents;
+            links.Count.ShouldBe(4);
+            var body = links[0];
+            body.ParentId.ShouldBeNull();
+            links.Skip(1).ShouldAllBe(l => l.ParentId == body.ContentId);
+            links.Select(l => l.ContentId).Skip(2).ShouldBe([first, second]);
+            var made = await context.Contents.AsNoTracking().Where(c => c.Id == body.ContentId || c.Id == links[1].ContentId).ToListAsync(Ct);
+            made.Single(c => c.Id == body.ContentId).FieldKey.ShouldBe("block.body");
+            made.Single(c => c.Id == links[1].ContentId).Node.Content.GetProperty("text").GetString().ShouldBe("The old body");
+            var working = post.Working;
+            working.Children.ShouldHaveSingleItem().SchemaId.ShouldBe("block.body");
+            working.Children[0].Children.Select(c => c.NodeId).ShouldBe(["body-text", "p1", "p2"]);
+            (await context.PostBodyBackups.AsNoTracking().SingleAsync(Ct)).PostId.ShouldBe(postId);
+            // Again: nothing to do.
+            (await BodyMigrationRunner.MigrateAsync(context, Now, dryRun: false, Ct)).Changed.ShouldBe(0);
+        }
+        await using (var context = Context(connection, tenant))
+            (await BodyMigrationRunner.RevertAsync(context, Now, Ct)).Posts.ShouldBe([postId]);
+        await using (var context = Context(connection, tenant))
+        {
+            var post = await context.Posts.AsNoTracking().Include(p => p.ContentLinks).SingleAsync(p => p.Id == postId, Ct);
+            post.Body.ShouldBe("The old body");
+            post.Contents.Select(l => l.ContentId).ShouldBe([first, second]);
+            post.Contents.ShouldAllBe(l => l.ParentId == null && !l.InTray);
+            post.Working.Children.Select(c => c.NodeId).ShouldBe(["p1", "p2"]);
+            (await context.Contents.CountAsync(Ct)).ShouldBe(2);
+            (await context.PostBodyBackups.AsNoTracking().SingleAsync(Ct)).RevertedAt.ShouldNotBeNull();
+            // A reverted post is not wrapped again by a later run.
+            (await BodyMigrationRunner.MigrateAsync(context, Now, dryRun: false, Ct)).Changed.ShouldBe(0);
         }
     }
 

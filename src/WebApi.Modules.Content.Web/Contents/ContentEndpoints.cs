@@ -5,7 +5,7 @@ namespace soft.square.net.WebApi.Modules.Content.Web.Contents;
 
 /// <summary>The body of <see cref="Create"/>. Its name is the OpenAPI schema name: keep it stable.</summary>
 public sealed record NewContent(string? CategoryId, PostNode Values, string? SectionId = null, string? AssigneeId = null,
-    int? PostId = null, int? PostVersion = null, int? Index = null, bool Required = true);
+    int? PostId = null, int? PostVersion = null, int? Index = null, bool Required = true, Guid? Parent = null, bool InTray = false);
 
 /// <summary>The body of <see cref="Edit"/>.</summary>
 public sealed record ContentEdit(int Version, PostNode Values);
@@ -53,7 +53,7 @@ public sealed class Create : IEndpoint
 {
     public static RouteHandlerBuilder Map(IEndpointRouteBuilder app) =>
         app.MapPost("/contents", async Task<Results<Created<ContentDetail>, ProblemHttpResult>> (NewContent r, ISender sender, CancellationToken ct) =>
-            (await sender.Send(new CreateContentCommand(r.CategoryId, r.Values, r.SectionId, r.AssigneeId, r.PostId, r.PostVersion, r.Index, r.Required), ct))
+            (await sender.Send(new CreateContentCommand(r.CategoryId, r.Values, r.SectionId, r.AssigneeId, r.PostId, r.PostVersion, r.Index, r.Required, r.Parent, r.InTray), ct))
                 .ToCreatedResult(c => $"contents/{c.Id}"))
             .RequirePermission(ContentPermissions.Author)
             .WithName("Content_CreateContent");
