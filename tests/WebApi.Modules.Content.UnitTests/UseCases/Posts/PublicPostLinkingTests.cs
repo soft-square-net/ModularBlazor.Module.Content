@@ -174,7 +174,7 @@ public class PublicPostLinkingTests
         Assert.Equal(JsonValueKind.Array, concept.GetProperty("sameAs").ValueKind);
         Assert.Equal(JsonValueKind.Array, concept.GetProperty("from").ValueKind);
         var linking = now.GetProperty("linking");
-        Assert.Equal(3, linking.GetProperty("perPost").GetInt32());
+        Assert.Equal(3, linking.GetProperty("maxLinks").GetInt32());
         Assert.Equal("/tags", linking.GetProperty("tagPrefix").GetString());
     }
 
@@ -204,31 +204,33 @@ public class PublicPostLinkingTests
     }
 
     [Fact]
-    public void The_linking_settings_are_read_from_the_policys_keywordLinks_section()
+    public void The_linking_settings_are_read_from_the_policys_linking_section()
     {
         var policy = JsonSerializer.SerializeToElement(new
         {
             version = 7,
             rules = Array.Empty<object>(),
-            keywordLinks = new { enabled = false, perPost = 4, rel = "nofollow", tagPrefix = "/tag", concepts = new[] { "keywords", "about" } }
+            linking = new { enabled = false, maxLinks = 4, rel = "nofollow", tagPrefix = "/tag", concepts = new[] { "keywords", "about" } }
         });
 
         var linking = GatewayKeywordLinking.Read(policy);
 
         Assert.NotNull(linking);
         Assert.False(linking.Enabled);
-        Assert.Equal(4, linking.PerPost);
+        Assert.Equal(4, linking.MaxLinks);
         Assert.Equal("nofollow", linking.Rel);
         Assert.Equal("/tag", linking.TagPrefix);
         Assert.Equal(["keywords", "about"], linking.Concepts);
         Assert.Equal(7, linking.PolicyVersion);
-        // A policy of phase 1 has no such section: nothing to carry.
+        // 0 is "no links", not "not set".
+        Assert.Equal(0, GatewayKeywordLinking.Read(JsonSerializer.SerializeToElement(new { linking = new { maxLinks = 0 } }))!.MaxLinks);
+        // A Module.Seo older than the section: nothing to carry.
         Assert.Null(GatewayKeywordLinking.Read(JsonSerializer.SerializeToElement(new { version = 3, rules = Array.Empty<object>() })));
-        // Only what is set: on by default, no number, no rel, no tag pages.
-        var bare = GatewayKeywordLinking.Read(JsonSerializer.SerializeToElement(new { keywordLinks = new { } }));
+        // Only what is set: on by default, the starter number, no rel, no tag pages.
+        var bare = GatewayKeywordLinking.Read(JsonSerializer.SerializeToElement(new { linking = new { } }));
         Assert.NotNull(bare);
         Assert.True(bare.Enabled);
-        Assert.Equal(0, bare.PerPost);
+        Assert.Equal(GatewayKeywordLinking.StarterMaxLinks, bare.MaxLinks);
         Assert.Null(bare.Rel);
         Assert.Null(bare.TagPrefix);
         Assert.Empty(bare.Concepts);

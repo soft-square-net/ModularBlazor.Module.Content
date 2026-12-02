@@ -22,12 +22,12 @@ public sealed record PostConcept(string Id, string Slug, IReadOnlyList<ConceptNa
 public sealed record ConceptNames(string Language, string Name, IReadOnlyList<string> Alternates);
 
 /// <summary>
-/// The tenant's keyword-link settings, from Module.Seo's policy: whether keyword links are on, how many per post (0: the
-/// policy sets no number), the
-/// <c>rel</c> of links that leave the site, the tag pages' path prefix (none: link the concept's first <c>sameAs</c>), the
-/// kinds of concepts linked (<c>keywords</c>, <c>about</c>, <c>mentions</c>; empty: all) and the policy version they come from.
+/// The tenant's keyword-link settings, from Module.Seo's policy (its <c>linking</c> section, the names Module.Seo uses):
+/// whether keyword links are on, the most links per post (<see cref="MaxLinks"/>; 0: none), the <c>rel</c> of links that
+/// leave the site, the tag pages' path prefix (none: link the concept's first <c>sameAs</c>), the kinds of concepts linked
+/// (<c>keywords</c>, <c>about</c>, <c>mentions</c>; empty: all) and the policy version they come from.
 /// </summary>
-public sealed record KeywordLinking(bool Enabled, int PerPost, string? Rel, string? TagPrefix, IReadOnlyList<string> Concepts, int? PolicyVersion);
+public sealed record KeywordLinking(bool Enabled, int MaxLinks, string? Rel, string? TagPrefix, IReadOnlyList<string> Concepts, int? PolicyVersion);
 
 /// <summary>
 /// The concepts with these ids (Keywords), as <see cref="PostConcept"/>s without <see cref="PostConcept.From"/>; retired

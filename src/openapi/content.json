@@ -3352,7 +3352,7 @@
       "KeywordLinking": {
         "required": [
           "enabled",
-          "perPost",
+          "maxLinks",
           "rel",
           "tagPrefix",
           "concepts",
@@ -3363,7 +3363,7 @@
           "enabled": {
             "type": "boolean"
           },
-          "perPost": {
+          "maxLinks": {
             "type": "integer",
             "format": "int32"
           },

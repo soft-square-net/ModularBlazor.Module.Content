@@ -6554,8 +6554,8 @@ namespace soft.square.net.WebApi.Modules.Content.Client
         [System.Text.Json.Serialization.JsonPropertyName("enabled")]
         public bool Enabled { get; set; } = default!;
 
-        [System.Text.Json.Serialization.JsonPropertyName("perPost")]
-        public int PerPost { get; set; } = default!;
+        [System.Text.Json.Serialization.JsonPropertyName("maxLinks")]
+        public int MaxLinks { get; set; } = default!;
 
         [System.Text.Json.Serialization.JsonPropertyName("rel")]
         public string? Rel { get; set; } = default!;

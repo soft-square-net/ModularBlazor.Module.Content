@@ -102,9 +102,10 @@ public sealed class GatewayPostConcepts(RenderGateway gateway, IMemoryCache cach
 
 /// <summary>
 /// The keyword-link settings of the tenant's SEO policy: <c>GET /api/seo/policy</c> through <see cref="RenderGateway"/>,
-/// its <c>keywordLinks</c> section (<c>enabled</c>, <c>perPost</c>, <c>rel</c>, <c>tagPrefix</c>, <c>concepts</c>) and
-/// <c>version</c>. Null when Module.Seo is not installed (the gateway has no such route), the policy has no such section
-/// yet, or it does not answer. Kept <see cref="Lifetime"/> per tenant, a "none" too.
+/// its <c>linking</c> section (<c>enabled</c>, <c>maxLinks</c>, <c>rel</c>, <c>tagPrefix</c>; <c>concepts</c> when the
+/// policy names which kinds to link) and <c>version</c>. Module.Seo always sends the section (its starter values for a
+/// policy saved before it existed); null when Module.Seo is not installed (the gateway has no such route), is older than
+/// the section, or does not answer. Kept <see cref="Lifetime"/> per tenant, a "none" too.
 /// </summary>
 public sealed class GatewayKeywordLinking(RenderGateway gateway, IMemoryCache cache, ILogger<GatewayKeywordLinking> log) : IKeywordLinkingSource
 {
@@ -139,14 +140,18 @@ public sealed class GatewayKeywordLinking(RenderGateway gateway, IMemoryCache ca
         return linking;
     }
 
-    /// <summary>The settings in a policy (<c>PolicyDto</c>); null when it has no <c>keywordLinks</c> section.</summary>
+    /// <summary>Module.Seo's starter number of keyword links per post, for a <c>linking</c> section that leaves it out.</summary>
+    public const int StarterMaxLinks = 10;
+
+    /// <summary>The settings in a policy (<c>PolicyDto</c>); null when it has no <c>linking</c> section.</summary>
     public static KeywordLinking? Read(JsonElement policy)
     {
-        if (policy.ValueKind != JsonValueKind.Object || !policy.TryGetProperty("keywordLinks", out var links)
+        if (policy.ValueKind != JsonValueKind.Object || !policy.TryGetProperty("linking", out var links)
             || links.ValueKind != JsonValueKind.Object) return null;
         var enabled = !links.TryGetProperty("enabled", out var on) || on.ValueKind != JsonValueKind.False;
-        var perPost = links.TryGetProperty("perPost", out var n) && n.TryGetInt32(out var count) ? Math.Max(count, 0) : 0;
-        return new KeywordLinking(enabled, perPost, Text(links, "rel"), Text(links, "tagPrefix"),
+        // 0 means no links (not "not set"); left out, Module.Seo's starter number.
+        var maxLinks = links.TryGetProperty("maxLinks", out var n) && n.TryGetInt32(out var count) ? Math.Max(count, 0) : StarterMaxLinks;
+        return new KeywordLinking(enabled, maxLinks, Text(links, "rel"), Text(links, "tagPrefix"),
             links.TryGetProperty("concepts", out var kinds) && kinds.ValueKind == JsonValueKind.Array
                 ? [.. kinds.EnumerateArray().Where(k => k.ValueKind == JsonValueKind.String).Select(k => k.GetString()!).Where(k => k.Length > 0)]
                 : [],
