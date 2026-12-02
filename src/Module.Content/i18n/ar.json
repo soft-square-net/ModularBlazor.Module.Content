@@ -289,5 +289,19 @@
   "The URL pattern of {0} is {1}.": "نمط عنوان {0} هو {1}.",
   "URL pattern: {0}": "نمط العنوان: {0}",
   "Address when published": "العنوان عند النشر",
-  "Address when next published": "العنوان عند النشر التالي"
+  "Address when next published": "العنوان عند النشر التالي",
+  "Body outline": "مخطط المتن",
+  "Nothing is placed in the post's body: place a content from the tray.": "لم يوضع شيء في متن المنشور: ضع محتوى من الدرج.",
+  "Tray": "الدرج",
+  "Contents this post uses that are not in its body. They are kept, never published, and can be placed again.": "محتويات يستخدمها هذا المنشور وليست في متنه. تبقى محفوظة، ولا تُنشر، ويمكن وضعها مرة أخرى.",
+  "Place in the body": "ضعه في المتن",
+  "Where": "المكان",
+  "The top of the post": "أعلى المنشور",
+  "Unfold": "توسيع",
+  "Fold": "طيّ",
+  "Move up": "إلى الأعلى",
+  "Move down": "إلى الأسفل",
+  "Into the section above": "داخل القسم الذي فوقه",
+  "Out of its section": "خارج قسمه",
+  "To the tray": "إلى الدرج"
 }

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
@@ -131,6 +132,14 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
         if (await children.LinksAsync(post, content, PublishedSnapshotChain(culture), o.SiteBaseUrl, working, ct) is { } links)
             sources = sources with { Links = links };
         var page = Page(post, culture, original, liveLanguages, amp, working);
+        foreach (var extras in services.GetService<IEnumerable<IPostRenderExtras>>() ?? [])
+        {
+            try { await extras.BeforeRenderAsync(post, content, culture, ct); }
+            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                log.LogWarning(e, "{Extras} failed before the render of post {Post}; the page renders without it", extras.GetType().Name, post.Id);
+            }
+        }
         var rendered = await renderer.RenderAsync(new DisplayRenderRequest(content, catalog, ask.Display, ask.Device, culture,
             RenderMode.Page, sources, page, Preview: working));
         var html = rendered.Document(new DocumentOptions(o.StylesheetList(), string.IsNullOrEmpty(o.AmpCss) ? null : o.AmpCss));

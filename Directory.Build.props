@@ -21,6 +21,11 @@
     <!-- The Organization service's contracts (IUnitDirectory / HttpUnitDirectory, UnitScopes, the org.* event records). -->
     <OrganizationPackagesVersion>1.0.0-preview.1</OrganizationPackagesVersion>
     <!-- DynamicFields' display renderer (web and AMP, the page's head and JSON-LD): the post render endpoints. -->
-    <DynamicFieldsRenderingVersion>1.0.0-preview.1</DynamicFieldsRenderingVersion>
+    <DynamicFieldsRenderingVersion>1.0.0-preview.2</DynamicFieldsRenderingVersion>
+    <!--
+      Module.Seo's keyword links and related posts in rendered pages (Seo PR #10). Empty while the package is not on the
+      feed: the Web project then leaves its wiring out. Set to its first published version (1.0.0-preview.1, once tagged).
+    -->
+    <SeoLinkingRenderingVersion Condition="'$(SeoLinkingRenderingVersion)' == ''"></SeoLinkingRenderingVersion>
   </PropertyGroup>
 </Project>

@@ -17,6 +17,7 @@
     <Compile Include="..\..\src\Module.Content\BodyTranslation.cs" Link="Client\BodyTranslation.cs" />
     <Compile Include="..\..\src\Module.Content\SeoPanelHost.cs" Link="Client\SeoPanelHost.cs" />
     <Compile Include="..\..\src\Module.Content\UrlPatternPreview.cs" Link="Client\UrlPatternPreview.cs" />
+    <Compile Include="..\..\src\Module.Content\BodyOutline.cs" Link="Client\BodyOutline.cs" />
   </ItemGroup>
 
 </Project>

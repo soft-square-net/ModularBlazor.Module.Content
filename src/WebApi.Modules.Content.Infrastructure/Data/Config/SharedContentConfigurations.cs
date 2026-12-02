@@ -85,6 +85,20 @@ public sealed class PostContentConfiguration : IEntityTypeConfiguration<PostCont
     }
 }
 
+/// <summary>What the body migration needs to revert a post (one row per post it wrapped).</summary>
+public sealed class PostBodyBackupConfiguration : IEntityTypeConfiguration<PostBodyBackup>
+{
+    public void Configure(EntityTypeBuilder<PostBodyBackup> b)
+    {
+        b.ToTable("post_body_backups");
+        b.Ignore(x => x.Contents);
+        b.Ignore(x => x.Created);
+        b.Ignore(x => x.IsReverted);
+        b.Property(x => x.TenantId).HasMaxLength(64);
+        b.HasIndex(x => new { x.TenantId, x.PostId }).IsUnique();
+    }
+}
+
 public sealed class PostSlugConfiguration : IEntityTypeConfiguration<PostSlug>
 {
     public void Configure(EntityTypeBuilder<PostSlug> s)

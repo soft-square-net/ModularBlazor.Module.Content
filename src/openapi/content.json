@@ -187,6 +187,57 @@
         }
       }
     },
+    "/api/content/body-migration": {
+      "post": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Wrap each post's top-level contents in one block.body (the old body text first). dryRun=true only reports.",
+        "operationId": "Content_MigratePostBodies",
+        "parameters": [
+          {
+            "name": "dryRun",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodyMigrationReport"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content/body-migration/revert": {
+      "post": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Revert the body migration for every wrapped post nobody changed since.",
+        "operationId": "Content_RevertPostBodies",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodyMigrationReport"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/content/public": {
       "get": {
         "tags": [
@@ -226,6 +277,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PublishedPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1971,16 +2032,6 @@
               }
             }
           },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
           "422": {
             "description": "Unprocessable Entity",
             "content": {
@@ -2628,6 +2679,43 @@
           }
         }
       },
+      "BodyMigrationReport": {
+        "required": [
+          "dryRun",
+          "changed",
+          "left",
+          "posts",
+          "leftPosts"
+        ],
+        "type": "object",
+        "properties": {
+          "dryRun": {
+            "type": "boolean"
+          },
+          "changed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "left": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "posts": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "leftPosts": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        }
+      },
       "CategoryDto": {
         "required": [
           "id",
@@ -3038,6 +3126,17 @@
           "required": {
             "type": "boolean",
             "default": true
+          },
+          "parent": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "inTray": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -3348,7 +3447,7 @@
           }
         }
       },
-      "JsonElement": { },
+      "JsonElement": {},
       "KeywordLinking": {
         "required": [
           "enabled",
@@ -3493,6 +3592,17 @@
           "required": {
             "type": "boolean",
             "default": true
+          },
+          "parent": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "inTray": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -3836,6 +3946,17 @@
           "required": {
             "type": "boolean",
             "default": true
+          },
+          "parent": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "inTray": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -3860,7 +3981,9 @@
           "unitId",
           "title",
           "dueAt",
-          "lock"
+          "lock",
+          "inTray",
+          "parent"
         ],
         "type": "object",
         "properties": {
@@ -3960,6 +4083,16 @@
                 "$ref": "#/components/schemas/ContentLockDto"
               }
             ]
+          },
+          "parent": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "inTray": {
+            "type": "boolean"
           }
         }
       },
@@ -4484,7 +4617,7 @@
           "content": {
             "$ref": "#/components/schemas/JsonElement"
           },
-          "style": { }
+          "style": {}
         }
       },
       "PostSlugsEdit": {

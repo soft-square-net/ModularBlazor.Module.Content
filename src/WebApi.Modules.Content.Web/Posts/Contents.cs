@@ -5,9 +5,9 @@ using soft.square.net.WebApi.Modules.Content.UseCases.Posts;
 namespace soft.square.net.WebApi.Modules.Content.Web.Posts;
 
 /// <summary>The body of <see cref="AttachContent"/>. Its name is the OpenAPI schema name: keep it stable.</summary>
-public sealed record PostContentAttachment(int Version, Guid ContentId, int? Index = null, bool Required = true);
+public sealed record PostContentAttachment(int Version, Guid ContentId, int? Index = null, bool Required = true, Guid? Parent = null, bool InTray = false);
 
-/// <summary>The body of <see cref="ReorderContents"/>: every content of the post once, in the new order.</summary>
+/// <summary>The body of <see cref="ReorderContents"/>: every content of the post once, in the new order, each with its body or section (<c>parent</c>) or in the tray (<c>inTray</c>).</summary>
 public sealed record PostContentOrder(int Version, IReadOnlyList<ContentRef> Contents);
 
 /// <summary>The body of <see cref="SetSlugs"/>: culture → slug.</summary>
@@ -20,7 +20,7 @@ public sealed class AttachContent : IPostEndpoint
 
     public static RouteHandlerBuilder Map(IEndpointRouteBuilder posts, string resourceSegment) =>
         posts.MapPost("/{id:int}/contents", async (int id, PostContentAttachment r, ISender sender, CancellationToken ct) =>
-            (await sender.Send(new AttachPostContentCommand(id, r.Version, r.ContentId, r.Index, r.Required), ct)).ToOkResult());
+            (await sender.Send(new AttachPostContentCommand(id, r.Version, r.ContentId, r.Index, r.Required, r.Parent, r.InTray), ct)).ToOkResult());
 }
 
 /// <summary>DELETE /posts/{id}/contents/{contentId}?version=: stop using a content (it stays in the library).</summary>

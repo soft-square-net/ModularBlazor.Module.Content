@@ -30,7 +30,8 @@ public sealed class PostContentEditing(IContentStore store, PostContents postCon
             if (content.IsArchived) return Result.Conflict($"Content {wanted.ContentId} is archived: it cannot be used by another post.");
         }
         PostComposition.RequireUniqueNodes(next.Select(n => contents[n.ContentId]));
-        var working = PostContents.Working(post, next.Select(n => n.ContentId), contents);
+        PostContents.RequireTree(next, contents);
+        var working = PostContents.Working(post, next, contents);
         post.Edit(role.Value, access.Me, access.Now, editors.EditWindow, new PostChange(Document: working, Contents: next, Slugs: slugs));
         return Result.Success();
     }
@@ -43,22 +44,30 @@ public sealed class PostContentEditing(IContentStore store, PostContents postCon
     };
 }
 
-/// <summary>Use a content of the library in a post, at <see cref="Index"/> (the end by default).</summary>
-public sealed record AttachPostContentCommand(int Id, int Version, Guid ContentId, int? Index, bool Required = true) : ICommand<Result<PostDetail>>;
+/// <summary>
+/// Use a content of the library in a post, at <see cref="Index"/> (the end by default) among what <see cref="Parent"/>
+/// holds (a body or section of the post; none: the top), or in its tray (<see cref="InTray"/>).
+/// </summary>
+public sealed record AttachPostContentCommand(int Id, int Version, Guid ContentId, int? Index, bool Required = true, Guid? Parent = null,
+    bool InTray = false) : ICommand<Result<PostDetail>>;
 
 public sealed class AttachPostContentHandler(PostChanges changes, PostContentEditing editing) : ICommandHandler<AttachPostContentCommand, Result<PostDetail>>
 {
     public async ValueTask<Result<PostDetail>> Handle(AttachPostContentCommand command, CancellationToken ct) =>
         await changes.ChangeAsync(command.Id, command.Version, post =>
         {
-            var next = post.Contents.Select(c => new ContentRef(c.ContentId, c.Required)).ToList();
+            var next = post.Contents.Select(c => c.ToRef()).ToList();
             if (next.Any(c => c.ContentId == command.ContentId)) return Task.FromResult(Result.Conflict("The post already uses this content."));
-            next.Insert(Math.Clamp(command.Index ?? next.Count, 0, next.Count), new ContentRef(command.ContentId, command.Required));
+            var parent = command.InTray ? null : command.Parent;
+            next.Insert(PostContentTree.InsertAt(next, parent, command.Index), new ContentRef(command.ContentId, command.Required, parent, command.InTray));
             return editing.EditAsync(post, next, null, null, ct);
         }, ct);
 }
 
-/// <summary>Stop using a content in a post (it stays in the library).</summary>
+/// <summary>
+/// Stop using a content in a post (it stays in the library). What sat in it (a body or a section) takes its place in its
+/// container.
+/// </summary>
 public sealed record DetachPostContentCommand(int Id, int Version, Guid ContentId) : ICommand<Result<PostDetail>>;
 
 public sealed class DetachPostContentHandler(PostChanges changes, PostContentEditing editing) : ICommandHandler<DetachPostContentCommand, Result<PostDetail>>
@@ -66,15 +75,18 @@ public sealed class DetachPostContentHandler(PostChanges changes, PostContentEdi
     public async ValueTask<Result<PostDetail>> Handle(DetachPostContentCommand command, CancellationToken ct) =>
         await changes.ChangeAsync(command.Id, command.Version, post =>
         {
-            var next = post.Contents.Where(c => c.ContentId != command.ContentId).Select(c => new ContentRef(c.ContentId, c.Required)).ToList();
-            if (next.Count == post.ContentLinks.Count) return Task.FromResult(Result.NotFound("The post does not use this content."));
+            var gone = post.Contents.FirstOrDefault(c => c.ContentId == command.ContentId);
+            var next = post.Contents.Where(c => c.ContentId != command.ContentId)
+                .Select(c => gone is not null && c.ParentId == command.ContentId ? c.ToRef() with { Parent = gone.ParentId } : c.ToRef()).ToList();
+            if (gone is null) return Task.FromResult(Result.NotFound("The post does not use this content."));
             return editing.EditAsync(post, next, null, null, ct);
         }, ct);
 }
 
 /// <summary>
-/// Put a post's contents in a new reading order: <see cref="Contents"/> lists every one of them once (a content's
-/// <c>Required</c> flag may change with it).
+/// Put a post's contents in a new reading order and shape (the body outline): <see cref="Contents"/> lists every one of
+/// them once, each with the body or section it sits in (listed before it) or in the tray; a content's <c>Required</c>
+/// flag may change with it.
 /// </summary>
 public sealed record ReorderPostContentsCommand(int Id, int Version, IReadOnlyList<ContentRef> Contents) : ICommand<Result<PostDetail>>;
 
@@ -106,7 +118,46 @@ public sealed class SetPostSlugsHandler(PostChanges changes, PostContentEditing 
             foreach (var (culture, slug) in slugs)
                 if (await store.SlugOwnerAsync(culture, slug, post.Id, ct) is { } other)
                     return Result.Conflict($"Post {other} already has the slug '{slug}' in '{culture}'.");
-            var current = post.Contents.Select(c => new ContentRef(c.ContentId, c.Required)).ToList();
+            var current = post.Contents.Select(c => c.ToRef()).ToList();
             return await editing.EditAsync(post, current, slugs, null, ct);
         }, ct);
+}
+
+/// <summary>Where a new content goes in a post's reading order.</summary>
+public static class PostContentTree
+{
+    /// <summary>
+    /// The reading-order index for a new content at <paramref name="index"/> among what <paramref name="parent"/> holds
+    /// (the top of the post when null; the end when no index): before that sibling, or after the last one and all it holds.
+    /// The tray's contents stay at the end of the reading order.
+    /// </summary>
+    public static int InsertAt(IReadOnlyList<ContentRef> order, Guid? parent, int? index)
+    {
+        var byId = order.ToDictionary(o => o.ContentId);
+        bool Within(ContentRef c)
+        {
+            if (c.InTray) return false;
+            if (parent is null) return true;
+            for (var at = c.Parent; at is not null; at = byId.TryGetValue(at.Value, out var up) ? up.Parent : null)
+                if (at == parent) return true;
+            return false;
+        }
+        var position = 0;
+        if (parent is { } p)
+        {
+            position = order.ToList().FindIndex(o => o.ContentId == p) + 1;
+            if (position == 0) throw new DomainException("The body or section is not one of the post's contents.");
+        }
+        var siblings = 0;
+        while (position < order.Count && Within(order[position]))
+        {
+            if (order[position].Parent == parent)
+            {
+                if (index is { } i && siblings == i) return position;
+                siblings++;
+            }
+            position++;
+        }
+        return position;
+    }
 }

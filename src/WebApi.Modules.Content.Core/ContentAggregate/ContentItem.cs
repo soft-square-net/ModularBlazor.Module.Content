@@ -109,6 +109,10 @@ public sealed class ContentItem : AggregateRoot<Guid>, ITenantOwned
     /// <summary>The current values as a document node.</summary>
     public PostNode Node => ReadNode(ValuesJson);
 
+    /// <summary>The values of one of its revisions held in memory (a content made in this unit of work), or null.</summary>
+    public PostNode? RevisionNode(int revision) =>
+        _revisions.FirstOrDefault(r => r.Revision == revision) is { } kept ? ReadNode(kept.ValuesJson) : null;
+
     public static PostNode ReadNode(string json) =>
         JsonSerializer.Deserialize<PostNode>(json, PostJson.Options) ?? throw new DomainException("A content has invalid values.");
 
@@ -160,6 +164,17 @@ public sealed class ContentItem : AggregateRoot<Guid>, ITenantOwned
         content.Record("system", "migrated", now, $"from post {post.Id}");
         content.TakeEvents();
         return content;
+    }
+
+    /// <summary>
+    /// The body migration's second revision of a content it made (<see cref="BodyMigration"/>): the working text when it
+    /// differs from the live one. The stage, the accepted revision and the feed do not change.
+    /// </summary>
+    internal void MigrateRevision(PostNode values, DateTimeOffset now)
+    {
+        SetValues(CreatedBy, values, now);
+        Record("system", "migrated", now, $"revision {Revision}");
+        TakeEvents();
     }
 
     /// <summary>

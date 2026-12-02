@@ -722,6 +722,72 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                     b.ToTable("content_post_addresses", (string)null);
                 });
 
+            modelBuilder.Entity("soft.square.net.WebApi.Modules.Content.Core.PostAggregate.PostBodyBackup", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("NUMBER(10)");
+
+                    OraclePropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Body")
+                        .HasColumnType("NCLOB");
+
+                    b.Property<string>("ContentsJson")
+                        .IsRequired()
+                        .HasColumnType("NCLOB");
+
+                    b.Property<string>("CreatedJson")
+                        .IsRequired()
+                        .HasColumnType("NCLOB");
+
+                    b.Property<string>("DocumentJson")
+                        .IsRequired()
+                        .HasColumnType("NCLOB");
+
+                    b.Property<DateTimeOffset>("MigratedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
+
+                    b.Property<int>("PostId")
+                        .HasColumnType("NUMBER(10)");
+
+                    b.Property<int>("PostVersion")
+                        .HasColumnType("NUMBER(10)");
+
+                    b.Property<string>("PublishedBody")
+                        .HasColumnType("NCLOB");
+
+                    b.Property<string>("PublishedDocumentJson")
+                        .HasColumnType("NCLOB");
+
+                    b.Property<string>("PublishedPinsJson")
+                        .HasColumnType("NCLOB");
+
+                    b.Property<string>("PublishedTranslationsJson")
+                        .HasColumnType("NCLOB");
+
+                    b.Property<DateTimeOffset?>("RevertedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
+
+                    b.Property<string>("TenantId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)");
+
+                    b.Property<string>("TranslationsJson")
+                        .IsRequired()
+                        .HasColumnType("NCLOB");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "PostId")
+                        .IsUnique();
+
+                    b.ToTable("content_post_body_backups", (string)null);
+                });
+
             modelBuilder.Entity("soft.square.net.WebApi.Modules.Content.Core.PostAggregate.PostCategory", b =>
                 {
                     b.Property<int>("Id")
@@ -759,8 +825,14 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                     b.Property<Guid>("ContentId")
                         .HasColumnType("RAW(16)");
 
+                    b.Property<bool>("InTray")
+                        .HasColumnType("BOOLEAN");
+
                     b.Property<int>("Order")
                         .HasColumnType("NUMBER(10)");
+
+                    b.Property<Guid?>("ParentId")
+                        .HasColumnType("RAW(16)");
 
                     b.Property<int?>("PinnedRevision")
                         .HasColumnType("NUMBER(10)");

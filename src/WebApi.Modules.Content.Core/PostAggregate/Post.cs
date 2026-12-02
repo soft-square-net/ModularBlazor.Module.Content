@@ -378,6 +378,57 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         ContentsSplit = true;
     }
 
+    /// <summary>
+    /// The body migration (<c>BodyMigration</c>): the post now uses <paramref name="contents"/> as given (a new body first,
+    /// holding what was at the top), its documents are the ones assembled from them, and its old plain body text, now the
+    /// body's first paragraph, is cleared. No new version and no feed events: readers get the same text.
+    /// </summary>
+    public void WrapBody(IReadOnlyList<ContentRef> contents, IReadOnlyDictionary<Guid, int> pins, PostDocument working,
+        PostDocument? published, IReadOnlyList<PublishedPin>? publishedPins, IReadOnlyList<PostTranslation> translations,
+        IReadOnlyList<PostTranslation> publishedTranslations)
+    {
+        BodyTree.Validate(contents, _ => true);
+        KeepLinks(contents.Select((c, i) => new PostBodyBackup.Link(c.ContentId, i, c.Required && !c.InTray,
+            pins.TryGetValue(c.ContentId, out var pin) ? pin : null, c.Parent, c.InTray)).ToList());
+        SetDocument(working);
+        if (published is not null) PublishedDocumentJson = JsonSerializer.Serialize(published, PostJson.Options);
+        if (publishedPins is not null) PublishedPinsJson = JsonSerializer.Serialize(publishedPins, PostJson.Options);
+        _body = "";
+        if (PublishedBody is not null) PublishedBody = "";
+        TranslationsJson = JsonSerializer.Serialize(translations, PostJson.Options);
+        if (PublishedTranslationsJson is not null) PublishedTranslationsJson = JsonSerializer.Serialize(publishedTranslations, PostJson.Options);
+    }
+
+    /// <summary>The body migration's revert: the post's contents, documents and plain body as they were before it.</summary>
+    public void RestoreBeforeBody(IReadOnlyList<PostBodyBackup.Link> contents, string documentJson, string? publishedDocumentJson,
+        string? publishedPinsJson, string body, string? publishedBody, string translationsJson, string? publishedTranslationsJson)
+    {
+        TranslationsJson = translationsJson;
+        PublishedTranslationsJson = publishedTranslationsJson;
+        KeepLinks(contents);
+        DocumentJson = documentJson;
+        PublishedDocumentJson = publishedDocumentJson;
+        PublishedPinsJson = publishedPinsJson;
+        _body = body;
+        PublishedBody = publishedBody;
+    }
+
+    /// <summary>The post's content rows become exactly these (rows of the same content are updated in place).</summary>
+    private void KeepLinks(IReadOnlyList<PostBodyBackup.Link> links)
+    {
+        foreach (var gone in _contents.Where(c => links.All(l => l.ContentId != c.ContentId)).ToList()) _contents.Remove(gone);
+        foreach (var link in links)
+        {
+            var row = _contents.FirstOrDefault(c => c.ContentId == link.ContentId);
+            if (row is null) _contents.Add(row = new PostContent(link.ContentId, link.Order, link.Required));
+            row.Order = link.Order;
+            row.Required = link.Required;
+            row.PinnedRevision = link.PinnedRevision;
+            row.ParentId = link.ParentId;
+            row.InTray = link.InTray;
+        }
+    }
+
     /// <summary>For the migration's tests and fixtures: marks a post as stored before the split.</summary>
     public void MarkUnsplit() => ContentsSplit = false;
 
@@ -1057,7 +1108,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     private IReadOnlyDictionary<Guid, int> RequirePins(IReadOnlyDictionary<Guid, int>? pins)
     {
         pins ??= new Dictionary<Guid, int>();
-        var missing = _contents.Count(c => c.Required && !pins.ContainsKey(c.ContentId));
+        var missing = _contents.Count(c => c.Required && !c.InTray && !pins.ContainsKey(c.ContentId));
         if (missing > 0)
             throw new DomainException(missing == 1
                 ? "A required content of this Post is not accepted yet."
@@ -1084,6 +1135,8 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     {
         if (contents.Select(c => c.ContentId).Distinct().Count() != contents.Count) throw new DomainException("A Post uses a content once.");
         if (contents.Count > MaxContents) throw new DomainException($"A Post uses at most {MaxContents} contents.");
+        // The tree's shape (which contents are containers is checked where the contents are loaded).
+        BodyTree.Validate(contents, _ => true);
         foreach (var gone in _contents.Where(c => contents.All(n => n.ContentId != c.ContentId)).ToList())
         {
             _contents.Remove(gone);
@@ -1095,13 +1148,16 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
             var existing = _contents.FirstOrDefault(c => c.ContentId == wanted.ContentId);
             if (existing is null)
             {
-                _contents.Add(new PostContent(wanted.ContentId, i, wanted.Required));
+                _contents.Add(new PostContent(wanted.ContentId, i, wanted.Required && !wanted.InTray)
+                    { ParentId = wanted.Parent, InTray = wanted.InTray });
                 _feed.Add((FeedEventTypes.ContentAttached, wanted.ContentId, null));
             }
             else
             {
                 existing.Order = i;
-                existing.Required = wanted.Required;
+                existing.Required = wanted.Required && !wanted.InTray;
+                existing.ParentId = wanted.Parent;
+                existing.InTray = wanted.InTray;
             }
         }
     }

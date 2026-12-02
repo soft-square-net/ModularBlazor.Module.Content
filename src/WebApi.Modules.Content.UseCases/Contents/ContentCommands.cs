@@ -35,7 +35,8 @@ public sealed class ContentChanges(IContentStore store, ContentAccess access, Co
 /// While the workflow owns assignment, naming a first <see cref="AssigneeId"/> needs <c>content.unit.assign</c>.
 /// </summary>
 public sealed record CreateContentCommand(string? CategoryId, PostNode Values, string? SectionId = null, string? AssigneeId = null,
-    int? PostId = null, int? PostVersion = null, int? Index = null, bool Required = true) : ICommand<Result<ContentDetail>>;
+    int? PostId = null, int? PostVersion = null, int? Index = null, bool Required = true, Guid? Parent = null, bool InTray = false)
+    : ICommand<Result<ContentDetail>>;
 
 public sealed class CreateContentHandler(IReadRepository<Category> categories, IRepository<Post> posts, IContentStore store,
     ContentAccess access, ContentPipelines pipelines, PostContentEditing editing, ContentDetails details, AssignmentRights rights)
@@ -71,8 +72,9 @@ public sealed class CreateContentHandler(IReadRepository<Category> categories, I
         store.Add(content);
         if (post is not null)
         {
-            var next = post.Contents.Select(c => new ContentRef(c.ContentId, c.Required)).ToList();
-            next.Insert(Math.Clamp(command.Index ?? next.Count, 0, next.Count), new ContentRef(content.Id, command.Required));
+            var next = post.Contents.Select(c => c.ToRef()).ToList();
+            var parent = command.InTray ? null : command.Parent;
+            next.Insert(PostContentTree.InsertAt(next, parent, command.Index), new ContentRef(content.Id, command.Required, parent, command.InTray));
             var attached = await editing.EditAsync(post, next, null, new Dictionary<Guid, ContentItem> { [content.Id] = content }, ct);
             if (!attached.IsSuccess) return attached.As<ContentDetail>();
         }
