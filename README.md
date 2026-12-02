@@ -688,6 +688,23 @@ the post, its translations and who may see them, so it hosts the render. The ans
 - Other settings: `Content:Render:SiteName` (`og:site_name`, publisher), `Stylesheets` (comma separated), `AmpCss`,
   `KeywordUrlTemplate` and `TermUrlTemplate` (`{id}`, `{slug}`, `{scheme}`, `{tenant}`; a path goes after the site).
 
+## The SEO panel (Module.Seo)
+
+With Module.Seo installed, its SEO panel shows beside the post page (`/contents/posts/{id}`, a context panel by route).
+The page speaks the panel's page-context contract (Module.Seo `docs/panel.md`, "Hosting without a reference";
+`SeoPanelHost` here):
+
+| Key | Direction | Value |
+| --- | --- | --- |
+| `content.post` | page → panel | The post id |
+| `content.post.version` | page → panel | The version open, set again after every save: the panel reads the post again and checks it |
+| `content.post.culture` | page → panel | The preview's language; none for the language as written |
+| `content.post.dirty` | page → panel | `true` while the title, body, categories or a body translation have unsaved changes (the panel then does not save) |
+| `seo.goto` | panel → page | Focus moves to the value and the page clears the key: `headline` the title field (while the headline is the title, else the kind's values), `body` the body field (a plain body), `slug` the address facts (the page has no slug field), `{node}/{property}` the content item's row (its values are edited on its own page), anything else the kind's values |
+| `seo.saved` | panel → page | The page reads the post again |
+
+The keys are cleared when the page goes. Without Module.Seo nobody reads them, and the page works as before.
+
 ## Branches
 
 Trunk-based: `main` always produces an installable bundle; short-lived `feat/...` and `fix/...` branches; a release
