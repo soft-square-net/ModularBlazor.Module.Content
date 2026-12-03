@@ -109,11 +109,16 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                         .HasMaxLength(64)
                         .HasColumnType("varchar(64)");
 
+                    b.Property<int?>("TermId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
                     b.HasIndex("PressId");
 
                     b.HasIndex("TenantId");
+
+                    b.HasIndex("PressId", "TermId");
 
                     b.ToTable("content_categories", (string)null);
                 });
@@ -179,6 +184,9 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("varchar(64)");
+
+                    b.Property<int?>("CategoryTermId")
+                        .HasColumnType("int");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
@@ -280,6 +288,8 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                     b.HasIndex("AssigneeId");
 
                     b.HasIndex("CategoryId");
+
+                    b.HasIndex("CategoryTermId");
 
                     b.HasIndex("LockExpiresAt");
 
@@ -785,9 +795,14 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                     b.Property<int>("PostId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("TermId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CategoryId");
+
+                    b.HasIndex("TermId");
 
                     b.HasIndex("PostId", "CategoryId")
                         .IsUnique();

@@ -76,10 +76,12 @@ public sealed class ListContentsHandler(IReadRepository<ContentItem> reader, Con
         var places = await access.Posts.WhereAsync(
             [.. Posts.PostAccess.SeeingPermissions, ContentPermissions.Author, ContentPermissions.Review], ct);
         var (presses, categories) = (places.Presses, places.Categories);
+        var terms = Core.PostAggregate.Post.TermIdsIn(categories);
         Expression<Func<ContentItem, bool>> visible = places.Tenant
             ? c => true
             : Posts.UnitFilter.Or<ContentItem>(
-                c => c.CreatedBy == me || c.AssigneeId == me || presses.Contains(c.PressId) || categories.Contains(c.CategoryId),
+                c => c.CreatedBy == me || c.AssigneeId == me || presses.Contains(c.PressId) || categories.Contains(c.CategoryId)
+                     || terms.Contains(c.CategoryTermId),
                 places.Units, c => c.UnitPath);
         var contents = await reader.ListAsync(new ContentListSpec(visible, query with { Take = Math.Clamp(query.Take, 1, MaxTake) }), ct);
         var held = await locks.ViewsAsync(contents ?? [], ct);

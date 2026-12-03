@@ -20,19 +20,19 @@ public sealed class ContentEventPublisher(IIntegrationEvents events)
         events.Publish(ContentEventTypes.PostCreated,
             new PostCreated(post.Id, post.StablePublicId, post.Version, post.PostKind, post.Title, post.OwnerId, post.State.ToString(),
                 post.PressId, post.PrimaryCategoryId, post.Categories, [.. post.Contents.Select(c => c.ContentId)], post.UnitId, post.UnitPath,
-                post.CreatedAt),
+                post.CreatedAt, post.TermIds),
             ContentEventTypes.PostSubject(post.Id), post.UnitPath);
 
     public void CategoriesChanged(Post post, IReadOnlyList<string> previous) =>
         events.Publish(ContentEventTypes.PostCategoriesChanged,
             new PostCategoriesChanged(post.Id, post.StablePublicId, post.Version, post.PressId, post.PrimaryCategoryId, post.Categories, previous,
-                post.UnitId, post.UnitPath),
+                post.UnitId, post.UnitPath, post.TermIds),
             ContentEventTypes.PostSubject(post.Id), post.UnitPath);
 
     public void UnitChanged(Post post, Guid? previous) =>
         events.Publish(ContentEventTypes.PostUnitChanged,
             new PostUnitChanged(post.Id, post.StablePublicId, post.Version, post.PressId, post.PrimaryCategoryId, post.Categories,
-                post.UnitId, post.UnitPath, previous),
+                post.UnitId, post.UnitPath, previous, post.TermIds),
             ContentEventTypes.PostSubject(post.Id), post.UnitPath);
 
     /// <summary>A feed row, mapped one to one (<see cref="ContentEventTypes.OfFeedType"/>); a type without a mapping is skipped.</summary>

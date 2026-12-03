@@ -5,6 +5,7 @@
 @using System.Globalization
 @using System.Text.Json
 @using soft.square.net.ModularBlazor.Abstractions.Users
+@using soft.square.net.ModularBlazor.Abstractions.Lookups
 
 @*
   One post (GET /api/content/posts/{id}): edit it, move it through the workflow (submit, accept, assign, approve,
@@ -176,26 +177,16 @@
         <fieldset class="ct-readonly" disabled="@(!Actions.SaveCategories)">
         <div class="ct-grid">
           <div class="mud-input-control">
-            <label class="mud-input-label" for="ct-primary">@L["Primary category"]</label>
-            <div class="mud-input-wrapper mud-input-wrapper--select">
-              <select id="ct-primary" class="mud-input-slot" @bind="_primary" required>
-                @foreach (var category in PressCategories)
-                {
-                  <option value="@category.Id">@CategoryName(category)</option>
-                }
-              </select>
-            </div>
+            <label class="mud-input-label">@L["Primary category"]</label>
+            <LookupAutocomplete Lookup="content.categories" Parent="@_post.PressId" Disabled="@(!Actions.SaveCategories)"
+                                Value="PrimaryItem" ValueChanged="SetPrimary"
+                                Placeholder="@L["Type to find a category"].Value" />
           </div>
-          <fieldset class="mud-input-control ct-wide">
-            <legend class="mud-input-label">@L["More categories"]</legend>
-            @foreach (var category in PressCategories.Where(c => c.Id != _primary))
-            {
-              <label class="ct-check">
-                <input type="checkbox" checked="@_others.Contains(category.Id)" @onchange="e => ToggleOther(category.Id, e)" />
-                @CategoryName(category)
-              </label>
-            }
-          </fieldset>
+          <div class="mud-input-control ct-wide">
+            <label class="mud-input-label">@L["More categories"]</label>
+            <LookupAutocomplete Lookup="content.categories" Multiple="true" Parent="@_post.PressId" Disabled="@(!Actions.SaveCategories)"
+                                Values="OtherItems" ValuesChanged="SetOthers" Placeholder="@L["Type to find a category"].Value" />
+          </div>
         </div>
         </fieldset>
         @if (Actions.SaveCategories)
@@ -951,16 +942,33 @@
   private static string ValuesOf(PostDetail post) =>
     $"{post.Document.SchemaId}/{post.Document.SchemaVersion}/{JsonSerializer.Serialize(post.Document.Content)}/{JsonSerializer.Serialize(post.Document.Style)}";
 
-  /// <summary>The categories of the post's press (a post's categories are all of its press).</summary>
-  private IEnumerable<CategoryDto> PressCategories =>
-    _post is null ? [] : _categories.Where(c => c.PressId == _post.PressId).OrderBy(c => c.NameEn);
-
   private string CategoryLabel(string id) => _categories.FirstOrDefault(c => c.Id == id) is { } category ? CategoryName(category) : id;
 
-  private void ToggleOther(string id, ChangeEventArgs e)
+  // The lookup's chips, from the ids (named as categories of the post's press); one list while the ids are the same.
+  private LookupItem? PrimaryItem => _primary is { } id ? new LookupItem(id, CategoryLabel(id)) : null;
+
+  private IReadOnlyList<LookupItem> _otherItems = [];
+  private string _otherItemsFor = "";
+
+  private IReadOnlyList<LookupItem> OtherItems
   {
-    if (e.Value is true) _others.Add(id); else _others.Remove(id);
+    get
+    {
+      var ids = _others.Where(o => o != _primary).Order(StringComparer.Ordinal).ToList();
+      var key = string.Join(",", ids);
+      if (key != _otherItemsFor) (_otherItemsFor, _otherItems) = (key, [.. ids.Select(id => new LookupItem(id, CategoryLabel(id)))]);
+      return _otherItems;
+    }
   }
+
+  private void SetPrimary(LookupItem? item)
+  {
+    if (item is null) return; // a post always has a primary category: clearing it keeps the one it has
+    _primary = item.Key;
+    _others.Remove(item.Key);
+  }
+
+  private void SetOthers(IReadOnlyList<LookupItem> items) => _others = [.. items.Select(i => i.Key).Where(k => k != _primary)];
 
   private Task SaveCategoriesAsync() => StepAsync((c, v) => c.SetPostCategoriesAsync(Id, new PostCategories
   {

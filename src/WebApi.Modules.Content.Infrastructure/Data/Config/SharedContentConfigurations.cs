@@ -41,6 +41,7 @@ public sealed class ContentItemConfiguration : IEntityTypeConfiguration<ContentI
         c.HasIndex(x => x.AssigneeId);
         c.HasIndex(x => x.UnitId);
         c.HasIndex(x => x.CategoryId);
+        c.HasIndex(x => x.CategoryTermId);
         c.HasIndex(x => x.UpdatedAt);
         c.HasMany(x => x.Revisions).WithOne().HasForeignKey(r => r.ContentId).OnDelete(DeleteBehavior.Cascade);
         c.Navigation(x => x.Revisions).UsePropertyAccessMode(PropertyAccessMode.Field);

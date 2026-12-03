@@ -12,11 +12,14 @@ public sealed class Add : IEndpoint
             .WithName("Content_AddCategory");
 
     private static async Task<Results<Ok<CategoryDto>, ProblemHttpResult>> HandleAsync(NewCategory category, ISender sender, CancellationToken ct) =>
-        (await sender.Send(new AddCategoryCommand(category.Id, category.PressId, category.NameEn ?? category.Name ?? "", category.NameAr), ct)).ToOkResult();
+        (await sender.Send(new AddCategoryCommand(category.Id, category.PressId, category.NameEn ?? category.Name ?? "", category.NameAr, category.TermId), ct)).ToOkResult();
 }
 
 /// <summary>
 /// The body of <see cref="Add"/>: the English and Arabic names (without an Arabic one it takes the English one).
-/// <see cref="Name"/> is the English name of older clients. Its name is the OpenAPI schema name: keep it stable.
+/// <see cref="Name"/> is the English name of older clients. <see cref="TermId"/>: the Taxonomies term the category stands
+/// for; with it the id may be left out (it is then <c>{pressId}-{termId}</c>). Its name is the OpenAPI schema name: keep it
+/// stable.
 /// </summary>
-public sealed record NewCategory(string Id, string PressId, string? NameEn = null, string? NameAr = null, string? Name = null);
+public sealed record NewCategory(string? Id, string PressId, string? NameEn = null, string? NameAr = null, string? Name = null,
+    int? TermId = null);

@@ -100,18 +100,21 @@ public static class ContentEventTypes
     public static string ContentSubject(Guid contentId) => $"content:{contentId:D}";
 }
 
-/// <summary>Data of <c>content.post-created.v1</c>: the new post (a draft) and how it is filed.</summary>
+/// <summary>
+/// Data of <c>content.post-created.v1</c>: the new post (a draft) and how it is filed. <see cref="TermIds"/>: the Taxonomies
+/// terms of its categories (the primary one's first; a category that is no term has none), as Organization's Sections list them.
+/// </summary>
 public sealed record PostCreated(int PostId, string PublicId, int Version, string PostKind, string Title, string OwnerId, string State,
     string PressId, string PrimaryCategoryId, IReadOnlyList<string> Categories, IReadOnlyList<Guid> Contents, Guid? UnitId, string? UnitPath,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt, IReadOnlyList<int>? TermIds = null);
 
-/// <summary>Data of <c>content.post-categories-changed.v1</c>: the post's categories now (primary first) and before.</summary>
+/// <summary>Data of <c>content.post-categories-changed.v1</c>: the post's categories now (primary first) and before, and the terms of the new ones.</summary>
 public sealed record PostCategoriesChanged(int PostId, string PublicId, int Version, string PressId, string PrimaryCategoryId,
-    IReadOnlyList<string> Categories, IReadOnlyList<string> PreviousCategories, Guid? UnitId, string? UnitPath);
+    IReadOnlyList<string> Categories, IReadOnlyList<string> PreviousCategories, Guid? UnitId, string? UnitPath, IReadOnlyList<int>? TermIds = null);
 
 /// <summary>Data of <c>content.post-unit-changed.v1</c>: the post's unit now (null: none) and before.</summary>
 public sealed record PostUnitChanged(int PostId, string PublicId, int Version, string PressId, string PrimaryCategoryId,
-    IReadOnlyList<string> Categories, Guid? UnitId, string? UnitPath, Guid? PreviousUnitId);
+    IReadOnlyList<string> Categories, Guid? UnitId, string? UnitPath, Guid? PreviousUnitId, IReadOnlyList<int>? TermIds = null);
 
 /// <summary>
 /// Data of the events mapped from the feed (<see cref="ContentEventTypes.OfFeedType"/>): the feed row as <c>GET /events</c>

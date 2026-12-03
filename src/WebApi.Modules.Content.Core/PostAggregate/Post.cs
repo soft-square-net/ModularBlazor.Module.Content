@@ -171,6 +171,30 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         [PrimaryCategoryId, .. _categories.Select(c => c.CategoryId).Where(c => c != PrimaryCategoryId).Distinct().Order(StringComparer.Ordinal)];
 
     /// <summary>
+    /// The Taxonomies term of its primary category, as Organization's Sections list terms; null when that category is no term.
+    /// </summary>
+    public int? PrimaryTermId => _categories.FirstOrDefault(c => c.CategoryId == PrimaryCategoryId)?.TermId;
+
+    /// <summary>The terms of all its categories (see <see cref="PrimaryTermId"/>), the primary one's first.</summary>
+    public IReadOnlyList<int> TermIds =>
+        [.. Categories.Select(id => _categories.FirstOrDefault(c => c.CategoryId == id)?.TermId).OfType<int>().Distinct()];
+
+    /// <summary>
+    /// What a Section's categories or a <c>category:</c> grant may name to cover this post: its category ids and their term
+    /// ids (as text).
+    /// </summary>
+    public IReadOnlyList<string> CategoryKeys => KeysOf(Categories, TermIds.Select(t => (int?)t));
+
+    /// <summary>Category ids and term ids (as text) together: what a Section or a <c>category:</c> grant may name.</summary>
+    public static IReadOnlyList<string> KeysOf(IEnumerable<string> categories, IEnumerable<int?> termIds) =>
+        [.. categories.Concat(termIds.OfType<int>().Select(t => t.ToString(System.Globalization.CultureInfo.InvariantCulture))).Distinct()];
+
+    /// <summary>The term ids among category keys (those that are numbers), for filters on <see cref="PostCategory.TermId"/>.</summary>
+    public static int?[] TermIdsIn(IEnumerable<string> keys) =>
+        [.. keys.Select(k => int.TryParse(k, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var t) ? t : (int?)null)
+            .Where(t => t is not null)];
+
+    /// <summary>
     /// The Organization unit the post belongs to (set by the workflow, <c>content.unit.assign</c>); null when it has none.
     /// </summary>
     public Guid? UnitId { get; private set; }
@@ -178,12 +202,13 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     public string? UnitPath { get; private set; }
 
     /// <summary>
-    /// The grant scopes of this Post: its press, every category, and its unit with all its ancestors (<c>unit:{id}</c>), so
+    /// The grant scopes of this Post: its press, every category and every term of one (<c>category:{termId}</c>, as Shifts
+    /// grants a Section's categories), and its unit with all its ancestors (<c>unit:{id}</c>), so
     /// a grant on any of them covers it.
     /// </summary>
-    public IReadOnlyCollection<string> Scopes => ScopesOf(PressId, Categories, UnitPath);
+    public IReadOnlyCollection<string> Scopes => ScopesOf(PressId, CategoryKeys, UnitPath);
 
-    /// <summary>The scopes of a post of this press, in these categories, of the unit at this path (see <see cref="Scopes"/>).</summary>
+    /// <summary>The scopes of a post of this press, in these categories (ids and term ids: <see cref="KeysOf"/>), of the unit at this path (see <see cref="Scopes"/>).</summary>
     public static IReadOnlyCollection<string> ScopesOf(string pressId, IEnumerable<string> categories, string? unitPath) =>
         [$"press:{pressId}", .. categories.Distinct().Select(c => $"category:{c}"), .. UnitPathRules.Scopes(unitPath)];
 
@@ -580,9 +605,10 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     private void SetCategories(Category primary, IReadOnlyList<Category> categories)
     {
         var (primaryId, all) = Normalize(primary, categories);
+        var terms = new[] { primary }.Concat(categories).GroupBy(c => c.Id).ToDictionary(g => g.Key, g => g.First().TermId);
         PrimaryCategoryId = primaryId;
         _categories.RemoveAll(c => !all.Contains(c.CategoryId));
-        foreach (var id in all.Where(id => _categories.All(c => c.CategoryId != id))) _categories.Add(new PostCategory(id));
+        foreach (var id in all.Where(id => _categories.All(c => c.CategoryId != id))) _categories.Add(new PostCategory(id, terms[id]));
     }
 
     private (string Primary, IReadOnlyList<string> All) Normalize(Category primary, IReadOnlyList<Category> categories)

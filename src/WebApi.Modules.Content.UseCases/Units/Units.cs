@@ -26,7 +26,8 @@ public interface IUnitLookup
 public sealed class UnitLookupUnavailableException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>
-/// Whether a unit serves a category: its categories list it, or are the wildcard <c>*</c> (decision D1: a Section that
+/// Whether a unit serves a category: its categories list it (by its id, or by its Taxonomies term id: callers pass both,
+/// see <c>Post.CategoryKeys</c>), or are the wildcard <c>*</c> (decision D1: a Section that
 /// serves every category, such as Multimedia or SEO).
 /// </summary>
 public static class UnitCategoryRules
@@ -74,11 +75,11 @@ public sealed class UnitRules(IUnitLookup units, ILoggerFactory loggers)
 
     /// <summary>The unit of a post may be set when it serves one of the post's categories.</summary>
     public Task<Result<UnitInfo>> ForPostAsync(Post post, Guid unitId, CancellationToken ct) =>
-        ServingAsync(unitId, post.Categories.ToArray(), $"any category of post {post.Id}", ct);
+        ServingAsync(unitId, post.CategoryKeys.ToArray(), $"any category of post {post.Id}", ct);
 
     /// <summary>The unit of a content may be set when it serves the content's category.</summary>
     public Task<Result<UnitInfo>> ForContentAsync(ContentItem content, Guid unitId, CancellationToken ct) =>
-        ServingAsync(unitId, [content.CategoryId], $"the content's category '{content.CategoryId}'", ct);
+        ServingAsync(unitId, Post.KeysOf([content.CategoryId], [content.CategoryTermId]).ToArray(), $"the content's category '{content.CategoryId}'", ct);
 
     private async Task<Result<UnitInfo>> FindAsync(Guid unitId, CancellationToken ct)
     {

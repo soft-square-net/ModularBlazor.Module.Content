@@ -62,7 +62,7 @@ public sealed class PostAccess(IAccessScopes access, TimeProvider clock)
         var desk = await RequireAsync(ContentPermissions.Publish, post.Scopes, "publish in this category now", ct);
         if (!desk.IsSuccess) return desk;
         if ((post.OwnerId == Me || post.ReviewerId == Me)
-            && !await access.HasPermissionAsync(ContentPermissions.Editor, [.. post.Categories.Select(AccessScope.Category)], ct))
+            && !await access.HasPermissionAsync(ContentPermissions.Editor, [.. post.CategoryKeys.Select(AccessScope.Category)], ct))
             return Result.Forbidden("You wrote or reviewed this Post: publishing it yourself needs the standing editor right on its category.");
         return Result.Success();
     }
@@ -86,8 +86,10 @@ public sealed class PostAccess(IAccessScopes access, TimeProvider clock)
         if (places.IsNowhere) return null;
         var presses = places.Presses;
         var cats = places.Categories;
+        // A category grant may name a Taxonomies term (Shifts grants a Section's categories, which are terms).
+        var terms = Post.TermIdsIn(cats);
         Expression<Func<Post, bool>> filter = a => presses.Contains(a.PressId) || cats.Contains(a.PrimaryCategoryId)
-            || a.CategoryLinks.Any(c => cats.Contains(c.CategoryId));
+            || a.CategoryLinks.Any(c => cats.Contains(c.CategoryId) || terms.Contains(c.TermId));
         return UnitFilter.Or(filter, places.Units, a => a.UnitPath);
     }
 }

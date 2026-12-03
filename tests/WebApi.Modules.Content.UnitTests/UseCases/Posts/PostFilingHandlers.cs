@@ -94,6 +94,24 @@ public class PostFilingHandlers
     }
 
     [Fact]
+    public async Task AUnitThatListsTheTermOfACategoryServesThePost()
+    {
+        var term = Guid.Parse("aaaaaaaa-0000-0000-0000-000000000005");
+        _units.Add(new UnitInfo(term, UnitPaths.Child(RootPath, term), "section", "Sports", "الرياضة", ["42"]));
+        var post = Stored(Post.Create(PostBuilder.Owner, Category.Create("daily-42", "daily", "Sports", termId: 42), "A title", "A body",
+            _fixture.Clock.Now));
+        _fixture.SignIn("workflow");
+        _fixture.Allow(ContentPermissions.UnitAssign);
+
+        var result = await SetUnitAsync(post, term);
+
+        result.IsSuccess.ShouldBeTrue(string.Join(" ", result.Errors));
+        _events.Received(1).Publish(ContentEventTypes.PostUnitChanged,
+            Arg.Is<PostUnitChanged>(e => e.TermIds!.SequenceEqual(new[] { 42 }) && e.Categories.SequenceEqual(new[] { "daily-42" })),
+            "post:7", Arg.Any<string?>(), null);
+    }
+
+    [Fact]
     public async Task AUnitThatServesEveryCategoryTakesAnyPost()
     {
         var post = Stored(PostBuilder.Draft(_fixture.Clock.Now));

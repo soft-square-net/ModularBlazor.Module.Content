@@ -38,7 +38,7 @@ public sealed class ChangePostCategoriesHandler(PostChanges changes, PostAccess 
                         $"Category '{id}' is of press '{category.PressId}': a post's categories are all of its press ('{post.PressId}')."));
                 if (!post.Categories.Contains(id))
                 {
-                    var scopes = new[] { AccessScope.Press(category.PressId), AccessScope.Category(category.Id) };
+                    var scopes = category.Scopes;
                     if (!await access.HasAsync(ContentPermissions.Author, scopes, ct) && !await access.SeesAsync(scopes, ct)
                         && !await access.HasAsync(ContentPermissions.UnitAssign, scopes, ct))
                         return Result.Forbidden($"You may not file posts in category '{id}' ({ContentPermissions.Author}).");

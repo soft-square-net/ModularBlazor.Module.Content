@@ -345,8 +345,10 @@ public abstract class MigrationHarness
 
     private async Task ExistingNewsAsync(string connection)
     {
+        // The posts are made with today's model (so on today's schema), then the schema goes back to before the migration:
+        // later migrations add columns that the model needs.
         await using (var context = Context(connection))
-            await context.GetService<IMigrator>().MigrateAsync(Before(context, NewsSlugsMigration), Ct);
+            await context.Database.MigrateAsync(Ct);
 
         // acme published news (its first publish date is all that says so); globex has only a draft of news; initech
         // published an article, not news.
@@ -368,6 +370,8 @@ public abstract class MigrationHarness
         await AddAsync("acme", "News draft", PostKinds.News, published: false);
         await AddAsync("globex", "Draft news", PostKinds.News, published: false);
         await AddAsync("initech", "An article", PostKinds.Article, published: true);
+        await using (var context = Context(connection))
+            await context.GetService<IMigrator>().MigrateAsync(Before(context, NewsSlugsMigration), Ct);
 
         await using (var context = Context(connection))
         {

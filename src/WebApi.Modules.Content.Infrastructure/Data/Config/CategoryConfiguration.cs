@@ -13,6 +13,10 @@ public sealed class CategoryConfiguration : IEntityTypeConfiguration<Category>
         category.Property(c => c.PressId).HasMaxLength(DataSchemaConstants.SlugLength);
         category.Property(c => c.NameEn).HasMaxLength(DataSchemaConstants.NameLength);
         category.Property(c => c.NameAr).HasMaxLength(DataSchemaConstants.NameLength);
+        category.Ignore(c => c.Scopes);
         category.HasIndex(c => c.PressId);
+        // A term is at most one category of a press: checked when a category is added, not by a unique index, because
+        // Oracle counts (press, null) rows as duplicates.
+        category.HasIndex(c => new { c.PressId, c.TermId });
     }
 }
