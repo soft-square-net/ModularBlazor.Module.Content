@@ -88,6 +88,10 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
 
             modelBuilder.Entity("soft.square.net.WebApi.Modules.Content.Core.CategoryAggregate.Category", b =>
                 {
+                    b.Property<string>("PressId")
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)");
+
                     b.Property<string>("Id")
                         .HasMaxLength(64)
                         .HasColumnType("NVARCHAR2(64)");
@@ -102,19 +106,14 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                         .HasMaxLength(200)
                         .HasColumnType("NVARCHAR2(200)");
 
-                    b.Property<string>("PressId")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("NVARCHAR2(64)");
-
                     b.Property<string>("TenantId")
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("NVARCHAR2(64)");
 
-                    b.HasKey("Id");
+                    b.HasKey("PressId", "Id");
 
-                    b.HasIndex("PressId");
+                    b.HasIndex("Id");
 
                     b.HasIndex("TenantId");
 

@@ -26,7 +26,7 @@ public class PostRootHandlers
     private Task<Result<PostDetail>> CreateAsync(string kind, PostDocument? document = null)
     {
         var categories = Substitute.For<IReadRepository<Category>>();
-        categories.GetByIdAsync("politics", Arg.Any<CancellationToken>()).Returns(PostBuilder.Category());
+        categories.Serve(PostBuilder.Category());
         _fixture.Allow(ContentPermissions.Author);
         _fixture.Posts.AddAsync(Arg.Any<Post>(), Arg.Any<CancellationToken>()).Returns(call =>
         {

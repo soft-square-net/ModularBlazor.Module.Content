@@ -2740,6 +2740,13 @@
           },
           "nameAr": {
             "type": "string"
+          },
+          "termId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -3515,7 +3522,10 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "pressId": {
             "type": "string"
@@ -3537,6 +3547,13 @@
               "null",
               "string"
             ]
+          },
+          "termId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -3603,6 +3620,12 @@
           "inTray": {
             "type": "boolean",
             "default": false
+          },
+          "pressId": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -3650,6 +3673,12 @@
             }
           },
           "idempotencyKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pressId": {
             "type": [
               "null",
               "string"

@@ -31,7 +31,7 @@ public class CutoverHandlers
 
     public CutoverHandlers()
     {
-        _categories.GetByIdAsync("politics", Arg.Any<CancellationToken>()).Returns(PostBuilder.Category());
+        _categories.Serve(PostBuilder.Category());
         _fixture.Posts.AddAsync(Arg.Any<Post>(), Arg.Any<CancellationToken>()).Returns(call =>
         {
             var post = call.Arg<Post>();

@@ -15,7 +15,7 @@ public class CreatePostHandlerHandle
     public CreatePostHandlerHandle()
     {
         _handler = new CreatePostHandler(_categories, _fixture.Posts, _fixture.Store, _fixture.Split, _fixture.PostAccess, _fixture.Details, _fixture.Kinds, _fixture.Publisher);
-        _categories.GetByIdAsync("politics", Arg.Any<CancellationToken>()).Returns(PostBuilder.Category());
+        _categories.Serve(PostBuilder.Category());
     }
 
     private static CreatePostCommand Command(string category = "politics") => new(category, "A title", "A body", PostKinds.Article, null);
@@ -55,5 +55,28 @@ public class CreatePostHandlerHandle
         result.Value.CreatedAt.ShouldBe(TestClock.Start);
         await _fixture.Access.Received().HasPermissionAsync(ContentPermissions.Author,
             Arg.Is<IReadOnlyCollection<string>>(s => s.Contains("category:politics")), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task TakesATermThatSeveralPressesUseInThePressAsked()
+    {
+        _categories.Serve(Category.ForTerm(42, "daily", "Sports"), Category.ForTerm(42, "weekly", "Sports"));
+        _fixture.Allow(ContentPermissions.Author);
+        _fixture.Posts.AddAsync(Arg.Any<Post>(), Arg.Any<CancellationToken>()).Returns(call =>
+        {
+            _fixture.Stored(call.Arg<Post>());
+            return call.Arg<Post>();
+        });
+
+        var ambiguous = await _handler.Handle(Command("42"), TestContext.Current.CancellationToken);
+        ambiguous.Status.ShouldBe(ResultStatus.Conflict);
+        ambiguous.Errors.Single().ShouldContain("daily, weekly");
+
+        var result = await _handler.Handle(Command("42") with { PressId = "weekly" }, TestContext.Current.CancellationToken);
+        result.IsSuccess.ShouldBeTrue();
+        await _fixture.Posts.Received().AddAsync(Arg.Is<Post>(p => p.PressId == "weekly" && p.Categories.SequenceEqual(new[] { "42" })),
+            Arg.Any<CancellationToken>());
+
+        (await _handler.Handle(Command("42") with { PressId = "monthly" }, TestContext.Current.CancellationToken)).Status.ShouldBe(ResultStatus.Conflict);
     }
 }

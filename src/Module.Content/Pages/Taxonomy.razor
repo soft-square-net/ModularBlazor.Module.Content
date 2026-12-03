@@ -2,7 +2,10 @@
 @inherits ContentPageBase
 
 @*
-  Presses and their categories (GET/POST /api/content/presses and /categories). Adding them needs content.manage.
+  Presses and their categories (GET/POST /api/content/presses and /categories). Adding them needs content.manage. A
+  category is a Taxonomies term: "Choose terms…" opens the Taxonomies dialog Module.Taxonomies/pick-terms (by id, no
+  reference to it) and each term chosen becomes a category of the press, named after the term (both names can be edited
+  before adding). One term can be a category of several presses. Without the dialog, term ids are typed.
 *@
 
 <PageHeader Title="@L["Presses & categories"]" />
@@ -57,7 +60,10 @@
 
     <section class="mud-paper mud-elevation-1 ct-card">
       <h2 class="mud-typography mud-typography-h6">@L["Categories"]</h2>
-      <form class="ct-inline-form" @onsubmit="AddCategoryAsync" @onsubmit:preventDefault>
+      <p class="mud-typography mud-typography-body2 ct-muted">
+        @L["A category is a Taxonomies term: choose terms, and each becomes a category of the press. One term can be a category of several presses. Organization's Sections pick the same terms."]
+      </p>
+      <div class="ct-inline-form">
         <div class="mud-input-control ct-inline">
           <label class="mud-input-label" for="ct-cat-press">@L["Press"]</label>
           <div class="mud-input-wrapper mud-input-wrapper--select">
@@ -70,20 +76,57 @@
             </select>
           </div>
         </div>
-        <div class="mud-input-control ct-inline">
-          <label class="mud-input-label" for="ct-cat-id">@L["Id"]</label>
-          <div class="mud-input-wrapper"><input id="ct-cat-id" class="mud-input-slot" @bind="_categoryId" required pattern="[a-z0-9][a-z0-9\-]*" placeholder="local" /></div>
-        </div>
-        <div class="mud-input-control ct-inline ct-grow">
-          <label class="mud-input-label" for="ct-cat-name">@L["English name"]</label>
-          <div class="mud-input-wrapper"><input id="ct-cat-name" class="mud-input-slot" @bind="_categoryName" required placeholder="@L["Local news"]" /></div>
-        </div>
-        <div class="mud-input-control ct-inline ct-grow">
-          <label class="mud-input-label" for="ct-cat-name-ar">@L["Arabic name"]</label>
-          <div class="mud-input-wrapper"><input id="ct-cat-name-ar" class="mud-input-slot" dir="rtl" lang="ar" @bind="_categoryNameAr" placeholder="@L["the English name when empty"]" /></div>
-        </div>
-        <button type="submit" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" disabled="@(Busy || _presses.Count == 0)">@L["Add category"]</button>
-      </form>
+        @if (ModuleDialogs.IsAvailable(PickTerms))
+        {
+          <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="ChooseTermsAsync"
+                  disabled="@(Busy || string.IsNullOrEmpty(_categoryPress))">@L["Choose terms…"]</button>
+        }
+        else
+        {
+          <div class="mud-input-control ct-inline">
+            <label class="mud-input-label" for="ct-cat-term">@L["Term id"]</label>
+            <div class="mud-input-wrapper"><input id="ct-cat-term" class="mud-input-slot" type="number" min="1" step="1" dir="ltr" @bind="_typedTerm" placeholder="42" /></div>
+          </div>
+          <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="AddTypedTerm"
+                  disabled="@(Busy || string.IsNullOrEmpty(_categoryPress))">@L["Add term"]</button>
+        }
+      </div>
+      @if (!ModuleDialogs.IsAvailable(PickTerms))
+      {
+        <p class="mud-input-helper-text">@L["The Taxonomies term picker is not available to you: type term ids instead."]</p>
+      }
+      @if (_pending.Count > 0)
+      {
+        <form class="ct-form" @onsubmit="AddCategoriesAsync" @onsubmit:preventDefault>
+          <h3 class="mud-typography mud-typography-subtitle1">@L["New categories of {0}", PressName(_categoryPress)]</h3>
+          @foreach (var term in _pending)
+          {
+            var t = term;
+            var taken = _categories.Any(c => c.PressId == _categoryPress && c.Id == t.Id);
+            <div class="ct-inline-form ct-term-row" @key="t.Id">
+              <span class="ct-muted ct-term-id" dir="ltr" title="@t.Path">#@t.Id</span>
+              <div class="mud-input-control ct-inline ct-grow">
+                <label class="mud-input-label" for="ct-term-en-@t.Id">@L["English name"]</label>
+                <div class="mud-input-wrapper"><input id="ct-term-en-@t.Id" class="mud-input-slot" @bind="t.NameEn" required /></div>
+              </div>
+              <div class="mud-input-control ct-inline ct-grow">
+                <label class="mud-input-label" for="ct-term-ar-@t.Id">@L["Arabic name"]</label>
+                <div class="mud-input-wrapper"><input id="ct-term-ar-@t.Id" class="mud-input-slot" dir="rtl" lang="ar" @bind="t.NameAr" placeholder="@L["the English name when empty"]" /></div>
+              </div>
+              @if (taken)
+              {
+                <span class="ct-muted">@L["already a category of this press"]</span>
+              }
+              <button type="button" class="mud-button-root mud-button-text mud-button-primary mud-button-small" @onclick="() => _pending.Remove(t)"
+                      aria-label="@L["Remove {0}", t.NameEn]">✕</button>
+            </div>
+          }
+          <div class="ct-actions">
+            <button type="submit" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" disabled="@Busy">@L["Add {0} categories", _pending.Count]</button>
+            <button type="button" class="mud-button-root mud-button-text mud-button-medium" @onclick="_pending.Clear">@L["Cancel"]</button>
+          </div>
+        </form>
+      }
       @if (_categories.Count == 0)
       {
         <p class="mud-typography mud-typography-body2 ct-muted">@L["No categories yet."]</p>
@@ -95,7 +138,17 @@
           {
             <li>
               <strong>@category.NameEn</strong> · <span dir="rtl" lang="ar">@category.NameAr</span>
-              <span class="ct-muted">@category.Id · @(_presses.FirstOrDefault(p => p.Id == category.PressId)?.Name ?? category.PressId)</span>
+              <span class="ct-muted">
+                @if (category.TermId is not null)
+                {
+                  <span title="@L["Taxonomies term"]" dir="ltr">#@category.Id</span>
+                }
+                else
+                {
+                  <span class="ct-chip-old" title="@L["Made before categories were terms: Organization's Sections can't choose it."]">@category.Id · @L["not a term"]</span>
+                }
+                · @PressName(category.PressId)
+              </span>
             </li>
           }
         </ul>
@@ -107,7 +160,26 @@
 @code {
   private List<PressDto> _presses = [];
   private List<CategoryDto> _categories = [];
-  private string? _pressId, _pressName, _categoryPress, _categoryId, _categoryName, _categoryNameAr;
+  /// <summary>The Taxonomies dialog: <c>{ multiple, selected }</c> in, <c>{ ids, terms: [{ id, name, path }] }</c> out.</summary>
+  private const string PickTerms = "Module.Taxonomies/pick-terms";
+
+  private string? _pressId, _pressName, _categoryPress;
+  private int? _typedTerm;
+  private readonly List<PendingTerm> _pending = [];
+
+  /// <summary>A term chosen to become a category of the press, with the names it will have (the term's name to start with).</summary>
+  private sealed class PendingTerm(string id, string name, string? path)
+  {
+    public string Id { get; } = id;
+    public string? Path { get; } = path;
+    public string NameEn { get; set; } = name;
+    public string? NameAr { get; set; }
+  }
+
+  private sealed record Picked(IReadOnlyList<PickedTerm>? Terms);
+  private sealed record PickedTerm(string? Id, string? Name, string? Path);
+
+  private string PressName(string? id) => _presses.FirstOrDefault(p => p.Id == id)?.Name ?? id ?? "";
 
   protected override async Task OnAfterRenderAsync(bool firstRender)
   {
@@ -135,19 +207,58 @@
     }, then: LoadAsync);
   }
 
-  private async Task AddCategoryAsync()
+  private async Task ChooseTermsAsync()
   {
+    DialogResult result;
+    try
+    {
+      result = await ModuleDialogs.ShowAsync(PickTerms, new { multiple = true, selected = _pending.Select(t => t.Id).ToArray() },
+        new DialogOptions { Title = L["Choose the terms to add as categories"] });
+    }
+    catch (ModuleDialogException)
+    {
+      await MudTail.ToastAsync(L["The Taxonomies term picker is not available."], "error");
+      return;
+    }
+    if (result.Canceled || result.As<Picked>()?.Terms is not { } terms) return;
+    var kept = _pending.ToDictionary(t => t.Id);
+    _pending.Clear();
+    foreach (var term in terms.Where(t => t.Id is { Length: > 0 }))
+      _pending.Add(kept.GetValueOrDefault(term.Id!) ?? new PendingTerm(term.Id!, string.IsNullOrWhiteSpace(term.Name) ? term.Id! : term.Name, term.Path));
+  }
+
+  private void AddTypedTerm()
+  {
+    if (_typedTerm is not > 0 || _pending.Any(t => t.Id == _typedTerm.ToString())) return;
+    var id = _typedTerm.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    _pending.Add(new PendingTerm(id, "", null));
+    _typedTerm = null;
+  }
+
+  private async Task AddCategoriesAsync()
+  {
+    var press = _categoryPress ?? "";
+    var added = new List<string>();
     await RunAsync(async () =>
     {
-      var category = await Content.AddCategoryAsync(new NewCategory
+      foreach (var term in _pending.ToList())
       {
-        Id = (_categoryId ?? "").Trim(),
-        PressId = _categoryPress ?? "",
-        NameEn = (_categoryName ?? "").Trim(),
-        NameAr = string.IsNullOrWhiteSpace(_categoryNameAr) ? null : _categoryNameAr.Trim(),
-      });
-      await MudTail.ToastAsync(L["Category {0} added.", CategoryName(category)], "success");
-      _categoryId = _categoryName = _categoryNameAr = null;
+        if (_categories.Any(c => c.PressId == press && c.Id == term.Id))
+        {
+          _pending.Remove(term); // already a category of this press
+          continue;
+        }
+        var category = await Content.AddCategoryAsync(new NewCategory
+        {
+          TermId = int.Parse(term.Id, System.Globalization.CultureInfo.InvariantCulture),
+          PressId = press,
+          NameEn = term.NameEn.Trim(),
+          NameAr = string.IsNullOrWhiteSpace(term.NameAr) ? null : term.NameAr.Trim(),
+        });
+        added.Add(CategoryName(category));
+        _pending.Remove(term); // a failure leaves the rest to try again
+      }
+      if (added.Count > 0) await MudTail.ToastAsync(L["Categories added: {0}.", string.Join(", ", added)], "success");
     }, then: LoadAsync);
   }
 }

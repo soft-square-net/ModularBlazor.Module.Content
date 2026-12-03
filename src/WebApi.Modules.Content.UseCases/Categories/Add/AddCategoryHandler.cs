@@ -1,4 +1,5 @@
 using soft.square.net.WebApi.Modules.Content.Core.CategoryAggregate;
+using soft.square.net.WebApi.Modules.Content.Core.CategoryAggregate.Specifications;
 using soft.square.net.WebApi.Modules.Content.Core.PressAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases.Presses;
 
@@ -13,8 +14,8 @@ public sealed class AddCategoryHandler(IReadRepository<Press> presses, IReposito
             return Result<CategoryDto>.Forbidden(TaxonomyMessages.ManageNeedsTenant);
         if (await presses.GetByIdAsync(command.PressId, ct) is null)
             return Result<CategoryDto>.Conflict($"Unknown press '{command.PressId}'.");
-        if (await categories.GetByIdAsync(command.Id, ct) is not null)
-            return Result<CategoryDto>.Conflict($"Category '{command.Id}' exists already.");
+        if (await categories.AnyAsync(new CategoriesWithIdSpec(command.Id, command.PressId), ct))
+            return Result<CategoryDto>.Conflict($"Press '{command.PressId}' has category '{command.Id}' already.");
 
         var category = await categories.AddAsync(Category.Create(command.Id, command.PressId, command.NameEn, command.NameAr), ct);
         return CategoryDto.From(category);

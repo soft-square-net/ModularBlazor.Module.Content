@@ -955,7 +955,10 @@
   private IEnumerable<CategoryDto> PressCategories =>
     _post is null ? [] : _categories.Where(c => c.PressId == _post.PressId).OrderBy(c => c.NameEn);
 
-  private string CategoryLabel(string id) => _categories.FirstOrDefault(c => c.Id == id) is { } category ? CategoryName(category) : id;
+  // A term can be a category of several presses: the one of this post's press.
+  private string CategoryLabel(string id) =>
+    (_categories.FirstOrDefault(c => c.Id == id && c.PressId == _post?.PressId) ?? _categories.FirstOrDefault(c => c.Id == id)) is { } category
+      ? CategoryName(category) : id;
 
   private void ToggleOther(string id, ChangeEventArgs e)
   {

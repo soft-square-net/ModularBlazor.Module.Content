@@ -28,6 +28,9 @@
 .ct-row-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .ct-inline-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-top: 12px; }
 .ct-inline-form > .ct-wide { flex-basis: 100%; margin: 0; }
+.ct-term-row { margin-top: 8px; }
+.ct-term-id { align-self: center; min-inline-size: 4ch; }
+.ct-chip-old { border: 1px dashed var(--mud-palette-warning); border-radius: 999px; padding-inline: 6px; }
 /* The assignee field (the Platform's UserField: a name box and "Browse…", or the chosen person's chip). */
 .ct-assign .ct-person { flex: 0 1 420px; min-width: min(100%, 260px); }
 .ct-columns { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }

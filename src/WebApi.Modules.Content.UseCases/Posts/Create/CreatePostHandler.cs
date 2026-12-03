@@ -1,5 +1,6 @@
 using soft.square.net.WebApi.Modules.Content.Core.CategoryAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
+using soft.square.net.WebApi.Modules.Content.UseCases.Categories;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 using soft.square.net.WebApi.Modules.Content.UseCases.Events;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Kinds;
@@ -28,8 +29,10 @@ public sealed class CreatePostHandler(IReadRepository<Category> categories, IRep
             if (await store.CreateKeyAsync(keyHash, ct) is { } made) return await MadeAsync(made, ct);
         }
 
-        var category = await categories.GetByIdAsync(command.CategoryId, ct);
-        if (category is null) return Result<PostDetail>.Conflict($"Unknown category '{command.CategoryId}'.");
+        var find = new CategoryFinder(categories);
+        var primary = await find.FindAsync(command.CategoryId, command.PressId, ct);
+        if (!primary.IsSuccess) return primary.As<PostDetail>();
+        var category = primary.Value;
 
         var scopes = new[] { AccessScope.Press(category.PressId), AccessScope.Category(category.Id) };
         var allowed = await access.RequireAsync(ContentPermissions.Author, scopes, "write in this category", ct);
@@ -38,8 +41,9 @@ public sealed class CreatePostHandler(IReadRepository<Category> categories, IRep
         var others = new List<Category>();
         foreach (var id in (command.CategoryIds ?? []).Where(id => !string.IsNullOrWhiteSpace(id) && id != category.Id).Distinct())
         {
-            var other = await categories.GetByIdAsync(id, ct);
-            if (other is null) return Result<PostDetail>.Conflict($"Unknown category '{id}'.");
+            var found = await find.FindAsync(id, category.PressId, ct); // all of the primary category's press
+            if (!found.IsSuccess) return found.As<PostDetail>();
+            var other = found.Value;
             var author = await access.RequireAsync(ContentPermissions.Author, [AccessScope.Press(other.PressId), AccessScope.Category(other.Id)],
                 $"write in category '{other.Id}'", ct);
             if (!author.IsSuccess) return author.As<PostDetail>();

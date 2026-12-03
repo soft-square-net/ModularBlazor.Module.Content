@@ -41,6 +41,7 @@ public static partial class ServiceConfigs
         services.AddScoped<PostChanges>();
         services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Translate.PostTranslators>();
         services.AddScoped<PostEditors>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Categories.CategoryFinder>();
         services.AddScoped<DeskPublishing>();
         services.AddScoped<PostContentEditing>();
         services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Kinds.PostKindRules>();

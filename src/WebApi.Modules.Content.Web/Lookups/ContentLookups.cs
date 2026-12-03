@@ -6,7 +6,8 @@ namespace soft.square.net.WebApi.Modules.Content.Web.Lookups;
 /// <summary>
 /// The module's lookups, served by the host under <c>/api/content/lookups/{name}</c> from the tenant's database.
 /// <list type="bullet">
-/// <item><c>content.categories</c>: the tenant's categories, key = the category id (unique in the tenant), text = its English
+/// <item><c>content.categories</c>: the tenant's categories, key = the category id (a Taxonomies term id; a term that is a
+/// category of several presses is listed once per press, so a key can repeat: <c>?parent={pressId}</c> makes it unique), text = its English
 /// name (its Arabic one in <c>ar</c>), searched on both names and the id, ordered by the English name. <c>?parent={pressId}</c> lists one press's categories; the item's
 /// <c>parentKey</c> and the <c>PressId</c> column give the press. Like <c>GET /categories</c>, it needs a signed-in user
 /// and no permission (categories are the tenant's taxonomy, not content).</item>
