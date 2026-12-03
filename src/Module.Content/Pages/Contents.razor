@@ -77,8 +77,8 @@
             <label class="mud-input-label">@L["Categories"]</label>
             <LookupAutocomplete Lookup="@CategoriesLookup" Multiple="true" Parent="@(_form.PressId.Length == 0 ? null : _form.PressId)"
                                 Disabled="@(_form.PressId.Length == 0)" Values="_form.Categories" ValuesChanged="v => _form.Categories = v"
-                                Placeholder="@(_form.PressId.Length == 0 ? L["Choose the press first"].Value : L["Type to find a category"].Value)" />
-            <div class="mud-input-helper-text">@L["The first category is the primary one; all are categories of the press."]</div>
+                                Placeholder="@L["Type to find a category"].Value" />
+            <div class="mud-input-helper-text">@(_form.PressId.Length == 0 ? L["Choose the press first"] : L["The first category is the primary one; all are categories of the press."])</div>
           </div>
           <div class="mud-input-control">
             <label class="mud-input-label" for="ct-kind">@L["Kind"]</label>
