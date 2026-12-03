@@ -1,4 +1,5 @@
 @page "/contents"
+@using soft.square.net.ModularBlazor.Abstractions.Lookups
 @inherits ContentPageBase
 
 @*
@@ -61,31 +62,24 @@
       <form class="ct-form" @onsubmit="CreateAsync" @onsubmit:preventDefault>
         <div class="ct-grid">
           <div class="mud-input-control">
-            <label class="mud-input-label" for="ct-category">@L["Category"]</label>
+            <label class="mud-input-label" for="ct-press">@L["Press"]</label>
             <div class="mud-input-wrapper mud-input-wrapper--select">
-              <select id="ct-category" class="mud-input-slot" @bind="_form.CategoryId" required>
+              <select id="ct-press" class="mud-input-slot" value="@_form.PressId" @onchange="e => ChoosePress(e.Value?.ToString())" required>
                 <option value="">@L["Choose…"]</option>
-                @foreach (var category in _categories.OrderBy(c => c.PressId).ThenBy(c => c.NameEn))
+                @foreach (var press in PressesWithCategories)
                 {
-                  <option value="@Key(category)">@PressName(category.PressId) / @CategoryName(category)</option>
+                  <option value="@press">@PressName(press)</option>
                 }
               </select>
             </div>
-            <div class="mud-input-helper-text">@L["The primary category. A post may be in more categories of the same press."]</div>
           </div>
-          @if (SamePress(_form.CategoryId) is { Count: > 0 } others)
-          {
-            <fieldset class="mud-input-control ct-wide">
-              <legend class="mud-input-label">@L["More categories"]</legend>
-              @foreach (var category in others)
-              {
-                <label class="ct-check">
-                  <input type="checkbox" checked="@_form.Others.Contains(category.Id)" @onchange="e => Toggle(_form.Others, category.Id, e)" />
-                  @CategoryName(category)
-                </label>
-              }
-            </fieldset>
-          }
+          <div class="mud-input-control ct-wide">
+            <label class="mud-input-label">@L["Categories"]</label>
+            <LookupAutocomplete Lookup="@CategoriesLookup" Multiple="true" Parent="@(_form.PressId.Length == 0 ? null : _form.PressId)"
+                                Disabled="@(_form.PressId.Length == 0)" Values="_form.Categories" ValuesChanged="v => _form.Categories = v"
+                                Placeholder="@(_form.PressId.Length == 0 ? L["Choose the press first"].Value : L["Type to find a category"].Value)" />
+            <div class="mud-input-helper-text">@L["The first category is the primary one; all are categories of the press."]</div>
+          </div>
           <div class="mud-input-control">
             <label class="mud-input-label" for="ct-kind">@L["Kind"]</label>
             <div class="mud-input-wrapper mud-input-wrapper--select">
@@ -120,7 +114,7 @@
           </div>
         </div>
         <div class="ct-row-actions">
-          <button type="submit" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" disabled="@(Busy || _categories.Count == 0 || PickerKinds.Count == 0)">@L["Create draft"]</button>
+          <button type="submit" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" disabled="@(Busy || _categories.Count == 0 || PickerKinds.Count == 0 || _form.Categories.Count == 0)">@L["Create draft"]</button>
           <button type="button" class="mud-button-root mud-button-text mud-button-surface mud-button-medium" @onclick="() => _form = null">@L["Cancel"]</button>
         </div>
       </form>
@@ -152,9 +146,10 @@
 @code {
   private sealed class PostForm
   {
-    /// <summary>The primary category's key, "{pressId}/{id}" (<see cref="Key"/>): a term can be a category of several presses.</summary>
-    public string CategoryId { get; set; } = "";
-    public HashSet<string> Others { get; } = [];
+    /// <summary>The press first: a category is a Taxonomies term that several presses can have.</summary>
+    public string PressId { get; set; } = "";
+    /// <summary>The press's categories picked in the lookup, the primary one first.</summary>
+    public IReadOnlyList<LookupItem> Categories { get; set; } = [];
     public string Kind { get; set; } = "post.article";
     public string Title { get; set; } = "";
     public string? Body { get; set; }
@@ -255,18 +250,18 @@
   private string CategoryLabel(string pressId, string id) =>
     _categories.FirstOrDefault(c => c.PressId == pressId && c.Id == id) is { } category ? CategoryName(category) : id;
 
-  /// <summary>A category's key in the form: its press and id (a term can be a category of several presses).</summary>
-  private static string Key(CategoryDto category) => $"{category.PressId}/{category.Id}";
+  /// <summary>Content's own lookup of categories: key = category id, parent = press id.</summary>
+  private const string CategoriesLookup = "content.categories";
 
-  /// <summary>The other categories of the press of <paramref name="primary"/> (a key; a post's categories are all of its press).</summary>
-  private List<CategoryDto> SamePress(string? primary) =>
-    _categories.FirstOrDefault(c => Key(c) == primary) is { } chosen
-      ? _categories.Where(c => c.PressId == chosen.PressId && c.Id != chosen.Id).OrderBy(c => c.NameEn).ToList()
-      : [];
+  private IEnumerable<string> PressesWithCategories =>
+    _categories.Select(c => c.PressId).Distinct(StringComparer.Ordinal).OrderBy(PressName, StringComparer.CurrentCulture);
 
-  private static void Toggle(HashSet<string> set, string id, ChangeEventArgs e)
+  /// <summary>Another press starts over: a post's categories are all of its press.</summary>
+  private void ChoosePress(string? press)
   {
-    if (e.Value is true) set.Add(id); else set.Remove(id);
+    if (_form is null || (press ?? "") == _form.PressId) return;
+    _form.PressId = press ?? "";
+    _form.Categories = [];
   }
 
   private async Task ViewChangedAsync(ChangeEventArgs e)
@@ -281,7 +276,7 @@
     var kinds = PickerKinds;
     _form = new PostForm
     {
-      CategoryId = _categories.Count == 1 ? Key(_categories[0]) : "",
+      PressId = PressesWithCategories.Count() == 1 ? PressesWithCategories.First() : "",
       Kind = kinds.Contains("post.article") ? "post.article" : kinds.FirstOrDefault() ?? "",
     };
   }
@@ -295,12 +290,12 @@
     PostDetail? created = null;
     var ok = await RunAsync(async () =>
     {
-      var primary = _categories.First(c => Key(c) == form.CategoryId);
+      var ids = form.Categories.Select(c => c.Key).Distinct(StringComparer.Ordinal).ToList();
       created = await Content.CreatePostAsync(new NewPost
       {
-        CategoryId = primary.Id,
-        PressId = primary.PressId,
-        CategoryIds = SamePress(form.CategoryId).Select(c => c.Id).Where(form.Others.Contains).ToList(),
+        CategoryId = ids[0],
+        PressId = form.PressId,
+        CategoryIds = ids.Skip(1).ToList(),
         Title = form.Title.Trim(),
         Body = string.IsNullOrWhiteSpace(form.Body) ? null : form.Body,
         PostKind = form.Kind,

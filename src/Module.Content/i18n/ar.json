@@ -116,7 +116,6 @@
   "English name": "الاسم بالإنجليزية",
   "Arabic name": "الاسم بالعربية",
   "the English name when empty": "الاسم الإنجليزي إن تُرك فارغًا",
-  "The primary category. A post may be in more categories of the same press.": "التصنيف الرئيسي. يمكن أن يكون المنشور في تصنيفات أخرى من الإصدار نفسه.",
   "More categories": "تصنيفات أخرى",
   "Unit": "الوحدة",
   "none": "لا يوجد",
@@ -315,5 +314,8 @@
   "The Taxonomies term picker is not available to you: type term ids instead.": "منتقي مصطلحات التصنيفات غير متاح لك: اكتب معرّفات المصطلحات بدلًا من ذلك.",
   "The Taxonomies term picker is not available.": "منتقي مصطلحات التصنيفات غير متاح.",
   "already a category of this press": "فئة في هذه الجريدة بالفعل",
-  "not a term": "ليست مصطلحًا"
+  "not a term": "ليست مصطلحًا",
+  "Choose the press first": "اختر الإصدار أولاً",
+  "The first category is the primary one; all are categories of the press.": "التصنيف الأول هو الرئيسي، وكلها تصنيفات للإصدار نفسه.",
+  "Type to find a category": "اكتب للبحث عن تصنيف"
 }
