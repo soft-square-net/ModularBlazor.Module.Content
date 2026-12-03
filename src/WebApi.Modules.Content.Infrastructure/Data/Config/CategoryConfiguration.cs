@@ -9,12 +9,14 @@ public sealed class CategoryConfiguration : IEntityTypeConfiguration<Category>
     public void Configure(EntityTypeBuilder<Category> category)
     {
         category.ToTable("categories");
-        // A term can be a category of several presses: the key is (press, id), and the id alone finds them all.
-        category.HasKey(c => new { c.PressId, c.Id });
         category.Property(c => c.Id).HasMaxLength(DataSchemaConstants.SlugLength);
         category.Property(c => c.PressId).HasMaxLength(DataSchemaConstants.SlugLength);
         category.Property(c => c.NameEn).HasMaxLength(DataSchemaConstants.NameLength);
         category.Property(c => c.NameAr).HasMaxLength(DataSchemaConstants.NameLength);
-        category.HasIndex(c => c.Id);
+        category.Ignore(c => c.Scopes);
+        category.HasIndex(c => c.PressId);
+        // A term is at most one category of a press: checked when a category is added, not by a unique index, because
+        // Oracle counts (press, null) rows as duplicates.
+        category.HasIndex(c => new { c.PressId, c.TermId });
     }
 }

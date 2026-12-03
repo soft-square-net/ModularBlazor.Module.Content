@@ -1,6 +1,5 @@
 using Microsoft.Extensions.Options;
 using soft.square.net.WebApi.Modules.Content.Core.CategoryAggregate;
-using soft.square.net.WebApi.Modules.Content.UseCases.Categories;
 using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate.Specifications;
@@ -36,8 +35,7 @@ public sealed class ContentChanges(IContentStore store, ContentAccess access, Co
 /// While the workflow owns assignment, naming a first <see cref="AssigneeId"/> needs <c>content.unit.assign</c>.
 /// </summary>
 public sealed record CreateContentCommand(string? CategoryId, PostNode Values, string? SectionId = null, string? AssigneeId = null,
-    int? PostId = null, int? PostVersion = null, int? Index = null, bool Required = true, Guid? Parent = null, bool InTray = false,
-    string? PressId = null)
+    int? PostId = null, int? PostVersion = null, int? Index = null, bool Required = true, Guid? Parent = null, bool InTray = false)
     : ICommand<Result<ContentDetail>>;
 
 public sealed class CreateContentHandler(IReadRepository<Category> categories, IRepository<Post> posts, IContentStore store,
@@ -55,25 +53,22 @@ public sealed class CreateContentHandler(IReadRepository<Category> categories, I
                 return Result<ContentDetail>.Conflict($"Post {postId} is at version {post.Version}, not {command.PostVersion}; reload it and try again.");
         }
         var categoryId = command.CategoryId ?? post?.PrimaryCategoryId;
-        if (categoryId is null) return Result<ContentDetail>.Conflict("A content needs a category.");
-        // A term can be a category of several presses: the post's press, else the one asked for.
-        var found = await new CategoryFinder(categories).FindAsync(categoryId, post?.PressId ?? command.PressId, ct);
-        if (!found.IsSuccess) return found.As<ContentDetail>();
-        var category = found.Value;
-        var author = await access.Posts.RequireAsync(ContentPermissions.Author, [AccessScope.Press(category.PressId), AccessScope.Category(category.Id)],
+        var category = categoryId is null ? null : await categories.GetByIdAsync(categoryId, ct);
+        if (category is null) return Result<ContentDetail>.Conflict($"Unknown category '{categoryId}'.");
+        var author = await access.Posts.RequireAsync(ContentPermissions.Author, category.Scopes,
             "write in this category", ct);
         if (!author.IsSuccess) return author.As<ContentDetail>();
         if (rights.WorkflowOwns && !string.IsNullOrWhiteSpace(command.AssigneeId))
         {
             var assigner = await access.Posts.RequireAsync(ContentPermissions.UnitAssign,
-                post?.Scopes ?? [AccessScope.Press(category.PressId), AccessScope.Category(category.Id)],
+                post?.Scopes ?? category.Scopes,
                 "name an assignee for a new content while the newsroom workflow owns assignment (create it, then assign it)", ct);
             if (!assigner.IsSuccess) return assigner.As<ContentDetail>();
         }
 
         var pipeline = await pipelines.CurrentAsync(ct);
         var content = ContentItem.Create(access.Me, category.PressId, category.Id, post?.StablePublicId, command.Values with { NodeId = "" },
-            pipeline.StartStage, access.Now, command.SectionId, command.AssigneeId);
+            pipeline.StartStage, access.Now, command.SectionId, command.AssigneeId, category.TermId);
         store.Add(content);
         if (post is not null)
         {

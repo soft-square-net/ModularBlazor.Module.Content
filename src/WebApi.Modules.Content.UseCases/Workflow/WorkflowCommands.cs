@@ -446,7 +446,7 @@ public sealed class RunWorkflowCommandHandler(IRepository<Post> posts, IContentS
         var atDesk = await DeciderAsync(decider, ContentPermissions.Publish, post.Scopes, "publish in this category now", ct);
         if (!atDesk.IsSuccess) return atDesk;
         if ((post.OwnerId == decider || post.ReviewerId == decider)
-            && !await access.UserHasAsync(decider, ContentPermissions.Editor, [.. post.Categories.Select(AccessScope.Category)], ct))
+            && !await access.UserHasAsync(decider, ContentPermissions.Editor, [.. post.CategoryKeys.Select(AccessScope.Category)], ct))
             return Result.Forbidden("The person who decided wrote or reviewed this Post: publishing it needs the standing editor right on its category.");
         return Result.Success();
     }

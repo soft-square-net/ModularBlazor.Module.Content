@@ -215,10 +215,7 @@
 
   private string PressName(string id) => _presses.FirstOrDefault(p => p.Id == id)?.Name ?? id;
 
-  // A term can be a category of several presses: the one of this content's press.
-  private string CategoryLabel(string id) =>
-    (_categories.FirstOrDefault(c => c.Id == id && c.PressId == _item?.PressId) ?? _categories.FirstOrDefault(c => c.Id == id)) is { } category
-      ? CategoryName(category) : id;
+  private string CategoryLabel(string id) => _categories.FirstOrDefault(c => c.Id == id) is { } category ? CategoryName(category) : id;
 
   /// <summary>Whether the pipeline wants a note with this action.</summary>
   private bool NeedsNote(string action) => _pipeline?.Actions.FirstOrDefault(a => a.Key == action)?.RequiresNote == true;

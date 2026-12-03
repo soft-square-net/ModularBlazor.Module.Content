@@ -3620,12 +3620,6 @@
           "inTray": {
             "type": "boolean",
             "default": false
-          },
-          "pressId": {
-            "type": [
-              "null",
-              "string"
-            ]
           }
         }
       },
@@ -3673,12 +3667,6 @@
             }
           },
           "idempotencyKey": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "pressId": {
             "type": [
               "null",
               "string"

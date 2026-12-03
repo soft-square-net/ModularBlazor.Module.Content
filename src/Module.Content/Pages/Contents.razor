@@ -146,7 +146,7 @@
 @code {
   private sealed class PostForm
   {
-    /// <summary>The press first: a category is a Taxonomies term that several presses can have.</summary>
+    /// <summary>The press first: a post's categories are all of its press, and the lookup lists that press's.</summary>
     public string PressId { get; set; } = "";
     /// <summary>The press's categories picked in the lookup, the primary one first.</summary>
     public IReadOnlyList<LookupItem> Categories { get; set; } = [];
@@ -220,7 +220,7 @@
     id = c.Id.ToString("D"),
     title = c.Title,
     field = c.FieldKey,
-    category = $"{PressName(c.PressId)} / {CategoryLabel(c.PressId, c.CategoryId)}",
+    category = $"{PressName(c.PressId)} / {CategoryLabel(c.CategoryId)}",
     stage = StageName(c.Stage),
     assignee = Person(c.AssigneeId),
     updated = When(c.UpdatedAt),
@@ -239,7 +239,7 @@
     id = p.Id.ToString(),
     title = p.Title,
     kind = KindName(p.PostKind),
-    category = $"{PressName(p.PressId)} / {CategoryLabel(p.PressId, p.CategoryId)}",
+    category = $"{PressName(p.PressId)} / {CategoryLabel(p.CategoryId)}",
     state = Words(p.State),
     scheduled = When(p.ScheduledFor),
     updated = When(p.UpdatedAt),
@@ -247,8 +247,7 @@
 
   private string PressName(string id) => _presses.FirstOrDefault(p => p.Id == id)?.Name ?? id;
 
-  private string CategoryLabel(string pressId, string id) =>
-    _categories.FirstOrDefault(c => c.PressId == pressId && c.Id == id) is { } category ? CategoryName(category) : id;
+  private string CategoryLabel(string id) => _categories.FirstOrDefault(c => c.Id == id) is { } category ? CategoryName(category) : id;
 
   /// <summary>Content's own lookup of categories: key = category id, parent = press id.</summary>
   private const string CategoriesLookup = "content.categories";
@@ -294,7 +293,6 @@
       created = await Content.CreatePostAsync(new NewPost
       {
         CategoryId = ids[0],
-        PressId = form.PressId,
         CategoryIds = ids.Skip(1).ToList(),
         Title = form.Title.Trim(),
         Body = string.IsNullOrWhiteSpace(form.Body) ? null : form.Body,

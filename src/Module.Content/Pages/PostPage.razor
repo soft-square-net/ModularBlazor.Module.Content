@@ -942,11 +942,7 @@
   private static string ValuesOf(PostDetail post) =>
     $"{post.Document.SchemaId}/{post.Document.SchemaVersion}/{JsonSerializer.Serialize(post.Document.Content)}/{JsonSerializer.Serialize(post.Document.Style)}";
 
-  /// <summary>The categories of the post's press (a post's categories are all of its press).</summary>
-  // A term can be a category of several presses: the one of this post's press.
-  private string CategoryLabel(string id) =>
-    (_categories.FirstOrDefault(c => c.Id == id && c.PressId == _post?.PressId) ?? _categories.FirstOrDefault(c => c.Id == id)) is { } category
-      ? CategoryName(category) : id;
+  private string CategoryLabel(string id) => _categories.FirstOrDefault(c => c.Id == id) is { } category ? CategoryName(category) : id;
 
   // The lookup's chips, from the ids (named as categories of the post's press); one list while the ids are the same.
   private LookupItem? PrimaryItem => _primary is { } id ? new LookupItem(id, CategoryLabel(id)) : null;

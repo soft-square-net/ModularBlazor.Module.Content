@@ -93,8 +93,10 @@ public sealed class PostCategory : EntityBase<int>
 {
     private PostCategory() { } // EF Core
 
-    internal PostCategory(string categoryId) => CategoryId = categoryId;
+    internal PostCategory(string categoryId, int? termId) => (CategoryId, TermId) = (categoryId, termId);
 
     public int PostId { get; private set; }
     public string CategoryId { get; private set; } = "";
+    /// <summary>The Taxonomies term of the category (a copy: a category's term does not change); null for a category that is no term.</summary>
+    public int? TermId { get; private set; }
 }

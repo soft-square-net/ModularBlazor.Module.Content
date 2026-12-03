@@ -1,6 +1,5 @@
 using soft.square.net.WebApi.Modules.Content.Core.CategoryAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
-using soft.square.net.WebApi.Modules.Content.UseCases.Categories;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 using soft.square.net.WebApi.Modules.Content.UseCases.Events;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Kinds;
@@ -29,22 +28,19 @@ public sealed class CreatePostHandler(IReadRepository<Category> categories, IRep
             if (await store.CreateKeyAsync(keyHash, ct) is { } made) return await MadeAsync(made, ct);
         }
 
-        var find = new CategoryFinder(categories);
-        var primary = await find.FindAsync(command.CategoryId, command.PressId, ct);
-        if (!primary.IsSuccess) return primary.As<PostDetail>();
-        var category = primary.Value;
+        var category = await categories.GetByIdAsync(command.CategoryId, ct);
+        if (category is null) return Result<PostDetail>.Conflict($"Unknown category '{command.CategoryId}'.");
 
-        var scopes = new[] { AccessScope.Press(category.PressId), AccessScope.Category(category.Id) };
+        var scopes = category.Scopes;
         var allowed = await access.RequireAsync(ContentPermissions.Author, scopes, "write in this category", ct);
         if (!allowed.IsSuccess) return allowed.As<PostDetail>();
 
         var others = new List<Category>();
         foreach (var id in (command.CategoryIds ?? []).Where(id => !string.IsNullOrWhiteSpace(id) && id != category.Id).Distinct())
         {
-            var found = await find.FindAsync(id, category.PressId, ct); // all of the primary category's press
-            if (!found.IsSuccess) return found.As<PostDetail>();
-            var other = found.Value;
-            var author = await access.RequireAsync(ContentPermissions.Author, [AccessScope.Press(other.PressId), AccessScope.Category(other.Id)],
+            var other = await categories.GetByIdAsync(id, ct);
+            if (other is null) return Result<PostDetail>.Conflict($"Unknown category '{id}'.");
+            var author = await access.RequireAsync(ContentPermissions.Author, other.Scopes,
                 $"write in category '{other.Id}'", ct);
             if (!author.IsSuccess) return author.As<PostDetail>();
             others.Add(other);
@@ -66,7 +62,7 @@ public sealed class CreatePostHandler(IReadRepository<Category> categories, IRep
         }
 
         var publicId = Post.NewPublicId();
-        var (document, contents, created) = await split.CreateAsync(access.Me, category.PressId, category.Id, publicId, given, access.Now, ct);
+        var (document, contents, created) = await split.CreateAsync(access.Me, category.PressId, category.Id, publicId, given, access.Now, ct, category.TermId);
         var post = Post.Create(access.Me, category, command.Title, text, access.Now, kind.Value.Key, document, contents, publicId, others);
         foreach (var content in created) store.Add(content);
         async Task WriteAsync()

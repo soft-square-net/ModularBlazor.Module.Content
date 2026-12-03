@@ -303,19 +303,18 @@ scopes; no second pair of eyes is needed to take something offline) removes the 
   owner while it is editable, its reviewer on shift, the Desk) or the workflow (`content.unit.assign`). A category the
   post is not in yet also needs the author right or a seeing right in it. A category of another press is 400.
 - A category change is a new version, but an approval or a schedule stays valid: the document did not change.
-- **A category is a Taxonomies term.** Its id is the term's id (`"42"`), so a post's categories are term ids and match
-  an Organization Section's categories (term ids too) as they are: the unit rules here, the Elsa check
-  `EnsurePostInUnitCategories`, NewsRoom's routing and Shifts' `category:{id}` grants need no translation. One term can
-  be a category of **several presses**: the key is (press, id), `GET /categories` lists such an id once per press, and
-  `CategoryDto.termId` is set for a term (null for a category of old with a slug id, such as `ahram-sports`).
-  `POST /categories { termId, pressId, nameEn, nameAr }` adds one (409 when that press has it already; `id` instead of
-  `termId` is for older clients). On **Presses & categories**, **Choose terms…** opens the Taxonomies dialog
-  `Module.Taxonomies/pick-terms` (by id, no reference to Taxonomies) and each term chosen becomes a category of the
-  press, named after the term (both names can be edited first); without the dialog, term ids are typed.
-- `POST /posts` and `POST /contents` take an optional `pressId`: a category id that several presses use is a 409 without
-  it, naming the presses. A post's other categories, and its category changes, are looked up in the post's press.
-- No data migration: categories of old keep their slug ids, and their posts keep matching Sections that still hold
-  those ids. The `CategoriesPerPress` migration only changes the key of `categories` to (press, id).
+- **A category points to a Taxonomies term** (`termId`, null for a category that is no term). It keeps its own id, unique
+  in the tenant, so posts, grants and events go on naming categories by id; the term is the shared vocabulary that
+  Organization's Sections list (their categories are term ids). One term can be a category of **several presses**, at
+  most once in each. `POST /categories { termId, pressId, nameEn, nameAr }` adds one with the id `{pressId}-{termId}`
+  (an `id` may be given; 409 when the press has the term already). On **Presses & categories**, **Choose terms…** opens
+  the Taxonomies dialog `Module.Taxonomies/pick-terms` (by id, no reference to Taxonomies) and each term chosen becomes a
+  category of the press, named after the term (both names can be edited first); without the dialog, term ids are typed.
+- A post keeps the term of each category (`post_categories.TermId`, a content `CategoryTermId`): a category's term does
+  not change. A unit serves a post when its categories list a category id **or a term id** of the post (or `*`); a
+  post's and a content's grant scopes add `category:{termId}`, so a Shifts grant on a Section's term covers them; the
+  `content.post-created`, `post-categories-changed` and `post-unit-changed` events carry `termIds` (the primary one's
+  first). No data migration: categories made before keep no term and match Sections by their ids, as before.
 - Each category has `nameEn` and `nameAr` (`name` is the English one, for older clients). `POST /categories` takes
   `nameEn` and `nameAr`, or `name`; without an Arabic name it takes the English one.
 - Storage: the primary category keeps its column (`articles.CategoryId`); every category, the primary one too, is a row
@@ -628,7 +627,7 @@ dotnet test tests/WebApi.Modules.Content.MigrationTests
 | Request | Answer |
 | --- | --- |
 | `GET /api/content/lookups/categories?q=&skip=&take=` | `{ items: [{ key, text }], hasMore }`: the tenant's categories, key = category id, text = the English name (the Arabic one in `ar`), ordered by the English name |
-| `GET /api/content/lookups/categories?parent={pressId}` | the categories of one press (a term used by several presses is one item per press, so a key repeats without `parent`) |
+| `GET /api/content/lookups/categories?parent={pressId}` | the categories of one press |
 | `GET /api/content/lookups/categories/keys?keys=ahram-sports,daily-politics` | the text of saved ids |
 | `POST /api/content/lookups/categories/query` | the picker: filter on `PressId`; the `PressId`, `NameEn` and `NameAr` columns in `extra` |
 

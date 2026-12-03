@@ -50,9 +50,11 @@ public sealed class ContentStore(ContentDbContext db) : IContentStore
     public async Task<IReadOnlyCollection<string>?> PostScopesAsync(int postId, CancellationToken ct)
     {
         var post = await db.Posts.Where(p => p.Id == postId)
-            .Select(p => new { p.PressId, p.PrimaryCategoryId, p.UnitPath, Categories = p.CategoryLinks.Select(c => c.CategoryId).ToList() })
+            .Select(p => new { p.PressId, p.PrimaryCategoryId, p.UnitPath, Categories = p.CategoryLinks.Select(c => c.CategoryId).ToList(),
+                Terms = p.CategoryLinks.Select(c => c.TermId).ToList() })
             .AsNoTracking().FirstOrDefaultAsync(ct);
-        return post is null ? null : Post.ScopesOf(post.PressId, [post.PrimaryCategoryId, .. post.Categories], post.UnitPath);
+        return post is null ? null
+            : Post.ScopesOf(post.PressId, Post.KeysOf([post.PrimaryCategoryId, .. post.Categories], post.Terms), post.UnitPath);
     }
 
     public async Task<IReadOnlyList<ContentItem>> ContentsInSectionAsync(string sectionId, CancellationToken ct) =>

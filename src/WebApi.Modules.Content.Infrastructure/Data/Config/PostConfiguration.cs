@@ -46,6 +46,9 @@ public sealed class PostConfiguration : IEntityTypeConfiguration<Post>
         post.Ignore(a => a.IsRunOver);
         post.Ignore(a => a.IsScheduleHeld);
         post.Ignore(a => a.Categories);
+        post.Ignore(a => a.TermIds);
+        post.Ignore(a => a.PrimaryTermId);
+        post.Ignore(a => a.CategoryKeys);
         post.HasIndex(a => new { a.State, a.PrimaryCategoryId });
         post.HasIndex(a => a.UnitId);
         post.HasIndex(a => a.OwnerId);
@@ -127,5 +130,6 @@ public sealed class PostCategoryConfiguration : IEntityTypeConfiguration<PostCat
         category.Property(c => c.CategoryId).HasMaxLength(DataSchemaConstants.SlugLength);
         category.HasIndex(c => new { c.PostId, c.CategoryId }).IsUnique();
         category.HasIndex(c => c.CategoryId);
+        category.HasIndex(c => c.TermId);
     }
 }

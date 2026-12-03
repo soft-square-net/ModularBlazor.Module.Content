@@ -37,7 +37,7 @@ public sealed class CutoverStore : IDisposable
     {
         await using var context = _database.For("acme");
         var store = new ContentStore(context);
-        var category = await context.Categories.FindAsync(["daily", "politics"], Ct);
+        var category = await context.Categories.FindAsync(["politics"], Ct);
         return await store.TryCreateOnceAsync(PostCreateKey.Hash(key), async () =>
         {
             var post = Post.Create(owner, category!, "A title", "A body", Now);

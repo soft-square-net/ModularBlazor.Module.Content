@@ -3,9 +3,10 @@
 
 @*
   Presses and their categories (GET/POST /api/content/presses and /categories). Adding them needs content.manage. A
-  category is a Taxonomies term: "Choose terms…" opens the Taxonomies dialog Module.Taxonomies/pick-terms (by id, no
-  reference to it) and each term chosen becomes a category of the press, named after the term (both names can be edited
-  before adding). One term can be a category of several presses. Without the dialog, term ids are typed.
+  category points to a Taxonomies term: "Choose terms…" opens the Taxonomies dialog Module.Taxonomies/pick-terms (by id,
+  no reference to it) and each term chosen becomes a category of the press (id {press}-{term}), named after the term (both
+  names can be edited before adding). One term can be a category of several presses, at most once in each. Without the
+  dialog, term ids are typed.
 *@
 
 <PageHeader Title="@L["Presses & categories"]" />
@@ -61,7 +62,7 @@
     <section class="mud-paper mud-elevation-1 ct-card">
       <h2 class="mud-typography mud-typography-h6">@L["Categories"]</h2>
       <p class="mud-typography mud-typography-body2 ct-muted">
-        @L["A category is a Taxonomies term: choose terms, and each becomes a category of the press. One term can be a category of several presses. Organization's Sections pick the same terms."]
+        @L["A category stands for a Taxonomies term: choose terms, and each becomes a category of the press. One term can be a category of several presses. Organization's Sections pick the same terms."]
       </p>
       <div class="ct-inline-form">
         <div class="mud-input-control ct-inline">
@@ -102,7 +103,7 @@
           @foreach (var term in _pending)
           {
             var t = term;
-            var taken = _categories.Any(c => c.PressId == _categoryPress && c.Id == t.Id);
+            var taken = HasTerm(_categoryPress, t.Id);
             <div class="ct-inline-form ct-term-row" @key="t.Id">
               <span class="ct-muted ct-term-id" dir="ltr" title="@t.Path">#@t.Id</span>
               <div class="mud-input-control ct-inline ct-grow">
@@ -139,9 +140,9 @@
             <li>
               <strong>@category.NameEn</strong> · <span dir="rtl" lang="ar">@category.NameAr</span>
               <span class="ct-muted">
-                @if (category.TermId is not null)
+                @if (category.TermId is { } term)
                 {
-                  <span title="@L["Taxonomies term"]" dir="ltr">#@category.Id</span>
+                  <span dir="ltr" title="@L["Taxonomies term"]">@category.Id (#@term)</span>
                 }
                 else
                 {
@@ -178,6 +179,9 @@
 
   private sealed record Picked(IReadOnlyList<PickedTerm>? Terms);
   private sealed record PickedTerm(string? Id, string? Name, string? Path);
+
+  private bool HasTerm(string? press, string termId) =>
+    _categories.Any(c => c.PressId == press && c.TermId?.ToString(System.Globalization.CultureInfo.InvariantCulture) == termId);
 
   private string PressName(string? id) => _presses.FirstOrDefault(p => p.Id == id)?.Name ?? id ?? "";
 
@@ -243,7 +247,7 @@
     {
       foreach (var term in _pending.ToList())
       {
-        if (_categories.Any(c => c.PressId == press && c.Id == term.Id))
+        if (HasTerm(press, term.Id))
         {
           _pending.Remove(term); // already a category of this press
           continue;

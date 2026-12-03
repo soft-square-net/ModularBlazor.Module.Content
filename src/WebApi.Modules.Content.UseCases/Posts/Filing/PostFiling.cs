@@ -1,6 +1,5 @@
 using Microsoft.Extensions.Options;
 using soft.square.net.WebApi.Modules.Content.Core.CategoryAggregate;
-using soft.square.net.WebApi.Modules.Content.Core.CategoryAggregate.Specifications;
 using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 using soft.square.net.WebApi.Modules.Content.UseCases.Events;
@@ -32,15 +31,14 @@ public sealed class ChangePostCategoriesHandler(PostChanges changes, PostAccess 
             var wanted = new List<Category>();
             foreach (var id in new[] { command.PrimaryCategoryId }.Concat(command.CategoryIds ?? []).Where(i => !string.IsNullOrWhiteSpace(i)).Distinct())
             {
-                // A post's categories are all of its press: the term's category in that press.
-                var inPress = await categories.ListAsync(new CategoriesWithIdSpec(id, post.PressId), ct);
-                if (inPress.FirstOrDefault() is not { } category)
-                    return Result.Invalid(new ValidationError("categoryIds", await categories.AnyAsync(new CategoriesWithIdSpec(id), ct)
-                        ? $"Category '{id}' is not a category of the post's press ('{post.PressId}'): a post's categories are all of its press."
-                        : $"Unknown category '{id}'."));
+                var category = await categories.GetByIdAsync(id, ct);
+                if (category is null) return Result.Invalid(new ValidationError("categoryIds", $"Unknown category '{id}'."));
+                if (category.PressId != post.PressId)
+                    return Result.Invalid(new ValidationError("categoryIds",
+                        $"Category '{id}' is of press '{category.PressId}': a post's categories are all of its press ('{post.PressId}')."));
                 if (!post.Categories.Contains(id))
                 {
-                    var scopes = new[] { AccessScope.Press(category.PressId), AccessScope.Category(category.Id) };
+                    var scopes = category.Scopes;
                     if (!await access.HasAsync(ContentPermissions.Author, scopes, ct) && !await access.SeesAsync(scopes, ct)
                         && !await access.HasAsync(ContentPermissions.UnitAssign, scopes, ct))
                         return Result.Forbidden($"You may not file posts in category '{id}' ({ContentPermissions.Author}).");

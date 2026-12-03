@@ -215,7 +215,8 @@ public sealed class PostDocumentSplit(IContentStore store, PostContents postCont
                 }
                 else
                 {
-                    var created = ContentItem.Create(actor, post.PressId, post.PrimaryCategoryId, post.StablePublicId, own, pipeline.StartStage, now);
+                    var created = ContentItem.Create(actor, post.PressId, post.PrimaryCategoryId, post.StablePublicId, own, pipeline.StartStage, now,
+                        categoryTermId: post.PrimaryTermId);
                     store.Add(created);
                     contents[created.Id] = created;
                     id = created.Id;
@@ -236,7 +237,8 @@ public sealed class PostDocumentSplit(IContentStore store, PostContents postCont
 
     /// <summary>For a new post: every child of its document becomes one of its contents.</summary>
     public async Task<(PostDocument? Document, IReadOnlyList<ContentRef>? Contents, IReadOnlyList<ContentItem> Created)> CreateAsync(
-        string actor, string pressId, string categoryId, string postPublicId, PostDocument? document, DateTimeOffset now, CancellationToken ct)
+        string actor, string pressId, string categoryId, string postPublicId, PostDocument? document, DateTimeOffset now, CancellationToken ct,
+        int? categoryTermId = null)
     {
         if (document is not { Children.Count: > 0 }) return (document, null, []);
         var pipeline = await pipelines.CurrentAsync(ct);
@@ -248,7 +250,7 @@ public sealed class PostDocumentSplit(IContentStore store, PostContents postCont
             {
                 var container = BodyTree.IsContainer(child.SchemaId);
                 var content = ContentItem.Create(actor, pressId, categoryId, postPublicId, container ? child with { Children = [] } : child,
-                    pipeline.StartStage, now);
+                    pipeline.StartStage, now, categoryTermId: categoryTermId);
                 created.Add(content);
                 order.Add(new ContentRef(content.Id, Parent: parent));
                 if (container) Walk(child.Children ?? [], content.Id);

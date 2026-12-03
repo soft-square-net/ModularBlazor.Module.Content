@@ -3,12 +3,11 @@ using soft.square.net.WebApi.Modules.Content.Core.Common;
 namespace soft.square.net.WebApi.Modules.Content.Core.CategoryAggregate;
 
 /// <summary>
-/// A category of one press, named in English and Arabic. A category is a Taxonomies term: its id is the term's id
-/// (<c>42</c>, <see cref="TermId"/>), so a post's categories are term ids and compare as they are with an Organization
-/// Section's (also term ids). One term can be a category of several presses: the key is (<see cref="PressId"/>,
-/// <see cref="AggregateRoot{TId}.Id"/>), and a grant scope <c>category:{id}</c> names the term in every press that uses it
-/// (a press scope narrows it). Categories made before they were terms keep their slug ids (<c>ahram-sports</c>,
-/// <see cref="TermId"/> null).
+/// A category of one press, named in English and Arabic. Category ids are unique within the tenant (e.g.
+/// <c>ahram-sports</c>), so a grant scope <c>category:{id}</c> names exactly one category even when a shift section spans
+/// presses. A category can point to a Taxonomies term (<see cref="TermId"/>): the shared vocabulary that Organization's
+/// Sections list. One term can be a category of several presses (each its own category, with its own id); within a press a
+/// term is at most one category.
 /// </summary>
 public sealed class Category : AggregateRoot<string>, ITenantOwned
 {
@@ -20,28 +19,28 @@ public sealed class Category : AggregateRoot<string>, ITenantOwned
     public string NameEn { get; private set; } = "";
     /// <summary>The Arabic name (the English one until someone gives it).</summary>
     public string NameAr { get; private set; } = "";
-
-    /// <summary>The Taxonomies term this category is: its id as a number; null for a category of old (a slug id).</summary>
-    public int? TermId => TermIdOf(Id);
-
-    /// <summary>The term id in a category id: a positive whole number; null for a slug id.</summary>
-    public static int? TermIdOf(string? id) =>
-        int.TryParse(id, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) && n > 0
-            && n.ToString(System.Globalization.CultureInfo.InvariantCulture) == id ? n : null;
-
-    /// <summary>A new category of a press that is a Taxonomies term; without an Arabic name it takes the English one.</summary>
-    public static Category ForTerm(int termId, string pressId, string nameEn, string? nameAr = null) =>
-        termId > 0
-            ? Create(termId.ToString(System.Globalization.CultureInfo.InvariantCulture), pressId, nameEn, nameAr)
-            : throw new DomainException("A term id is a positive whole number.");
+    /// <summary>The Taxonomies term this category stands for; null for a category that is no term.</summary>
+    public int? TermId { get; private set; }
 
     /// <summary>A new category; without an Arabic name it takes the English one.</summary>
-    public static Category Create(string id, string pressId, string nameEn, string? nameAr = null)
+    public static Category Create(string id, string pressId, string nameEn, string? nameAr = null, int? termId = null)
     {
-        var category = new Category { Id = Slugs.Require(id, "category"), PressId = Slugs.Require(pressId, "press") };
+        if (termId is <= 0) throw new DomainException("A term id is a positive number.");
+        var category = new Category { Id = Slugs.Require(id, "category"), PressId = Slugs.Require(pressId, "press"), TermId = termId };
         category.Rename(nameEn, nameAr);
         return category;
     }
+
+    /// <summary>
+    /// The grant scopes that cover writing in it: its press, <c>category:{id}</c> and, for a category of a term,
+    /// <c>category:{termId}</c> (Shifts grants a Section's categories, which are terms).
+    /// </summary>
+    public IReadOnlyList<string> Scopes => TermId is { } term
+        ? [$"press:{PressId}", $"category:{Id}", $"category:{term.ToString(System.Globalization.CultureInfo.InvariantCulture)}"]
+        : [$"press:{PressId}", $"category:{Id}"];
+
+    /// <summary>The id a category of a term gets when none is given: <c>{pressId}-{termId}</c>, unique in the tenant.</summary>
+    public static string IdFor(string pressId, int termId) => $"{pressId}-{termId}";
 
     public void Rename(string nameEn, string? nameAr = null)
     {

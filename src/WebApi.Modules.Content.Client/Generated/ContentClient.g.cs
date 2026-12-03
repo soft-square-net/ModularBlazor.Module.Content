@@ -6881,9 +6881,6 @@ namespace soft.square.net.WebApi.Modules.Content.Client
         [System.Text.Json.Serialization.JsonPropertyName("inTray")]
         public bool? InTray { get; set; } = false;
 
-        [System.Text.Json.Serialization.JsonPropertyName("pressId")]
-        public string? PressId { get; set; } = default!;
-
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 
         [System.Text.Json.Serialization.JsonExtensionData]
@@ -6921,9 +6918,6 @@ namespace soft.square.net.WebApi.Modules.Content.Client
 
         [System.Text.Json.Serialization.JsonPropertyName("idempotencyKey")]
         public string? IdempotencyKey { get; set; } = default!;
-
-        [System.Text.Json.Serialization.JsonPropertyName("pressId")]
-        public string? PressId { get; set; } = default!;
 
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 

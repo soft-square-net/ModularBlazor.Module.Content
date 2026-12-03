@@ -300,7 +300,7 @@
   "Into the section above": "داخل القسم الذي فوقه",
   "Out of its section": "خارج قسمه",
   "To the tray": "إلى الدرج",
-  "A category is a Taxonomies term: choose terms, and each becomes a category of the press. One term can be a category of several presses. Organization's Sections pick the same terms.": "الفئة مصطلح من التصنيفات: اختر مصطلحات فيصير كل منها فئة للجريدة. ويمكن أن يكون المصطلح الواحد فئة في عدة جرائد. وأقسام Organization تختار المصطلحات نفسها.",
+  "A category stands for a Taxonomies term: choose terms, and each becomes a category of the press. One term can be a category of several presses. Organization's Sections pick the same terms.": "تمثّل الفئة مصطلحًا من التصنيفات: اختر مصطلحات فيصير كل منها فئة للجريدة. ويمكن أن يكون المصطلح الواحد فئة في عدة جرائد. وأقسام Organization تختار المصطلحات نفسها.",
   "Add term": "إضافة المصطلح",
   "Add {0} categories": "إضافة {0} فئات",
   "Categories added: {0}.": "أُضيفت الفئات: {0}.",

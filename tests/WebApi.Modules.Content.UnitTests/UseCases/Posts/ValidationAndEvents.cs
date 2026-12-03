@@ -36,7 +36,7 @@ public class ValidationAndEvents
     private async Task<Post> CreateAsync(params PostNode[] children)
     {
         var categories = Substitute.For<IReadRepository<Category>>();
-        categories.Serve(PostBuilder.Category());
+        categories.GetByIdAsync("politics", Arg.Any<CancellationToken>()).Returns(PostBuilder.Category());
         _fixture.Allow(ContentPermissions.Author);
         Post? saved = null;
         _fixture.Posts.AddAsync(Arg.Any<Post>(), Arg.Any<CancellationToken>()).Returns(call =>

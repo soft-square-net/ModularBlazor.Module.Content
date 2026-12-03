@@ -39,7 +39,8 @@ public class PostFilingHandlers
     {
         _units.Add(new UnitInfo(Desk, DeskPath, "section", "Politics desk", "ديسك السياسة", ["politics"]));
         _units.Add(new UnitInfo(Multimedia, MultimediaPath, "section", "Multimedia", "الوسائط", [UnitCategoryRules.All]));
-        _categories.Serve(PostBuilder.Category(), Category.Create("economy", "daily", "Economy"), Category.Create("weekly-sport", "weekly", "Sport"));
+        foreach (var category in new[] { PostBuilder.Category(), Category.Create("economy", "daily", "Economy"), Category.Create("weekly-sport", "weekly", "Sport") })
+            _categories.GetByIdAsync(category.Id, Arg.Any<CancellationToken>()).Returns(category);
     }
 
     private UnitRules Rules => new(_units, NullLoggerFactory.Instance);
@@ -90,6 +91,24 @@ public class PostFilingHandlers
             Arg.Is<PostUnitChanged>(e => e.PostId == 7 && e.UnitId == Desk && e.UnitPath == DeskPath && e.PreviousUnitId == null
                                          && e.Categories.SequenceEqual(new[] { "politics" })),
             "post:7", DeskPath, null);
+    }
+
+    [Fact]
+    public async Task AUnitThatListsTheTermOfACategoryServesThePost()
+    {
+        var term = Guid.Parse("aaaaaaaa-0000-0000-0000-000000000005");
+        _units.Add(new UnitInfo(term, UnitPaths.Child(RootPath, term), "section", "Sports", "الرياضة", ["42"]));
+        var post = Stored(Post.Create(PostBuilder.Owner, Category.Create("daily-42", "daily", "Sports", termId: 42), "A title", "A body",
+            _fixture.Clock.Now));
+        _fixture.SignIn("workflow");
+        _fixture.Allow(ContentPermissions.UnitAssign);
+
+        var result = await SetUnitAsync(post, term);
+
+        result.IsSuccess.ShouldBeTrue(string.Join(" ", result.Errors));
+        _events.Received(1).Publish(ContentEventTypes.PostUnitChanged,
+            Arg.Is<PostUnitChanged>(e => e.TermIds!.SequenceEqual(new[] { 42 }) && e.Categories.SequenceEqual(new[] { "daily-42" })),
+            "post:7", Arg.Any<string?>(), null);
     }
 
     [Fact]
@@ -155,25 +174,6 @@ public class PostFilingHandlers
 
         result.Status.ShouldBe(ResultStatus.Invalid);
         post.Categories.ShouldBe(["politics"]);
-    }
-
-    [Fact]
-    public async Task ATermThatSeveralPressesUseIsFiledInThePostsPress()
-    {
-        _categories.Serve(PostBuilder.Category(), Category.ForTerm(42, "daily", "Sports"), Category.ForTerm(42, "weekly", "Sports"),
-            Category.ForTerm(57, "weekly", "Golf"));
-        var post = Stored(PostBuilder.Draft(_fixture.Clock.Now));
-        _fixture.Allow(ContentPermissions.Author);
-
-        var result = await SetCategoriesAsync(post, "42", "politics");
-
-        result.IsSuccess.ShouldBeTrue(string.Join(" ", result.Errors));
-        result.Value.Categories.ShouldBe(["42", "politics"]);
-        post.Scopes.ShouldContain("category:42");
-
-        var other = await SetCategoriesAsync(post, "57");
-        other.Status.ShouldBe(ResultStatus.Invalid);
-        other.ValidationErrors.Single().ErrorMessage.ShouldContain("not a category of the post's press ('daily')");
     }
 
     [Fact]

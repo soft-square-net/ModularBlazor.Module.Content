@@ -88,10 +88,6 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
 
             modelBuilder.Entity("soft.square.net.WebApi.Modules.Content.Core.CategoryAggregate.Category", b =>
                 {
-                    b.Property<string>("PressId")
-                        .HasMaxLength(64)
-                        .HasColumnType("NVARCHAR2(64)");
-
                     b.Property<string>("Id")
                         .HasMaxLength(64)
                         .HasColumnType("NVARCHAR2(64)");
@@ -106,16 +102,26 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                         .HasMaxLength(200)
                         .HasColumnType("NVARCHAR2(200)");
 
+                    b.Property<string>("PressId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)");
+
                     b.Property<string>("TenantId")
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("NVARCHAR2(64)");
 
-                    b.HasKey("PressId", "Id");
+                    b.Property<int?>("TermId")
+                        .HasColumnType("NUMBER(10)");
 
-                    b.HasIndex("Id");
+                    b.HasKey("Id");
+
+                    b.HasIndex("PressId");
 
                     b.HasIndex("TenantId");
+
+                    b.HasIndex("PressId", "TermId");
 
                     b.ToTable("content_categories", (string)null);
                 });
@@ -183,6 +189,9 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("NVARCHAR2(64)");
+
+                    b.Property<int?>("CategoryTermId")
+                        .HasColumnType("NUMBER(10)");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
@@ -284,6 +293,8 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                     b.HasIndex("AssigneeId");
 
                     b.HasIndex("CategoryId");
+
+                    b.HasIndex("CategoryTermId");
 
                     b.HasIndex("LockExpiresAt");
 
@@ -803,9 +814,14 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                     b.Property<int>("PostId")
                         .HasColumnType("NUMBER(10)");
 
+                    b.Property<int?>("TermId")
+                        .HasColumnType("NUMBER(10)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CategoryId");
+
+                    b.HasIndex("TermId");
 
                     b.HasIndex("PostId", "CategoryId")
                         .IsUnique();

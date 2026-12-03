@@ -48,6 +48,8 @@ public sealed class ContentItem : AggregateRoot<Guid>, ITenantOwned
 
     public string PressId { get; private set; } = "";
     public string CategoryId { get; private set; } = "";
+    /// <summary>The Taxonomies term of its category (a copy: a category's term does not change); null when it is no term.</summary>
+    public int? CategoryTermId { get; private set; }
     /// <summary>The public id of the post it was made for, if any: only that post's whole-document edit may change it.</summary>
     public string? OriginPostId { get; private set; }
     /// <summary>The Shifts section it was given to (legacy): remapped to <see cref="UnitId"/> when the section moves to Organization.</summary>
@@ -90,12 +92,13 @@ public sealed class ContentItem : AggregateRoot<Guid>, ITenantOwned
     public IReadOnlyList<ContentHistoryEntry> History => _history;
 
     /// <summary>
-    /// Its grant scopes: the press and category it was made in; its unit and the unit's ancestors (<c>unit:{id}</c>) with
+    /// Its grant scopes: the press and category it was made in (and the category's term); its unit and the unit's ancestors (<c>unit:{id}</c>) with
     /// <c>section:{unit id}</c> (a department rota's grant); or, while it still has a Shifts section, <c>section:{section id}</c>.
     /// </summary>
     public IReadOnlyCollection<string> Scopes =>
     [
         $"press:{PressId}", $"category:{CategoryId}",
+        .. CategoryTermId is { } term ? new[] { $"category:{term.ToString(System.Globalization.CultureInfo.InvariantCulture)}" } : [],
         .. UnitPathRules.Scopes(UnitPath),
         .. UnitId is { } unit ? new[] { $"section:{UnitPathRules.Id(unit)}" } : SectionId is { } section ? new[] { $"section:{section}" } : []
     ];
@@ -118,13 +121,14 @@ public sealed class ContentItem : AggregateRoot<Guid>, ITenantOwned
 
     /// <summary>A new content at revision 1, in the pipeline's start stage. The node's own id is kept when given (a post's node).</summary>
     public static ContentItem Create(string actor, string pressId, string categoryId, string? originPostId, PostNode values, string startStage,
-        DateTimeOffset now, string? sectionId = null, string? assigneeId = null)
+        DateTimeOffset now, string? sectionId = null, string? assigneeId = null, int? categoryTermId = null)
     {
         var content = new ContentItem
         {
             Id = Guid.NewGuid(),
             PressId = Require(pressId, "a press"),
             CategoryId = Require(categoryId, "a category"),
+            CategoryTermId = categoryTermId,
             OriginPostId = originPostId,
             CreatedBy = Require(actor, "a creator"),
             CreatedAt = now,
@@ -153,6 +157,7 @@ public sealed class ContentItem : AggregateRoot<Guid>, ITenantOwned
             NodeId = node.NodeId,
             PressId = post.PressId,
             CategoryId = post.PrimaryCategoryId,
+            CategoryTermId = post.PrimaryTermId,
             OriginPostId = post.StablePublicId,
             CreatedBy = post.OwnerId,
             CreatedAt = post.CreatedAt,
