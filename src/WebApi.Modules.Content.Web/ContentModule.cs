@@ -35,7 +35,7 @@ public sealed class ContentModule : IRuntimeModule
             ["Content:ClockInterval"] = "00:00:15", ["Content:Workflow:ServiceSubject"] = "elsa-workflows",
             ["Content:Locks:Timeout"] = "00:30:00", ["Content:Processing:Default"] = "1.00:00:00",
             ["Content:Render:SiteBaseUrl"] = "", ["Content:Render:SiteName"] = "", ["Content:Render:AssetOrigin"] = "",
-            ["Content:Render:AmpTenants"] = "", ["Content:Render:CacheMinutes"] = "10", ["Content:Render:CacheEntries"] = "500",
+            ["Content:Render:CacheMinutes"] = "10", ["Content:Render:CacheEntries"] = "500",
             ["Content:Render:KeywordUrlTemplate"] = "", ["Content:Render:TermUrlTemplate"] = "", ["Content:Render:AuthorUrlTemplate"] = "",
             ["Content:Render:ServiceAuthority"] = "", ["Content:Render:ServiceClientId"] = "", ["Content:Render:ServiceClientSecret"] = "" },
         Permissions = ContentPermissions.All,
@@ -54,9 +54,11 @@ public sealed class ContentModule : IRuntimeModule
         LiveTopics = [PostLive.Topic],
         // Integration events it follows: a Shifts section that moved to Organization, Organization's unit changes, and
         // NewsRoom's projects (which posts the newsroom workflow is working on).
-        // DynamicFields' published displays drop the rendered pages of their field.
+        // DynamicFields' published displays drop the rendered pages of their field; a new Module.Seo policy version has the
+        // tenant's AMP setting read again.
         Subscriptions = [SectionMovedHandler.Type, OrgUnitEventsHandler.Pattern, .. NewsRoomProjectEventsHandler.Types,
             soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render.DisplayPublishedHandler.Type,
+            soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render.SeoPolicyChangedHandler.Type,
             .. soft.square.net.WebApi.Modules.Content.UseCases.Shifts.ShiftLockReleaseHandler.Types]
     };
 

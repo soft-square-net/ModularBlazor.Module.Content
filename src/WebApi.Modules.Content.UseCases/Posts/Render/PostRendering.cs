@@ -47,7 +47,7 @@ public sealed record PostRenderAsk(string? Display, string? Device, string? Cult
 /// Renders a post through DynamicFields' displays with the shared library (<see cref="DisplayPageRenderer"/>, .NET's
 /// HtmlRenderer): the post's tree in the language asked (its translation applied first), the fields and displays from
 /// DynamicFields (<see cref="IRenderCatalogSource"/>), what DynamicFields doesn't know from the other modules
-/// (<see cref="IRenderLookups"/>), and the page's addresses, languages and the tenant's AMP setting from Content. The
+/// (<see cref="IRenderLookups"/>), the page's addresses and languages from Content, and the tenant's AMP setting from Module.Seo (<see cref="TenantAmp"/>). The
 /// result is the whole document: head and body; on AMP the full AMP document.
 /// <para>
 /// Who may see what is the caller's business (the handlers): this renders what it is given. Published pages are cached
@@ -55,7 +55,7 @@ public sealed record PostRenderAsk(string? Display, string? Device, string? Cult
 /// </para>
 /// </summary>
 public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSource catalogs, IRenderLookups lookups,
-    PostRenderCache cache, ChildPages children, ITenantContext tenant, IOptions<ContentOptions> options, TimeProvider clock, IServiceProvider services,
+    PostRenderCache cache, ChildPages children, TenantAmp ampSetting, ITenantContext tenant, IOptions<ContentOptions> options, TimeProvider clock, IServiceProvider services,
     ILogger<PostRendering> log)
 {
     /// <summary>The language posts are written in when nothing says (<see cref="SitePaths.Original(Post)"/>).</summary>
@@ -105,7 +105,7 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
         var tenantId = tenant.TenantId ?? "";
 
         var content = Tree(document);
-        var amp = o.AmpOn(tenantId);
+        var amp = await ampSetting.OnAsync(tenantId, ct);
         // The page's place in the cache but for the display revision, which only DynamicFields knows.
         var key = new PostRenderKey(tenantId, content.Field, content.FieldVersion, ask.Display, -1, ask.Device.ToString(), culture,
             post.Id, ContentVersion(post, working), amp);
