@@ -1,0 +1,340 @@
+using System.Text.Json;
+using Ardalis.Specification;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using soft.square.net.DynamicFields.Rendering;
+using soft.square.net.DynamicFields.Rendering.Catalog;
+using soft.square.net.DynamicFields.Rendering.Host;
+using soft.square.net.DynamicFields.Rendering.Model;
+using soft.square.net.WebApi.Contracts.Tenancy;
+using soft.square.net.WebApi.Modules.Content.Core.CategoryAggregate;
+using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
+using soft.square.net.WebApi.Modules.Content.UnitTests.Core.PostAggregate;
+using soft.square.net.WebApi.Modules.Content.UseCases.Posts.GetPublished;
+using soft.square.net.WebApi.Modules.Content.UseCases.Posts.ListPublished;
+using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Lists;
+using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render;
+using static soft.square.net.WebApi.Modules.Content.UnitTests.Core.ContentAggregate.ContentBuilder;
+
+namespace soft.square.net.WebApi.Modules.Content.UnitTests.UseCases.Posts;
+
+/// <summary>
+/// SEO phase 3 (9a): the public lists. Each item carries what a list page, a sitemap and a feed need, in the list's
+/// language, and its HTML in a list display when asked; a list about a section term or a concept carries it in that
+/// language; what is asked is checked.
+/// </summary>
+public class PublicListTests
+{
+    private const string Kind = PostKinds.News;
+
+    private readonly PostFixture _fixture = new(PostBuilder.Owner);
+    private readonly FakeCatalog _catalog = new();
+    private readonly FakeLookups _lookups = new();
+    private readonly FakeListings _listings = new();
+    private readonly IListSubjects _subjects = Substitute.For<IListSubjects>();
+    private readonly IReadRepository<Category> _categories = Substitute.For<IReadRepository<Category>>();
+    private readonly ITenantContext _tenant = Substitute.For<ITenantContext>();
+    private readonly PostRenderCache _cache;
+    private readonly List<Post> _posts = [];
+    private CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public PublicListTests()
+    {
+        _tenant.TenantId.Returns("acme");
+        _fixture.Options.Value.Render.SiteBaseUrl = "https://news.example.com";
+        _cache = new PostRenderCache(_fixture.Options, _fixture.Clock);
+        _fixture.Reader.ListAsync(Arg.Any<ISpecification<Post>>(), Arg.Any<CancellationToken>())
+            .Returns(ci => ((ISpecification<Post>)ci[0]).Evaluate(_posts).ToList());
+        _categories.ListAsync(Arg.Any<CancellationToken>()).Returns([]);
+    }
+
+    private ListPublicPostsHandler Handler()
+    {
+        var rendering = new PostRendering(new DisplayPageRenderer(new ServiceCollection().BuildServiceProvider(), NullLoggerFactory.Instance),
+            _catalog, _lookups, _cache, new ChildPages(_fixture.ContentReader, _fixture.Reader), _tenant, _fixture.Options, _fixture.Clock,
+            Substitute.For<IServiceProvider>(), NullLogger<PostRendering>.Instance);
+        var linking = new PublicPostLinking(_catalog, Substitute.For<IPostConceptSource>(), Substitute.For<IKeywordLinkingSource>(),
+            NullLogger<PublicPostLinking>.Instance);
+        return new ListPublicPostsHandler(_listings, _fixture.Reader, _categories, _subjects,
+            new ListingConcepts(_listings, _fixture.Reader, linking, NullLogger<ListingConcepts>.Instance), rendering);
+    }
+
+    private Task<Result<PublicList>> ListAsync(ListPublicPostsQuery query) => Handler().Handle(query, Ct).AsTask();
+
+    private static JsonElement Json(object value) => JsonSerializer.SerializeToElement(value);
+
+    /// <summary>A live news post with these root values, the next id.</summary>
+    private Post Live(object values, params (string Culture, string Slug)[] slugs)
+    {
+        var root = new PostDocument(Kind, 1, Json(values), Json(new { }), []);
+        var post = WithId(Post.Create(PostBuilder.Owner, PostBuilder.Category(), "Plain title", "", _fixture.Clock.Now, Kind, root), _posts.Count + 1);
+        var now = _fixture.Clock.Now;
+        if (slugs.Length > 0)
+            post.Edit(PostEditor.Owner, PostBuilder.Owner, now, TimeSpan.Zero, new PostChange(Slugs: slugs.ToDictionary(s => s.Culture, s => s.Slug)));
+        post.Submit(PostBuilder.Owner, now);
+        post.Accept(PostBuilder.Manager, PostBuilder.Shift, now);
+        post.Assign(PostBuilder.Manager, PostBuilder.Reviewer, now);
+        post.Approve(PostBuilder.Reviewer, now);
+        post.Publish(PostBuilder.Desk, now, urlPrefix: "news");
+        _posts.Add(post);
+        return post;
+    }
+
+    [Fact]
+    public async Task Each_item_carries_what_a_list_a_sitemap_and_a_feed_need_in_the_lists_language()
+    {
+        var post = Live(new
+        {
+            headline = "Cairo opens its new museum", description = "The hall is open.", inLanguage = "en", image = "file-1",
+            imageAlt = "The great hall", noindex = true, canonical = "https://elsewhere.example.com/museum"
+        }, ("en", "museum"));
+        post.Translate(PostBuilder.Desk, "ar", new Dictionary<string, IReadOnlyDictionary<string, TranslatedText>>
+        {
+            [PostTranslationRules.RootId] = new Dictionary<string, TranslatedText>
+            {
+                ["headline"] = new(Json("القاهرة تفتتح متحفها"), "x"), ["description"] = new(Json("القاعة مفتوحة."), "x")
+            }
+        }, _fixture.Clock.Now);
+        _listings.Page = new ListingPage(41, [post.Id]);
+
+        var result = await ListAsync(new ListPublicPostsQuery("AR", Page: 3, PageSize: 20));
+
+        Assert.True(result.IsSuccess, string.Join("; ", result.Errors.Concat(result.ValidationErrors.Select(e => e.ErrorMessage))));
+        Assert.Equal(new ListingFilter("ar"), _listings.Filter);
+        Assert.Equal((40, 20), (_listings.Skip, _listings.Take));
+        var list = result.Value;
+        Assert.Equal(("ar", 3, 20, 41), (list.Language, list.Page, list.PageSize, list.Total));
+        var item = Assert.Single(list.Items);
+        Assert.Equal("القاهرة تفتتح متحفها", item.Title);
+        Assert.Equal("القاعة مفتوحة.", item.Summary);
+        Assert.Equal("/ar/news/museum", item.Path);
+        Assert.Equal([new PublishedAddress("en", "/en/news/museum"), new PublishedAddress("ar", "/ar/news/museum")], item.Addresses);
+        Assert.True(item.NoIndex);
+        Assert.Equal("https://elsewhere.example.com/museum", item.Canonical);
+        Assert.True(item.CanonicalElsewhere);
+        Assert.Equal(post.FirstPublishedAt, item.FirstPublishedAt);
+        Assert.Equal(post.PublishedAt, item.PublishedAt);
+        Assert.Null(item.Html);
+        var image = Assert.IsType<ListImage>(item.LeadImage);
+        Assert.Equal("file-1", image.FileId);
+        Assert.Equal("https://api.example.com/api/storage/public/acme/file-1/1920x1080/museum.jpg?v=3", image.Url);
+        Assert.Equal("The great hall", image.Alt);
+        Assert.True(_lookups.LastAnonymous);
+    }
+
+    [Fact]
+    public async Task A_canonical_that_is_the_posts_own_address_is_not_elsewhere()
+    {
+        var post = Live(new { headline = "Museum", inLanguage = "en", canonical = "https://news.example.com/en/news/museum" }, ("en", "museum"));
+        _listings.Page = new ListingPage(1, [post.Id]);
+
+        var item = Assert.Single((await ListAsync(new ListPublicPostsQuery("en"))).Value.Items);
+
+        Assert.False(item.CanonicalElsewhere);
+        Assert.False(item.NoIndex);
+        Assert.Null(item.LeadImage);
+    }
+
+    [Fact]
+    public async Task Without_DynamicFields_an_item_is_listed_by_its_title()
+    {
+        var post = Live(new { headline = "Museum", description = "Open.", inLanguage = "en" });
+        _listings.Page = new ListingPage(1, [post.Id]);
+        _catalog.Fails = true;
+
+        var item = Assert.Single((await ListAsync(new ListPublicPostsQuery("en", Display: "card"))).Value.Items);
+
+        Assert.Equal("Plain title", item.Title);
+        Assert.Null(item.Summary);
+        Assert.Null(item.Html);
+    }
+
+    [Fact]
+    public async Task With_a_display_each_item_has_its_html_with_the_title_at_the_lists_heading_level()
+    {
+        var post = Live(new { headline = "Cairo opens its new museum", description = "The hall is open.", inLanguage = "en" });
+        _listings.Page = new ListingPage(1, [post.Id]);
+
+        var result = await ListAsync(new ListPublicPostsQuery("en", Display: "card", HeadingLevel: 3));
+
+        Assert.True(result.IsSuccess, string.Join("; ", result.Errors));
+        Assert.Equal("card", result.Value.Display);
+        var html = Assert.Single(result.Value.Items).Html;
+        Assert.NotNull(html);
+        Assert.Contains("<h3", html, StringComparison.Ordinal);
+        Assert.Contains("Cairo opens its new museum", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<h1", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<html", html, StringComparison.Ordinal); // a fragment, not a page
+        Assert.Contains(_catalog.Requests, r => r.Display == "card");
+
+        // Cached as public pages are: the second list renders nothing again.
+        var calls = _lookups.Calls;
+        await ListAsync(new ListPublicPostsQuery("en", Display: "card", HeadingLevel: 3));
+        Assert.Equal(calls, _lookups.Calls);
+        // Another level is another fragment.
+        var h4 = Assert.Single((await ListAsync(new ListPublicPostsQuery("en", Display: "card", HeadingLevel: 4))).Value.Items).Html;
+        Assert.Contains("<h4", h4!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_section_terms_list_is_narrowed_to_it_and_names_it_in_the_lists_language()
+    {
+        _categories.ListAsync(Arg.Any<CancellationToken>()).Returns([
+            Category.Create("daily-politics", "daily", "Politics", "سياسة", termId: 12),
+            Category.Create("daily-economy", "daily", "Economy", termId: 13)
+        ]);
+        _subjects.TermAsync("politics", "ar", Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<CancellationToken>())
+            .Returns(new ListSubject("12", "Politics", "politics", "Who governs.", "en"));
+
+        var result = await ListAsync(new ListPublicPostsQuery("ar", Term: "politics"));
+
+        Assert.True(result.IsSuccess, string.Join("; ", result.Errors));
+        Assert.Equal(new ListingFilter("ar", TermId: 12), _listings.Filter);
+        await _subjects.Received().TermAsync("politics", "ar", Arg.Is<IReadOnlyCollection<int>>(t => t.Order().SequenceEqual(new[] { 12, 13 })),
+            Arg.Any<CancellationToken>());
+        // Taxonomies names it in English only: the category of the term gives the Arabic name.
+        Assert.Equal(new ListSubject("12", "سياسة", "politics", "Who governs.", "ar"), result.Value.Term);
+        Assert.Null(result.Value.Concept);
+    }
+
+    [Fact]
+    public async Task A_concepts_list_reads_the_concepts_of_new_versions_first()
+    {
+        _catalog.Fields[(Kind, 1)] = _catalog.Fields[(Kind, 1)] with
+        {
+            Properties = [.. _catalog.Fields[(Kind, 1)].Properties, new RenderProperty("keywords", "Keywords", PropertyKind.Keyword, SchemaProperty: "keywords")]
+        };
+        var post = Live(new { headline = "Museum", inLanguage = "en", keywords = new[] { "34", "7" } });
+        _listings.Unindexed.Add(post.Id);
+        _subjects.ConceptAsync("34", "en", Arg.Any<CancellationToken>())
+            .Returns(new ListSubject("34", "Egyptian Museum", "egyptian-museum", "A museum in Cairo.", "en", Type: "Museum", SameAs: ["https://www.wikidata.org/wiki/Q201219"]));
+
+        var result = await ListAsync(new ListPublicPostsQuery("en", Concept: "34"));
+
+        Assert.True(result.IsSuccess, string.Join("; ", result.Errors));
+        Assert.Equal(["34", "7"], _listings.Concepts[post.Id]);
+        Assert.Equal(new ListingFilter("en", ConceptId: "34"), _listings.Filter);
+        Assert.Equal("egyptian-museum", result.Value.Concept!.Slug);
+    }
+
+    [Fact]
+    public async Task When_DynamicFields_does_not_answer_the_concepts_wait()
+    {
+        var post = Live(new { headline = "Museum", inLanguage = "en" });
+        _listings.Unindexed.Add(post.Id);
+        _catalog.Fails = true;
+        _subjects.ConceptAsync("34", "en", Arg.Any<CancellationToken>()).Returns(new ListSubject("34", "Museum", "museum", null, "en"));
+
+        var result = await ListAsync(new ListPublicPostsQuery("en", Concept: "34"));
+
+        Assert.True(result.IsSuccess);
+        Assert.Empty(_listings.Concepts);
+    }
+
+    [Fact]
+    public async Task A_term_or_concept_that_does_not_exist_is_not_found_and_an_unreachable_module_is_unavailable()
+    {
+        Assert.Equal(ResultStatus.NotFound, (await ListAsync(new ListPublicPostsQuery("en", Term: "nothing"))).Status);
+        Assert.Equal(ResultStatus.NotFound, (await ListAsync(new ListPublicPostsQuery("en", Concept: "nothing"))).Status);
+
+        _subjects.ConceptAsync("down", "en", Arg.Any<CancellationToken>()).Returns<ListSubject?>(_ => throw new ListSubjectUnavailableException("Keywords is down"));
+        Assert.Equal(ResultStatus.Unavailable, (await ListAsync(new ListPublicPostsQuery("en", Concept: "down"))).Status);
+        Assert.Null(_listings.Filter);
+    }
+
+    [Theory]
+    [InlineData("not a language", 1, 20, null, 2)]
+    [InlineData("en", 0, 20, null, 2)]
+    [InlineData("en", 1, 101, null, 2)]
+    [InlineData("en", 1, 20, "Card!", 2)]
+    [InlineData("en", 1, 20, "card", 1)]
+    [InlineData("en", 1, 20, "card", 7)]
+    public async Task What_is_asked_is_checked(string language, int page, int pageSize, string? display, int heading) =>
+        Assert.Equal(ResultStatus.Invalid,
+            (await ListAsync(new ListPublicPostsQuery(language, page, pageSize, Display: display, HeadingLevel: heading))).Status);
+
+    /// <summary>The index in memory: answers <see cref="Page"/> and records what it was asked.</summary>
+    private sealed class FakeListings : IPostListings
+    {
+        public ListingPage Page { get; set; } = new(0, []);
+        public ListingFilter? Filter { get; private set; }
+        public int Skip { get; private set; }
+        public int Take { get; private set; }
+        public List<int> Unindexed { get; } = [];
+        public Dictionary<int, List<string>> Concepts { get; } = [];
+
+        public Task SyncAsync(int postId, IReadOnlyCollection<string> languages, DateTimeOffset sortAt, bool newValues, CancellationToken ct) =>
+            Task.CompletedTask;
+
+        public Task RemoveAsync(int postId, CancellationToken ct) => Task.CompletedTask;
+
+        public Task<IReadOnlyList<int>> UnindexedAsync(int take, CancellationToken ct) => Task.FromResult<IReadOnlyList<int>>([.. Unindexed.Take(take)]);
+
+        public Task<bool> IndexConceptsAsync(int postId, IReadOnlyCollection<string> conceptIds, CancellationToken ct)
+        {
+            Concepts[postId] = [.. conceptIds];
+            Unindexed.Remove(postId);
+            return Task.FromResult(true);
+        }
+
+        public Task<ListingPage> PageAsync(ListingFilter filter, int skip, int take, CancellationToken ct)
+        {
+            (Filter, Skip, Take) = (filter, skip, take);
+            return Task.FromResult(Page);
+        }
+    }
+
+    /// <summary>DynamicFields: the news kind; no display of the tenant's own (the library's starter display or layout serves).</summary>
+    private sealed class FakeCatalog : IRenderCatalogSource
+    {
+        public List<DisplayRequest> Requests { get; } = [];
+        public bool Fails { get; set; }
+
+        public Dictionary<(string, int), RenderField> Fields { get; } = new()
+        {
+            [(Kind, 1)] = new RenderField(Kind, 1, "News", "NewsArticle",
+            [
+                new RenderProperty("headline", "Headline", PropertyKind.Text, SchemaProperty: "headline"),
+                new RenderProperty("description", "Description", PropertyKind.Text, SchemaProperty: "description"),
+                new RenderProperty("inLanguage", "Language", PropertyKind.Text, SchemaProperty: "inLanguage"),
+                new RenderProperty("image", "Image", PropertyKind.Asset, SchemaProperty: "image"),
+                new RenderProperty("imageAlt", "Image text", PropertyKind.Text),
+                new RenderProperty("canonical", "Canonical", PropertyKind.Url),
+                new RenderProperty("noindex", "No index", PropertyKind.Boolean)
+            ], CanBeRoot: true, UrlPrefix: "news")
+        };
+
+        public Task<RenderField?> FieldAsync(string key, int version, CancellationToken ct = default) =>
+            Fails ? throw new HttpRequestException("DynamicFields is down") : Task.FromResult(Fields.GetValueOrDefault((key, version)));
+
+        public Task<IReadOnlyList<DisplayResolution>> ResolveAsync(IReadOnlyList<DisplayRequest> requests, CancellationToken ct = default)
+        {
+            if (Fails) throw new HttpRequestException("DynamicFields is down");
+            Requests.AddRange(requests);
+            return Task.FromResult<IReadOnlyList<DisplayResolution>>([]);
+        }
+    }
+
+    /// <summary>Storage: an image for <c>file-1</c>; counts its calls.</summary>
+    private sealed class FakeLookups : IRenderLookups
+    {
+        public int Calls { get; private set; }
+        public bool LastAnonymous { get; private set; }
+
+        public Task<RenderSources> SourcesAsync(RenderLookupNeeds needs, string culture, bool anonymous, CancellationToken ct)
+        {
+            Calls++;
+            LastAnonymous = anonymous;
+            return Task.FromResult(new RenderSources
+            {
+                AssetOrigin = "https://api.example.com",
+                Images = new Dictionary<string, RenderImage>
+                {
+                    ["file-1"] = new("file-1", 1920, 1080, Path: "/api/storage/public/acme/file-1", Slug: "museum", Version: "3",
+                        Formats: ["webp", "jpg"], Crops: [new ImageCrop("original", 16d / 9, [new ImageSize(1280, 720), new ImageSize(1920, 1080)])],
+                        Alt: "The museum's hall")
+                }
+            });
+        }
+    }
+}

@@ -67,6 +67,13 @@ public sealed class DatedAddresses : IDisposable
     private Task<Post> PublishAsync(int id, string? pattern, TimeSpan? after = null) =>
         ChangeAsync(id, p => p.Publish("desk-1", Tick(after), urlPrefix: "news", urlPattern: pattern));
 
+    /// <summary>A translation of the live post's title, live at once (the desk's).</summary>
+    private Task<Post> TranslateAsync(int id, string language) =>
+        ChangeAsync(id, p => p.Translate("desk-1", language, new Dictionary<string, IReadOnlyDictionary<string, TranslatedText>>
+        {
+            ["$root"] = new Dictionary<string, TranslatedText> { ["title"] = new(JsonSerializer.SerializeToElement("Budget"), "x") }
+        }, Tick()));
+
     private Task<Post> EditAsync(int id, string title) => ChangeAsync(id, p => p.EditByDesk("desk-1", title, "A body", Tick()));
 
     private async Task<Result<ResolvedAddress>> ResolveAsync(string prefix, string slug, string? culture = null)
@@ -103,19 +110,24 @@ public sealed class DatedAddresses : IDisposable
         await SeedAsync();
         var id = await ApprovedAsync("Budget", ("en", "budget"), ("ar", "الميزانية"));
         var post = await PublishAsync(id, UrlPatterns.Dated);
+        await TranslateAsync(id, "en");
         var path = $"/news/2026/12/02/{post.PublicId}";
 
-        var english = await FoundAsync("news/2026/12/02", post.PublicId, "en");
+        // One address for every language, each in its subfolder; the post is written in Arabic (its first slug's culture).
+        var english = await FoundAsync("en/news/2026/12/02", post.PublicId);
         english.Status.ShouldBe(AddressStatus.Found);
-        english.Post!.CanonicalPath.ShouldBe(path);
-        (await FoundAsync("news/2026/12/02", post.PublicId, "ar")).Post!.CanonicalPath.ShouldBe(path);
+        english.Post!.CanonicalPath.ShouldBe("/en" + path);
+        (await FoundAsync("ar/news/2026/12/02", post.PublicId)).Post!.CanonicalPath.ShouldBe("/ar" + path);
+        (await FoundAsync("news/2026/12/02", post.PublicId)).Location.ShouldBe("/ar" + path); // from before subfolders
+        (await FoundAsync("news/2026/12/02", post.PublicId, "en")).Location.ShouldBe("/en" + path); // ?lang=en
+        (await ResolveAsync("fr/news/2026/12/02", post.PublicId)).Status.ShouldBe(ResultStatus.NotFound);
         (await ResolveAsync("news", "budget")).Status.ShouldBe(ResultStatus.NotFound); // never had a slug address
-        (await ResolveAsync("news/2026/12/03", post.PublicId)).Status.ShouldBe(ResultStatus.NotFound); // another day
+        (await ResolveAsync("en/news/2026/12/03", post.PublicId)).Status.ShouldBe(ResultStatus.NotFound); // another day
 
         var item = (await ListAsync(prefix: "news")).Items.ShouldHaveSingleItem(); // the kind's prefix still narrows
-        item.CanonicalPath.ShouldBe(path);
+        item.CanonicalPath.ShouldBe("/ar" + path);
         item.UrlPrefix.ShouldBe("news");
-        item.Addresses.ShouldBe([new PublishedAddress(null, path)]); // one address, no language of its own
+        item.Addresses.ShouldBe([new PublishedAddress("ar", "/ar" + path), new PublishedAddress("en", "/en" + path)]);
 
         var published = (await EventsAsync(ContentEventTypes.PostPublished)).ShouldHaveSingleItem();
         published.Permalink.ShouldBe(path);
@@ -135,8 +147,8 @@ public sealed class DatedAddresses : IDisposable
 
         again.CanonicalPath().ShouldBe(path);
         again.FirstPublishedAt.ShouldBe(first.FirstPublishedAt);
-        (await FoundAsync("news/2026/12/02", first.PublicId)).Status.ShouldBe(AddressStatus.Found);
-        (await ResolveAsync("news/2026/12/05", first.PublicId)).Status.ShouldBe(ResultStatus.NotFound);
+        (await FoundAsync("en/news/2026/12/02", first.PublicId)).Status.ShouldBe(AddressStatus.Found);
+        (await ResolveAsync("en/news/2026/12/05", first.PublicId)).Status.ShouldBe(ResultStatus.NotFound);
         (await EventsAsync(ContentEventTypes.PostUpdated)).ShouldHaveSingleItem().RedirectsFrom.ShouldBeEmpty();
     }
 
@@ -146,17 +158,18 @@ public sealed class DatedAddresses : IDisposable
         await SeedAsync();
         var id = await ApprovedAsync("Budget", ("en", "budget"));
         var post = await PublishAsync(id, pattern: null); // as before kinds had patterns
-        (await FoundAsync("news", "budget")).Status.ShouldBe(AddressStatus.Found);
+        (await FoundAsync("en/news", "budget")).Status.ShouldBe(AddressStatus.Found);
 
         await EditAsync(id, "Budget, revised"); // an edit alone changes nothing public
-        (await FoundAsync("news", "budget")).Status.ShouldBe(AddressStatus.Found);
+        (await FoundAsync("en/news", "budget")).Status.ShouldBe(AddressStatus.Found);
 
         await PublishAsync(id, UrlPatterns.Dated, after: TimeSpan.FromDays(10));
 
         var dated = $"/news/2026/12/02/{post.PublicId}"; // the first publication's day, not today's
-        (await FoundAsync("news", "budget")).ShouldBe(new ResolvedAddress(AddressStatus.Moved, post.PublicId, dated));
-        (await FoundAsync("news/2026/12/02", post.PublicId)).Status.ShouldBe(AddressStatus.Found);
-        (await ListAsync()).Items.ShouldHaveSingleItem().CanonicalPath.ShouldBe(dated);
+        (await FoundAsync("en/news", "budget")).ShouldBe(new ResolvedAddress(AddressStatus.Moved, post.PublicId, "/en" + dated, Language: "en"));
+        (await FoundAsync("news", "budget")).ShouldBe(new ResolvedAddress(AddressStatus.Moved, post.PublicId, "/en" + dated, Language: "en"));
+        (await FoundAsync("en/news/2026/12/02", post.PublicId)).Status.ShouldBe(AddressStatus.Found);
+        (await ListAsync()).Items.ShouldHaveSingleItem().CanonicalPath.ShouldBe("/en" + dated);
         var updated = (await EventsAsync(ContentEventTypes.PostUpdated)).ShouldHaveSingleItem();
         updated.Permalink.ShouldBe(dated);
         updated.RedirectsFrom.ShouldBe([new PostAddressRef("en", "/news/budget")]);
@@ -189,22 +202,22 @@ public sealed class DatedAddresses : IDisposable
         var id = await ApprovedAsync("Budget", ("en", "budget"));
 
         var post = await PublishAsync(id, await NewsPatternAsync());
-        (await FoundAsync("news", "budget")).Status.ShouldBe(AddressStatus.Found);
-        (await ListAsync()).Items.ShouldHaveSingleItem().CanonicalPath.ShouldBe("/news/budget");
+        (await FoundAsync("en/news", "budget")).Status.ShouldBe(AddressStatus.Found);
+        (await ListAsync()).Items.ShouldHaveSingleItem().CanonicalPath.ShouldBe("/en/news/budget");
 
         await using (var context = _database.For(_tenant)) // an admin opts in on the kinds page
         {
             (await context.PostKindUrls.SingleAsync(Ct)).Set(UrlPatterns.Dated, "admin-1", Tick());
             await context.SaveChangesAsync(Ct);
         }
-        (await FoundAsync("news", "budget")).Status.ShouldBe(AddressStatus.Found); // nothing moves until it is published
+        (await FoundAsync("en/news", "budget")).Status.ShouldBe(AddressStatus.Found); // nothing moves until it is published
 
         await EditAsync(id, "Budget, revised");
         await PublishAsync(id, await NewsPatternAsync(), after: TimeSpan.FromDays(3));
 
         var dated = $"/news/2026/12/02/{post.PublicId}"; // dated by its first publication
-        (await FoundAsync("news", "budget")).ShouldBe(new ResolvedAddress(AddressStatus.Moved, post.PublicId, dated));
-        (await FoundAsync("news/2026/12/02", post.PublicId)).Status.ShouldBe(AddressStatus.Found);
+        (await FoundAsync("en/news", "budget")).ShouldBe(new ResolvedAddress(AddressStatus.Moved, post.PublicId, "/en" + dated, Language: "en"));
+        (await FoundAsync("en/news/2026/12/02", post.PublicId)).Status.ShouldBe(AddressStatus.Found);
         (await EventsAsync(ContentEventTypes.PostUpdated)).ShouldHaveSingleItem().RedirectsFrom
             .ShouldBe([new PostAddressRef("en", "/news/budget")]);
     }
@@ -219,8 +232,8 @@ public sealed class DatedAddresses : IDisposable
 
         var post = await PublishAsync(id, await NewsPatternAsync());
 
-        (await FoundAsync("news/2026/12/02", post.PublicId)).Status.ShouldBe(AddressStatus.Found);
-        (await ListAsync()).Items.ShouldHaveSingleItem().CanonicalPath.ShouldBe($"/news/2026/12/02/{post.PublicId}");
+        (await FoundAsync("en/news/2026/12/02", post.PublicId)).Status.ShouldBe(AddressStatus.Found);
+        (await ListAsync()).Items.ShouldHaveSingleItem().CanonicalPath.ShouldBe($"/en/news/2026/12/02/{post.PublicId}");
         (await ResolveAsync("news", "budget")).IsSuccess.ShouldBeFalse();
     }
 

@@ -35,6 +35,7 @@ public sealed class ContentRoutes : ICarterModule
         MapPosts(content.MapGroup("/articles").ExcludeFromDescription(), "articles", documented: false);
         MapPosts(content.MapGroup("/works").ExcludeFromDescription(), "works", documented: false);
         Posts.ListPublished.Map(content);
+        Posts.ListPublic.Map(content);
         Posts.Resolve.Map(content);
         Posts.GetPublished.Map(content);
         Posts.RenderPublishedPost.Map(content);

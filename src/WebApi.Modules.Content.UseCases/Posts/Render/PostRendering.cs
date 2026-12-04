@@ -58,8 +58,8 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
     PostRenderCache cache, ChildPages children, ITenantContext tenant, IOptions<ContentOptions> options, TimeProvider clock, IServiceProvider services,
     ILogger<PostRendering> log)
 {
-    /// <summary>The language posts are written in when the root names none (<c>inLanguage</c>).</summary>
-    public const string FallbackLanguage = "en";
+    /// <summary>The language posts are written in when nothing says (<see cref="SitePaths.Original(Post)"/>).</summary>
+    public const string FallbackLanguage = SitePaths.FallbackLanguage;
 
     /// <summary>The post's live version (its published snapshot and published translations).</summary>
     public Task<Result<RenderedPost>> PublishedAsync(Post post, PostRenderAsk ask, bool anonymous, CancellationToken ct)
@@ -100,8 +100,7 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
             return Result.Invalid(new ValidationError("PostKind", "This post has no kind of DynamicFields to render it with; give it one first."));
 
         var o = options.Value.Render;
-        var original = document.RootText("inLanguage") is { Length: > 0 } inLanguage && PostTranslationRules.IsLanguage(inLanguage)
-            ? inLanguage : FallbackLanguage;
+        var original = SitePaths.Original(post, document);
         var culture = served.Count > 0 ? served[0] : original;
         var tenantId = tenant.TenantId ?? "";
 
@@ -147,6 +146,115 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
             draftDisplays is { FellBack: false } ? RenderDisplays.Draft : RenderDisplays.Published);
         if (!working) cache.Set(key, result, Fields(content));
         return result;
+    }
+
+    /// <summary>
+    /// A live post as an item of a public list (<see cref="Lists.ListPublicPostsQuery"/>), in <paramref name="language"/>
+    /// (a subfolder segment: the snapshot in that language, its parents, else its own): its title, summary, lead image and
+    /// <c>noindex</c> and <c>canonical</c> values by its kind's roles (the field from DynamicFields; without it, the post's
+    /// title alone), its dates and addresses, and with <paramref name="display"/> its HTML in that list display, the title
+    /// a heading at <paramref name="headingLevel"/> (a starter display, else the starter layout, when the kind has none).
+    /// The HTML is cached as public pages are (<see cref="PostRenderCache"/>). Null when the post is not live under a prefix.
+    /// </summary>
+    public async Task<Lists.PublicListItem?> ListItemAsync(Post post, string language, string? display, int headingLevel, CancellationToken ct)
+    {
+        if (post.PublishedAt is not { } publishedAt) return null;
+        var snapshot = GetPublished.PublishedSnapshot.Of(post, language)!;
+        if (snapshot.CanonicalPath is not { } path) return null;
+        var o = options.Value.Render;
+        var site = o.SiteBaseUrl.TrimEnd('/');
+        var content = Tree(snapshot.Document);
+        var culture = snapshot.Language;
+
+        RenderField? field = null;
+        if (snapshot.Document.SchemaId != PostDocument.LegacySchemaId)
+        {
+            try { field = await catalogs.FieldAsync(content.Field, content.FieldVersion, ct); }
+            catch (Exception e) when (e is HttpRequestException or JsonException or InvalidOperationException
+                                          || (e is TaskCanceledException && !ct.IsCancellationRequested))
+            {
+                log.LogDebug(e, "DynamicFields did not answer for list item {Post}; it is listed by its title", post.Id);
+            }
+        }
+        string? Text(RenderProperty? p) =>
+            p is not null && content.Content.ValueKind == JsonValueKind.Object && content.Content.TryGetProperty(p.Key, out var v)
+            && v.ValueKind == JsonValueKind.String && v.GetString()?.Trim() is { Length: > 0 } t ? t : null;
+
+        var title = (field is null ? null : Text(SeoRoles.TitleOf(field))) ?? snapshot.Title;
+        var summary = field is null ? null : Text(field.BySchema("description"));
+        var noindex = content.Content.ValueKind == JsonValueKind.Object && content.Content.TryGetProperty("noindex", out var n)
+                      && n.ValueKind == JsonValueKind.True;
+        var canonical = field is null ? null : Text(field.Property("canonical"));
+        var own = site + path;
+        var elsewhere = canonical is not null && !string.Equals(canonical.TrimEnd('/'), own.TrimEnd('/'), StringComparison.OrdinalIgnoreCase)
+                        && !string.Equals(canonical.TrimEnd('/'), path.TrimEnd('/'), StringComparison.Ordinal);
+
+        Lists.ListImage? lead = null;
+        if (field is not null && Text(SeoRoles.LeadImageOf(field)) is { } leadId)
+        {
+            var sources = await lookups.SourcesAsync(new RenderLookupNeeds(new HashSet<string> { leadId }, new HashSet<string>(),
+                new HashSet<string>(), new HashSet<string>()), culture, anonymous: true, ct);
+            var alt = Text(field.Property("imageAlt"));
+            if (sources.Images?.GetValueOrDefault(leadId) is { } image) lead = ListImage(image, alt, sources.AssetOrigin);
+            else lead = new Lists.ListImage(leadId, null, 0, 0, alt, null);
+        }
+
+        string? html = null;
+        if (display is not null && snapshot.Document.SchemaId != PostDocument.LegacySchemaId)
+            html = await ListHtmlAsync(post, snapshot, content, culture, display, headingLevel, site.Length == 0 ? null : own, ct);
+
+        return new Lists.PublicListItem(post.StablePublicId, post.PostKind, title, summary, lead, post.FirstPublishedAt ?? publishedAt,
+            publishedAt, post.PublishedUpdatedAt ?? publishedAt, path, snapshot.Addresses, noindex, canonical, elsewhere, html);
+    }
+
+    /// <summary>The post in a list display (only the body: a list item has no head of its own); null when DynamicFields cannot render it.</summary>
+    private async Task<string?> ListHtmlAsync(Post post, GetPublished.PublishedPost snapshot, RenderContent content, string culture,
+        string display, int headingLevel, string? url, CancellationToken ct)
+    {
+        var tenantId = tenant.TenantId ?? "";
+        // The list's heading level is part of the key: the same display at another level is another fragment.
+        var cacheDisplay = $"{display}@list-h{headingLevel.ToString(CultureInfo.InvariantCulture)}";
+        var key = new PostRenderKey(tenantId, content.Field, content.FieldVersion, cacheDisplay, -1, nameof(RenderDevice.Default), culture,
+            post.Id, ContentVersion(post, working: false), Amp: false);
+
+        RenderCatalog catalog;
+        try { catalog = await new RenderCatalogLoader(catalogs).LoadAsync(content, display, RenderDevice.Default, ct); }
+        catch (Exception e) when (e is HttpRequestException or JsonException or InvalidOperationException
+                                      || (e is TaskCanceledException && !ct.IsCancellationRequested))
+        {
+            log.LogDebug(e, "DynamicFields did not answer for the list display of post {Post}", post.Id);
+            return Cached(key, working: false, post.Id)?.Html;
+        }
+        if (catalog.Field(content.Field, content.FieldVersion) is not { } rootField) return Cached(key, working: false, post.Id)?.Html;
+        content = WithPlainBody(content, rootField, snapshot.Body);
+        key = key with { Revision = catalog.Display(content.Field, content.FieldVersion, display)?.Revision ?? -1 };
+        if (cache.Get(key) is { } hit) return hit.Html;
+
+        var sources = await lookups.SourcesAsync(Needs(content, catalog), culture, anonymous: true, ct);
+        var indexing = services.GetService(typeof(IEnvironmentIndexing)) as IEnvironmentIndexing;
+        var page = new PageInfo { Url = url, OriginalLanguage = snapshot.OriginalLanguage, Indexable = indexing?.Indexable ?? true, Now = clock.GetUtcNow() };
+        var rendered = await renderer.RenderAsync(new DisplayRenderRequest(content, catalog, display, RenderDevice.Default, culture,
+            RenderMode.List, sources, page, HeadingLevel: headingLevel, UseStarterDisplays: true));
+        cache.Set(key, new RenderedPost(rendered.Html, culture, nameof(RenderDevice.Default), Amp: false), Fields(content));
+        return rendered.Html;
+    }
+
+    /// <summary>A lead image with the address of its original crop's largest size (a JPEG when Storage makes one).</summary>
+    private static Lists.ListImage ListImage(RenderImage image, string? alt, string? origin)
+    {
+        string? url = image.Url;
+        if (image.Path is { Length: > 0 } imagePath)
+        {
+            var size = image.Crops?.FirstOrDefault(c => c.Name == "original")?.Sizes.OrderByDescending(s => s.Width).FirstOrDefault()
+                       ?? new ImageSize(image.Width, image.Height);
+            var format = image.Formats is { Count: > 0 } formats
+                ? formats.FirstOrDefault(f => f is "jpg" or "jpeg") ?? formats[0]
+                : "jpg";
+            var rendition = $"{imagePath.TrimEnd('/')}/{size.Width}x{size.Height}/{image.Slug ?? "image"}.{format}"
+                            + (image.Version is { Length: > 0 } v ? "?v=" + Uri.EscapeDataString(v) : "");
+            url = rendition.StartsWith('/') && origin is { Length: > 0 } ? origin.TrimEnd('/') + rendition : rendition;
+        }
+        return new Lists.ListImage(image.FileId, url, image.Width, image.Height, alt ?? image.Alt, image);
     }
 
     /// <summary>
@@ -237,8 +345,8 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
     }
 
     /// <summary>
-    /// The page: its address in this language (the live address of the culture, else the post's canonical one), the AMP
-    /// page, each published language with an address of its own (<c>hreflang</c>), the original language, the site. A
+    /// The page: its address in this language's subfolder (<see cref="SitePaths"/>), the AMP page, every published language's
+    /// address (<c>hreflang</c>), the original language, the site. A
     /// working copy is never indexable and has no addresses unless it is live already.
     /// </summary>
     private PageInfo Page(Post post, string culture, string original, IReadOnlyList<string> liveLanguages, bool amp, bool working)
@@ -247,12 +355,14 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
         var site = o.SiteBaseUrl.TrimEnd('/');
         string? Url(string path) => site.Length == 0 ? null : site + path;
 
-        var live = post.Addresses.Where(a => a.IsLive).ToList();
-        var path = post.CanonicalPath(PublishedSnapshotChain(culture));
+        // Every language in its subfolder (SitePaths): the page's own, and each published language's for hreflang.
+        var languages = SitePaths.Languages(post, original);
+        var path = SitePaths.Path(post, SitePaths.Match(culture, languages) ?? original, original);
         var translations = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var language in liveLanguages.Append(original).Distinct(StringComparer.OrdinalIgnoreCase))
-            if (live.FirstOrDefault(a => string.Equals(a.Culture, language, StringComparison.OrdinalIgnoreCase)) is { } address
-                && Url(address.Path) is { } url)
+        // hreflang: the languages the post is written or translated in (not a slug's culture without a translation).
+        foreach (var (language, address) in SitePaths.Paths(post, original))
+            if ((string.Equals(language, original, StringComparison.OrdinalIgnoreCase)
+                 || liveLanguages.Contains(language, StringComparer.OrdinalIgnoreCase)) && Url(address) is { } url)
                 translations[language] = url;
 
         var indexing = services.GetService(typeof(IEnvironmentIndexing)) as IEnvironmentIndexing;

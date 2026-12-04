@@ -145,7 +145,7 @@ public class PublicPostLinkingTests
         var address = post.Addresses.First(a => a.IsLive);
 
         var result = await new ResolveAddressHandler(_fixture.Reader, _fixture.Store, Linking)
-            .Handle(new ResolveAddressQuery(address.Prefix, address.Slug), Ct);
+            .Handle(new ResolveAddressQuery("en/" + address.Prefix, address.Slug), Ct);
 
         Assert.True(result.IsSuccess, string.Join("; ", result.Errors));
         Assert.Equal(AddressStatus.Found, result.Value.Status);

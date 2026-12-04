@@ -69,6 +69,9 @@ public static class InfrastructureServiceExtensions
         // The public post's keyword-link data: Keywords' concepts and Module.Seo's linking settings, through the same gateway.
         services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.GetPublished.IPostConceptSource, GatewayPostConcepts>();
         services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.GetPublished.IKeywordLinkingSource, GatewayKeywordLinking>();
+        // The public lists: their index in the tenant's database, and the terms and concepts they are about.
+        services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Lists.IPostListings, Data.PostListingStore>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Lists.IListSubjects, GatewayListSubjects>();
         // The body migration (POST /body-migration), on the tenant's database.
         services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Body.IBodyMigration, Data.TenantBodyMigration>();
         return services;
