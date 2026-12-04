@@ -106,28 +106,31 @@ public sealed class PublishedAddresses : IDisposable
     private Task<List<PostUnpublished>> Removed() => EventsAsync<PostUnpublished>(ContentEventTypes.PostUnpublished, e => e.Version);
 
     [Fact]
-    public async Task APublishedPostResolvesAtEachOfItsAddressesInThatCulture()
+    public async Task APublishedPostResolvesAtEachOfItsAddressesInItsLanguagesSubfolder()
     {
         await SeedAsync();
         var id = await ApprovedAsync("Budget", ("en", "budget"), ("ar", "الميزانية"));
-        (await ResolveAsync("news", "budget")).Status.ShouldBe(ResultStatus.NotFound); // not published yet
+        (await ResolveAsync("en/news", "budget")).Status.ShouldBe(ResultStatus.NotFound); // not published yet
         var publicId = await PublishAsync(id);
 
-        var english = await FoundAsync("news", "budget");
+        var english = await FoundAsync("en/news", "budget");
         english.Status.ShouldBe(AddressStatus.Found);
         english.PublicId.ShouldBe(publicId);
+        english.Language.ShouldBe("en");
         english.Post!.Title.ShouldBe("Budget");
-        english.Post.CanonicalPath.ShouldBe("/news/budget");
+        english.Post.CanonicalPath.ShouldBe("/en/news/budget");
+        english.Post.Language.ShouldBe("en");
+        english.Post.Addresses.ShouldBe([new PublishedAddress("ar", "/ar/news/الميزانية"), new PublishedAddress("en", "/en/news/budget")]);
 
-        var arabic = await FoundAsync("/news/", "الميزانية", "ar-EG");
+        var arabic = await FoundAsync("/ar/news/", "الميزانية", "ar-EG"); // the asked culture fits the path's language
         arabic.Status.ShouldBe(AddressStatus.Found);
-        arabic.Post!.CanonicalPath.ShouldBe("/news/الميزانية");
-        // With no culture asked, the address's own.
-        (await FoundAsync("news", "الميزانية")).Post!.CanonicalPath.ShouldBe("/news/الميزانية");
+        arabic.Post!.CanonicalPath.ShouldBe("/ar/news/الميزانية");
+        (await FoundAsync("ar/news", "الميزانية")).Post!.CanonicalPath.ShouldBe("/ar/news/الميزانية");
 
-        (await ResolveAsync("news", "Budget")).Status.ShouldBe(ResultStatus.NotFound); // character for character
-        (await ResolveAsync("sport", "budget")).Status.ShouldBe(ResultStatus.NotFound);
-        (await ResolveAsync("news", "budget", tenant: "other")).Status.ShouldBe(ResultStatus.NotFound);
+        (await ResolveAsync("en/news", "Budget")).Status.ShouldBe(ResultStatus.NotFound); // character for character
+        (await ResolveAsync("en/sport", "budget")).Status.ShouldBe(ResultStatus.NotFound);
+        (await ResolveAsync("fr/news", "budget")).Status.ShouldBe(ResultStatus.NotFound); // not a language of the post
+        (await ResolveAsync("en/news", "budget", tenant: "other")).Status.ShouldBe(ResultStatus.NotFound);
 
         var published = (await Published()).ShouldHaveSingleItem();
         published.PublicId.ShouldBe(publicId);
@@ -142,12 +145,34 @@ public sealed class PublishedAddresses : IDisposable
     }
 
     [Fact]
+    public async Task EveryOtherWayToTheAddressAnswersMovedToTheLanguagesSubfolder()
+    {
+        await SeedAsync();
+        var publicId = await PublishAsync(await ApprovedAsync("Budget", ("en", "budget"), ("ar", "الميزانية")));
+        ResolvedAddress Moved(string location) => new(AddressStatus.Moved, publicId, location, Language: location.Split('/')[1]);
+
+        // The addresses from before subfolders: to the same address in its own language, or in the one asked (?lang=).
+        (await FoundAsync("news", "budget")).ShouldBe(Moved("/en/news/budget"));
+        (await FoundAsync("news", "الميزانية")).ShouldBe(Moved("/ar/news/الميزانية"));
+        (await FoundAsync("news", "budget", "ar")).ShouldBe(Moved("/ar/news/الميزانية"));
+        (await FoundAsync("news", "budget", "fr")).ShouldBe(Moved("/en/news/budget")); // a language it has not: the address's
+        // A language that has an address of its own, another one asked besides the path, a parent tag, another letter case.
+        (await FoundAsync("ar/news", "budget")).ShouldBe(Moved("/ar/news/الميزانية"));
+        (await FoundAsync("en/news", "budget", "ar")).ShouldBe(Moved("/ar/news/الميزانية"));
+        (await FoundAsync("en-GB/news", "budget")).ShouldBe(Moved("/en/news/budget"));
+        (await FoundAsync("EN/news", "budget")).ShouldBe(Moved("/en/news/budget"));
+        // The asked culture that is the path's own changes nothing.
+        (await FoundAsync("en/news", "budget", "en-US")).Status.ShouldBe(AddressStatus.Found);
+    }
+
+    [Fact]
     public async Task APostWithoutSlugsIsAddressedByItsPublicId()
     {
         await SeedAsync();
         var publicId = await PublishAsync(await ApprovedAsync("Plain"));
 
-        (await FoundAsync("news", publicId, "en")).Status.ShouldBe(AddressStatus.Found);
+        (await FoundAsync("en/news", publicId)).Status.ShouldBe(AddressStatus.Found);
+        (await FoundAsync("news", publicId, "en")).Location.ShouldBe($"/en/news/{publicId}");
         (await Published()).ShouldHaveSingleItem().Addresses.ShouldBe([new PostAddressRef(null, $"/news/{publicId}")]);
     }
 
@@ -160,15 +185,16 @@ public sealed class PublishedAddresses : IDisposable
 
         await SlugAsync(id, ("en", "budget-2027"));
 
-        (await FoundAsync("news", "budget")).Post!.CanonicalPath.ShouldBe("/news/budget");
-        (await ResolveAsync("news", "budget-2027")).Status.ShouldBe(ResultStatus.NotFound);
-        (await ListAsync()).Items.ShouldHaveSingleItem().CanonicalPath.ShouldBe("/news/budget");
+        (await FoundAsync("en/news", "budget")).Post!.CanonicalPath.ShouldBe("/en/news/budget");
+        (await ResolveAsync("en/news", "budget-2027")).Status.ShouldBe(ResultStatus.NotFound);
+        (await ListAsync()).Items.ShouldHaveSingleItem().CanonicalPath.ShouldBe("/en/news/budget");
 
         await PublishAsync(id);
 
-        var old = await FoundAsync("news", "budget");
-        old.ShouldBe(new ResolvedAddress(AddressStatus.Moved, publicId, "/news/budget-2027"));
-        (await FoundAsync("news", "budget-2027")).Status.ShouldBe(AddressStatus.Found);
+        var old = await FoundAsync("en/news", "budget");
+        old.ShouldBe(new ResolvedAddress(AddressStatus.Moved, publicId, "/en/news/budget-2027", Language: "en"));
+        (await FoundAsync("news", "budget")).Location.ShouldBe("/en/news/budget-2027"); // and from before subfolders
+        (await FoundAsync("en/news", "budget-2027")).Status.ShouldBe(AddressStatus.Found);
         var updated = (await Updated()).ShouldHaveSingleItem();
         updated.Change.ShouldBe(PostPublicationChanges.Republished);
         updated.RedirectsFrom.ShouldBe([new PostAddressRef("en", "/news/budget")]);
@@ -176,14 +202,14 @@ public sealed class PublishedAddresses : IDisposable
         // A changed prefix, at the next publication: both earlier addresses redirect straight to the current one.
         await SlugAsync(id, ("en", "budget-2027"));
         await PublishAsync(id, "economy");
-        (await FoundAsync("news", "budget")).Location.ShouldBe("/economy/budget-2027");
-        (await FoundAsync("news", "budget-2027")).Location.ShouldBe("/economy/budget-2027");
+        (await FoundAsync("en/news", "budget")).Location.ShouldBe("/en/economy/budget-2027");
+        (await FoundAsync("en/news", "budget-2027")).Location.ShouldBe("/en/economy/budget-2027");
 
         // Back to an earlier address: it is live again, and nothing loops.
         await SlugAsync(id, ("en", "budget"));
         await PublishAsync(id);
-        (await FoundAsync("news", "budget")).Status.ShouldBe(AddressStatus.Found);
-        (await FoundAsync("economy", "budget-2027")).Location.ShouldBe("/news/budget");
+        (await FoundAsync("en/news", "budget")).Status.ShouldBe(AddressStatus.Found);
+        (await FoundAsync("en/economy", "budget-2027")).Location.ShouldBe("/en/news/budget");
     }
 
     [Fact]
@@ -202,10 +228,10 @@ public sealed class PublishedAddresses : IDisposable
 
         var second = await ApprovedAsync("Second", ("en", "budget"));
         // Not published yet: the redirect stands.
-        (await FoundAsync("news", "budget")).Location.ShouldBe("/news/budget-2027");
+        (await FoundAsync("en/news", "budget")).Location.ShouldBe("/en/news/budget-2027");
         var secondId = await PublishAsync(second);
 
-        var taken = await FoundAsync("news", "budget");
+        var taken = await FoundAsync("en/news", "budget");
         taken.Status.ShouldBe(AddressStatus.Found);
         taken.PublicId.ShouldBe(secondId);
 
@@ -222,8 +248,9 @@ public sealed class PublishedAddresses : IDisposable
 
         // And once the second is taken down, its address is gone: it was the last to hold it.
         await ChangeAsync(second, p => p.Unpublish("desk-1", PostRemovalReasons.Unpublished, null, Tick()));
+        (await FoundAsync("en/news", "budget")).ShouldBe(new ResolvedAddress(AddressStatus.Gone, secondId));
         (await FoundAsync("news", "budget")).ShouldBe(new ResolvedAddress(AddressStatus.Gone, secondId));
-        (await FoundAsync("news", "budget-2027")).PublicId.ShouldBe(firstId);
+        (await FoundAsync("en/news", "budget-2027")).PublicId.ShouldBe(firstId);
     }
 
     [Fact]
@@ -238,7 +265,10 @@ public sealed class PublishedAddresses : IDisposable
         await ChangeAsync(id, p => p.Unpublish("desk-1", PostRemovalReasons.Takedown, "A court order", Tick()));
 
         foreach (var slug in new[] { "budget", "budget-2027" })
+        {
+            (await FoundAsync("en/news", slug)).ShouldBe(new ResolvedAddress(AddressStatus.Gone, publicId));
             (await FoundAsync("news", slug)).ShouldBe(new ResolvedAddress(AddressStatus.Gone, publicId));
+        }
         (await ListAsync()).Total.ShouldBe(0);
         await using (var context = _database.For("acme"))
         {
@@ -260,8 +290,8 @@ public sealed class PublishedAddresses : IDisposable
                 .ShouldAllBe(envelope => !envelope.Contains("A court order")); // the note is for the history only
 
         await PublishAsync(id);
-        (await FoundAsync("news", "budget-2027")).Status.ShouldBe(AddressStatus.Found);
-        (await FoundAsync("news", "budget")).Location.ShouldBe("/news/budget-2027");
+        (await FoundAsync("en/news", "budget-2027")).Status.ShouldBe(AddressStatus.Found);
+        (await FoundAsync("en/news", "budget")).Location.ShouldBe("/en/news/budget-2027");
         (await Published()).Count.ShouldBe(2); // published again after the takedown
     }
 
@@ -311,7 +341,7 @@ public sealed class PublishedAddresses : IDisposable
         (await ListAsync(int.MaxValue, 500)).Items.ShouldBeEmpty();
         var sport = await ListAsync(prefix: "sport");
         sport.Total.ShouldBe(1);
-        sport.Items.ShouldHaveSingleItem().Addresses.ShouldBe([new PublishedAddress("en", "/sport/post-5")]);
+        sport.Items.ShouldHaveSingleItem().Addresses.ShouldBe([new PublishedAddress("en", "/en/sport/post-5")]);
 
         await using var context = _database.For("acme");
         var handler = new ListPublishedHandler(new EfRepository<Post>(context));
@@ -327,15 +357,15 @@ public sealed class PublishedAddresses : IDisposable
         await PublishAsync(id);
         await using (var context = _database.For("acme"))
             await context.PostAddresses.ExecuteDeleteAsync(Ct); // as a post published before this change is stored
-        (await ResolveAsync("news", "old")).Status.ShouldBe(ResultStatus.NotFound);
-        (await ListAsync()).Items.ShouldHaveSingleItem().CanonicalPath.ShouldBe("/news/old");
+        (await ResolveAsync("en/news", "old")).Status.ShouldBe(ResultStatus.NotFound);
+        (await ListAsync()).Items.ShouldHaveSingleItem().CanonicalPath.ShouldBe("/en/news/old");
 
         await using (var context = _database.For("acme"))
             (await ContentBackfill.RecordAddressesAsync(context, Ct)).ShouldBe(1);
         await using (var context = _database.For("acme"))
             (await ContentBackfill.RecordAddressesAsync(context, Ct)).ShouldBe(0);
 
-        (await FoundAsync("news", "old")).Status.ShouldBe(AddressStatus.Found);
+        (await FoundAsync("en/news", "old")).Status.ShouldBe(AddressStatus.Found);
         (await Published()).Count.ShouldBe(1); // recording them is not a change of the post
         (await Updated()).ShouldBeEmpty();
     }

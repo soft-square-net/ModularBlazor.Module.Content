@@ -147,7 +147,7 @@ public class RenderTests
         Assert.DoesNotContain("The edited headline", live.Value.Html, StringComparison.Ordinal);
         Assert.Contains("The edited headline", working.Value.Html, StringComparison.Ordinal);
         // The live page is the site's, with its address; the working copy still never indexed.
-        Assert.Contains($"https://news.example.com/news/{post.StablePublicId}", live.Value.Html, StringComparison.Ordinal);
+        Assert.Contains($"https://news.example.com/en/news/{post.StablePublicId}", live.Value.Html, StringComparison.Ordinal);
         Assert.DoesNotContain("noindex", live.Value.Html, StringComparison.Ordinal);
     }
 
@@ -215,7 +215,7 @@ public class RenderTests
 
         var web = await RenderPublicAsync(post);
 
-        Assert.Contains($"https://news.example.com/amp/news/{post.StablePublicId}", web.Value.Html, StringComparison.Ordinal);
+        Assert.Contains($"https://news.example.com/amp/en/news/{post.StablePublicId}", web.Value.Html, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -446,8 +446,8 @@ public class RenderTests
         Assert.Equal("legacy-9", legacy.StablePublicId);
         Assert.NotNull(links);
         Assert.Equal(2, links.Count);
-        Assert.Equal("https://news.example.com" + other.CanonicalPath(), links[shared.NodeId]);
-        Assert.Equal("https://news.example.com" + legacy.CanonicalPath(), links[old.NodeId]);
+        Assert.Equal("https://news.example.com/en" + other.CanonicalPath(), links[shared.NodeId]);
+        Assert.Equal("https://news.example.com/en" + legacy.CanonicalPath(), links[old.NodeId]);
         Assert.DoesNotContain(draft.NodeId, links.Keys);
         Assert.DoesNotContain(own.NodeId, links.Keys);
         Assert.DoesNotContain(self.NodeId, links.Keys);
@@ -465,7 +465,7 @@ public class RenderTests
         var links = await LinksAsync(post, working: false);
 
         Assert.NotNull(links);
-        Assert.Equal("https://news.example.com" + other.CanonicalPath(), links[shared.NodeId]);
+        Assert.Equal("https://news.example.com/en" + other.CanonicalPath(), links[shared.NodeId]);
     }
 
     [Fact]

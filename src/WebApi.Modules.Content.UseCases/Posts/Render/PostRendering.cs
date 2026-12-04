@@ -58,8 +58,8 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
     PostRenderCache cache, ChildPages children, ITenantContext tenant, IOptions<ContentOptions> options, TimeProvider clock, IServiceProvider services,
     ILogger<PostRendering> log)
 {
-    /// <summary>The language posts are written in when the root names none (<c>inLanguage</c>).</summary>
-    public const string FallbackLanguage = "en";
+    /// <summary>The language posts are written in when nothing says (<see cref="SitePaths.Original(Post)"/>).</summary>
+    public const string FallbackLanguage = SitePaths.FallbackLanguage;
 
     /// <summary>The post's live version (its published snapshot and published translations).</summary>
     public Task<Result<RenderedPost>> PublishedAsync(Post post, PostRenderAsk ask, bool anonymous, CancellationToken ct)
@@ -100,8 +100,7 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
             return Result.Invalid(new ValidationError("PostKind", "This post has no kind of DynamicFields to render it with; give it one first."));
 
         var o = options.Value.Render;
-        var original = document.RootText("inLanguage") is { Length: > 0 } inLanguage && PostTranslationRules.IsLanguage(inLanguage)
-            ? inLanguage : FallbackLanguage;
+        var original = SitePaths.Original(post, document);
         var culture = served.Count > 0 ? served[0] : original;
         var tenantId = tenant.TenantId ?? "";
 
@@ -237,8 +236,8 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
     }
 
     /// <summary>
-    /// The page: its address in this language (the live address of the culture, else the post's canonical one), the AMP
-    /// page, each published language with an address of its own (<c>hreflang</c>), the original language, the site. A
+    /// The page: its address in this language's subfolder (<see cref="SitePaths"/>), the AMP page, every published language's
+    /// address (<c>hreflang</c>), the original language, the site. A
     /// working copy is never indexable and has no addresses unless it is live already.
     /// </summary>
     private PageInfo Page(Post post, string culture, string original, IReadOnlyList<string> liveLanguages, bool amp, bool working)
@@ -247,12 +246,14 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
         var site = o.SiteBaseUrl.TrimEnd('/');
         string? Url(string path) => site.Length == 0 ? null : site + path;
 
-        var live = post.Addresses.Where(a => a.IsLive).ToList();
-        var path = post.CanonicalPath(PublishedSnapshotChain(culture));
+        // Every language in its subfolder (SitePaths): the page's own, and each published language's for hreflang.
+        var languages = SitePaths.Languages(post, original);
+        var path = SitePaths.Path(post, SitePaths.Match(culture, languages) ?? original, original);
         var translations = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var language in liveLanguages.Append(original).Distinct(StringComparer.OrdinalIgnoreCase))
-            if (live.FirstOrDefault(a => string.Equals(a.Culture, language, StringComparison.OrdinalIgnoreCase)) is { } address
-                && Url(address.Path) is { } url)
+        // hreflang: the languages the post is written or translated in (not a slug's culture without a translation).
+        foreach (var (language, address) in SitePaths.Paths(post, original))
+            if ((string.Equals(language, original, StringComparison.OrdinalIgnoreCase)
+                 || liveLanguages.Contains(language, StringComparer.OrdinalIgnoreCase)) && Url(address) is { } url)
                 translations[language] = url;
 
         var indexing = services.GetService(typeof(IEnvironmentIndexing)) as IEnvironmentIndexing;

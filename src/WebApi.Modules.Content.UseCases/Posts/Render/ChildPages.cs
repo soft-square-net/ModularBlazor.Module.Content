@@ -41,12 +41,21 @@ public sealed class ChildPages(IReadRepository<ContentItem> contents, IReadRepos
             else publicIds.Add(origin);
 
         var live = (await posts.ListAsync(new PublishedPostsByPublicIdsSpec(publicIds, legacyIds), ct) ?? [])
-            .Select(p => (p.StablePublicId, Path: p.CanonicalPath(cultures)))
+            .Select(p => (p.StablePublicId, Path: PageIn(p, cultures)))
             .Where(p => p.Path is not null)
             .GroupBy(p => p.StablePublicId, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => site + g.First().Path, StringComparer.Ordinal);
 
         var links = origins.Where(o => live.ContainsKey(o.Value)).ToDictionary(o => o.Key, o => live[o.Value], StringComparer.Ordinal);
         return links.Count == 0 ? null : links;
+    }
+
+    /// <summary>The post's site path in the page's language when it is published in it (or a parent), else in its own.</summary>
+    private static string? PageIn(Post post, IReadOnlyList<string> cultures)
+    {
+        var original = SitePaths.Original(post);
+        var languages = SitePaths.Languages(post, original);
+        var language = cultures.Select(c => SitePaths.Match(c, languages)).FirstOrDefault(l => l is not null) ?? original;
+        return SitePaths.Path(post, language, original);
     }
 }

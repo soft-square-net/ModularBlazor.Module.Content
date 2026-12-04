@@ -1,4 +1,5 @@
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
+using soft.square.net.WebApi.Modules.Content.UseCases.Posts.ListPublished;
 
 namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.GetPublished;
 
@@ -26,10 +27,19 @@ public static class PublishedSnapshot
         var translations = post.PublishedTranslations;
         var served = PostTranslationRules.Chain(culture, translations.Select(t => t.Language));
         var chain = served.Select(language => translations.First(t => t.Language == language)).ToList();
+        // The page's language: the served translation's, else the post's own; its address is that language's subfolder.
+        var original = SitePaths.Original(post, document);
+        var language = served.Count > 0 ? served[0] : SitePaths.Match(culture, SitePaths.Languages(post, original)) ?? original;
+        var paths = SitePaths.Paths(post, original);
         return new PublishedPost(post.Id, post.StablePublicId, PostDetails.Permalink(post.StablePublicId), post.PostKind, post.PressId,
             post.PrimaryCategoryId, post.PublishedTitle ?? post.Title, publishedAt, document.SchemaId, document.SchemaVersion,
             PostTranslationRules.Apply(document, chain), translations.Select(t => t.Language).ToList(), served,
-            post.PublishedUrlPrefix, post.CanonicalPath([.. served, .. CultureChain(culture)]),
-            PostTranslationRules.ApplyToPlainBody(document, post.PublishedBody ?? "", chain));
+            post.PublishedUrlPrefix, SitePaths.Path(post, language, original),
+            PostTranslationRules.ApplyToPlainBody(document, post.PublishedBody ?? "", chain))
+        {
+            Language = language,
+            OriginalLanguage = original,
+            Addresses = [.. paths.Select(p => new PublishedAddress(p.Language, p.Path))]
+        };
     }
 }

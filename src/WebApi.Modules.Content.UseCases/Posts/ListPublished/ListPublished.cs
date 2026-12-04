@@ -15,11 +15,17 @@ public sealed record ListPublishedQuery(int Page = 1, int PageSize = ListPublish
 
 public sealed record PublishedPage(int Page, int PageSize, int Total, IReadOnlyList<PublishedListItem> Items);
 
-/// <summary>One published post: where it is, and when what readers get last changed.</summary>
+/// <summary>
+/// One published post: where it is (<see cref="PublishedListItem.CanonicalPath"/>, in its own language; every language's in
+/// <see cref="PublishedListItem.Addresses"/>), and when what readers get last changed.
+/// </summary>
 public sealed record PublishedListItem(string PublicId, string PostKind, string Title, string UrlPrefix, string CanonicalPath,
     IReadOnlyList<PublishedAddress> Addresses, IReadOnlyList<string> Languages, DateTimeOffset PublishedAt, DateTimeOffset UpdatedAt);
 
-/// <summary>A live address in one culture; no culture for a post without slugs.</summary>
+/// <summary>
+/// The post's site path in one of its languages (<see cref="SitePaths"/>): <c>/{language}/{address}</c>. <see cref="Culture"/>
+/// is that language (the name the site has read since before subfolders, when it was the slug's culture).
+/// </summary>
 public sealed record PublishedAddress(string? Culture, string Path);
 
 public sealed class ListPublishedHandler(IReadRepository<Post> reader) : IQueryHandler<ListPublishedQuery, Result<PublishedPage>>
@@ -38,10 +44,11 @@ public sealed class ListPublishedHandler(IReadRepository<Post> reader) : IQueryH
 
     private static PublishedListItem Item(Post post)
     {
-        var live = post.Addresses.Where(a => a.IsLive).OrderBy(a => a.Culture, StringComparer.Ordinal)
-            .Select(a => new PublishedAddress(a.Culture == PostAddress.NoCulture ? null : a.Culture, a.Path)).ToList();
+        var original = SitePaths.Original(post);
+        var paths = SitePaths.Paths(post, original);
         return new PublishedListItem(post.StablePublicId, post.PostKind, post.PublishedTitle ?? post.Title, post.PublishedUrlPrefix!,
-            post.CanonicalPath()!, live, post.PublishedTranslations.Select(t => t.Language).ToList(), post.PublishedAt!.Value,
+            paths.Count > 0 ? paths[0].Path : post.CanonicalPath()!, [.. paths.Select(p => new PublishedAddress(p.Language, p.Path))],
+            post.PublishedTranslations.Select(t => t.Language).ToList(), post.PublishedAt!.Value,
             post.PublishedUpdatedAt ?? post.PublishedAt!.Value);
     }
 }
