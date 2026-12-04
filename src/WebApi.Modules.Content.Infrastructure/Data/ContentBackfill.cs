@@ -7,6 +7,7 @@ using soft.square.net.WebApi.Data;
 using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PipelineAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
+using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Lists;
 
 namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data;
 
@@ -46,6 +47,14 @@ public sealed class ContentBackfill(IServiceProvider services, TenantDatabases d
             {
                 var recorded = await RecordAddressesAsync(db, ct);
                 if (recorded > 0) log.LogInformation("Recorded the addresses of {Count} published posts for tenant {Tenant}", recorded, tenant.Id);
+            }
+        }
+        if (await Unlisted(db).AnyAsync(ct))
+        {
+            await using (await databases.LockAsync(tenant, "content:post-listings", ct))
+            {
+                var listed = await RecordListingsAsync(db, ct);
+                if (listed > 0) log.LogInformation("Listed {Count} published posts for the public lists of tenant {Tenant}", listed, tenant.Id);
             }
         }
         if (!await db.Posts.AnyAsync(p => !p.ContentsSplit, ct)) return;
@@ -93,6 +102,31 @@ public sealed class ContentBackfill(IServiceProvider services, TenantDatabases d
             total += posts.Count(p => p.RecordLiveAddresses());
             await db.SaveChangesAsync(ct);
             db.ChangeTracker.Clear();
+        }
+    }
+
+    private static IQueryable<Post> Unlisted(ContentDbContext db) =>
+        db.Posts.Where(p => p.PublishedAt != null && p.PublishedUrlPrefix != null && !db.PostListings.Any(l => l.PostId == p.Id));
+
+    /// <summary>
+    /// That of <c>PostListings</c>: the live posts not in the public lists yet (published before they existed) are listed in
+    /// their languages; their concepts are read when a concept's list is first asked for. Returns how many.
+    /// </summary>
+    public static async Task<int> RecordListingsAsync(ContentDbContext db, CancellationToken ct)
+    {
+        var total = 0;
+        var after = 0;
+        var listings = new PostListingStore(db);
+        while (true)
+        {
+            var posts = await Unlisted(db).Where(p => p.Id > after).OrderBy(p => p.Id).Take(Batch).ToListAsync(ct);
+            if (posts.Count == 0) return total;
+            after = posts[^1].Id;
+            foreach (var post in posts)
+                await listings.SyncAsync(post.Id, PostListingWriter.Languages(post), post.FirstPublishedAt ?? post.PublishedAt!.Value, newValues: true, ct);
+            await db.SaveChangesAsync(ct);
+            db.ChangeTracker.Clear();
+            total += posts.Count;
         }
     }
 

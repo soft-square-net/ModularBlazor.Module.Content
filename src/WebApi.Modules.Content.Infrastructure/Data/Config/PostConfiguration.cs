@@ -133,3 +133,42 @@ public sealed class PostCategoryConfiguration : IEntityTypeConfiguration<PostCat
         category.HasIndex(c => c.TermId);
     }
 }
+
+/// <summary>
+/// The public lists' index: one row per live post, its languages (sorted by the day it first went live) and the concepts it
+/// names. Deleted with the post.
+/// </summary>
+public sealed class PostListingConfiguration : IEntityTypeConfiguration<PostListing>
+{
+    public void Configure(EntityTypeBuilder<PostListing> listing)
+    {
+        listing.ToTable("post_listings");
+        listing.HasIndex(l => l.PostId).IsUnique();
+        listing.HasIndex(l => l.ConceptsIndexed);
+        listing.HasOne<Post>().WithMany().HasForeignKey(l => l.PostId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public sealed class PostListingLanguageConfiguration : IEntityTypeConfiguration<PostListingLanguage>
+{
+    public void Configure(EntityTypeBuilder<PostListingLanguage> language)
+    {
+        language.ToTable("post_listing_languages");
+        language.Property(l => l.Language).HasMaxLength(PostListingLanguage.MaxLength);
+        language.HasIndex(l => new { l.PostId, l.Language }).IsUnique();
+        language.HasIndex(l => new { l.Language, l.SortAt });
+        language.HasOne<Post>().WithMany().HasForeignKey(l => l.PostId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public sealed class PostListingConceptConfiguration : IEntityTypeConfiguration<PostListingConcept>
+{
+    public void Configure(EntityTypeBuilder<PostListingConcept> concept)
+    {
+        concept.ToTable("post_listing_concepts");
+        concept.Property(c => c.ConceptId).HasMaxLength(PostListingConcept.MaxLength);
+        concept.HasIndex(c => new { c.PostId, c.ConceptId }).IsUnique();
+        concept.HasIndex(c => c.ConceptId);
+        concept.HasOne<Post>().WithMany().HasForeignKey(c => c.PostId).OnDelete(DeleteBehavior.Cascade);
+    }
+}

@@ -1,0 +1,106 @@
+using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
+using soft.square.net.WebApi.Modules.Content.UseCases.Posts.GetPublished;
+using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render;
+
+namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.Lists;
+
+/// <summary>What a public list is narrowed to: a language (its subfolder segment), and a section term or a concept.</summary>
+public sealed record ListingFilter(string Language, int? TermId = null, string? ConceptId = null);
+
+/// <summary>One page of a list: how many posts it has in all, and the ids of this page's, newest first.</summary>
+public sealed record ListingPage(int Total, IReadOnlyList<int> PostIds);
+
+/// <summary>
+/// The public lists' index (<see cref="PostListing"/>, its languages and concepts), over the module's database.
+/// <see cref="SyncAsync"/> and <see cref="RemoveAsync"/> add to the caller's save; <see cref="IndexConceptsAsync"/> saves.
+/// </summary>
+public interface IPostListings
+{
+    /// <summary>The post is live: its row, its languages (lower case, as the subfolders have them) and its date.</summary>
+    /// <param name="newValues">Its values may have changed (a new version): its concepts are read again.</param>
+    Task SyncAsync(int postId, IReadOnlyCollection<string> languages, DateTimeOffset sortAt, bool newValues, CancellationToken ct);
+
+    /// <summary>The post is not live any more: it leaves every list.</summary>
+    Task RemoveAsync(int postId, CancellationToken ct);
+
+    /// <summary>The posts whose concepts are not those of their live version yet, oldest listing first.</summary>
+    Task<IReadOnlyList<int>> UnindexedAsync(int take, CancellationToken ct);
+
+    /// <summary>Replaces the post's concepts and marks them as its live version's; saves. False when another save got there first.</summary>
+    Task<bool> IndexConceptsAsync(int postId, IReadOnlyCollection<string> conceptIds, CancellationToken ct);
+
+    /// <summary>One page of the posts listed under the filter, newest first (then the newest post).</summary>
+    Task<ListingPage> PageAsync(ListingFilter filter, int skip, int take, CancellationToken ct);
+}
+
+/// <summary>
+/// Keeps the public lists in the same save as every change of what readers get (<see cref="PostLiveChanged"/>): a post that
+/// goes live, gets a new version or translations is listed in each of its languages (<see cref="SitePaths.Languages"/>)
+/// by the day it first went live; one taken down leaves every list.
+/// </summary>
+public sealed class PostListingWriter(IPostListings listings) : IDomainEventHandler<PostLiveChanged>
+{
+    public async Task HandleAsync(PostLiveChanged change, CancellationToken ct)
+    {
+        var post = change.Post;
+        if (post.Id <= 0) return; // not saved yet (the backfill lists it)
+        if (change.Change == PostLiveChange.Removed || post.PublishedAt is not { } publishedAt || string.IsNullOrWhiteSpace(post.PublishedUrlPrefix))
+        {
+            await listings.RemoveAsync(post.Id, ct);
+            return;
+        }
+        await listings.SyncAsync(post.Id, Languages(post), post.FirstPublishedAt ?? publishedAt,
+            newValues: change.Change is PostLiveChange.Published or PostLiveChange.Republished, ct);
+    }
+
+    /// <summary>The post's languages as the lists hold them: its subfolder segments.</summary>
+    public static IReadOnlyList<string> Languages(Post post) =>
+        [.. SitePaths.Languages(post, SitePaths.Original(post)).Select(SitePaths.Segment).Distinct(StringComparer.Ordinal)];
+}
+
+/// <summary>
+/// Fills the concepts of listed posts whose live version has not been read yet: the ids its Keyword values name (root and
+/// children, at most <see cref="PublicPostLinking.MaxConcepts"/>), which only DynamicFields' fields point out. Done before a
+/// concept's list is read, a batch at a time; when DynamicFields does not answer, the posts wait for the next time.
+/// </summary>
+public sealed class ListingConcepts(IPostListings listings, IReadRepository<Post> reader, PublicPostLinking linking, ILogger<ListingConcepts> log)
+{
+    /// <summary>The most posts read per call.</summary>
+    public const int Batch = 50;
+
+    /// <summary>Returns how many posts it indexed.</summary>
+    public async Task<int> IndexAsync(CancellationToken ct)
+    {
+        var ids = await listings.UnindexedAsync(Batch, ct);
+        if (ids.Count == 0) return 0;
+        var posts = await reader.ListAsync(new ListedPostsSpec(ids), ct);
+        var done = 0;
+        foreach (var post in posts)
+        {
+            var document = PostDetails.ReadDocument(post.PublishedDocumentJson, post.PublishedTitle ?? post.Title, post.PublishedBody ?? post.Body,
+                $"Post {post.Id} has an invalid published document.");
+            IReadOnlyCollection<string> named;
+            try
+            {
+                named = document.SchemaId == PostDocument.LegacySchemaId ? [] : (await linking.NamedAsync(PostRendering.Tree(document), ct)).Keys;
+            }
+            catch (Exception e) when (e is HttpRequestException or JsonException or InvalidOperationException
+                                          || (e is TaskCanceledException && !ct.IsCancellationRequested))
+            {
+                log.LogInformation(e, "DynamicFields did not answer: the concepts of {Count} listed posts are read later", ids.Count - done);
+                break;
+            }
+            if (await listings.IndexConceptsAsync(post.Id, [.. named.Where(id => id.Length <= PostListingConcept.MaxLength)], ct)) done++;
+        }
+        return done;
+    }
+}
+
+/// <summary>Live posts by id, untracked, with their slugs and addresses (always loaded).</summary>
+public sealed class ListedPostsSpec : Specification<Post>
+{
+    public ListedPostsSpec(IReadOnlyCollection<int> ids) =>
+        Query.Where(p => ids.Contains(p.Id) && p.PublishedAt != null && p.PublishedUrlPrefix != null).AsNoTracking();
+}

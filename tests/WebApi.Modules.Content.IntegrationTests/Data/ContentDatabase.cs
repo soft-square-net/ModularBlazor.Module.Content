@@ -17,6 +17,7 @@ using soft.square.net.WebApi.Modules.Content.Core.FeedAggregate;
 using soft.square.net.WebApi.Modules.Content.Infrastructure.Data;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 using soft.square.net.WebApi.Modules.Content.UseCases.Live;
+using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Lists;
 
 namespace soft.square.net.WebApi.Modules.Content.IntegrationTests.Data;
 
@@ -56,6 +57,8 @@ public sealed class ContentDatabase : IDisposable
         services.AddScoped<IIntegrationEvents>(_ => new OutboxRows(context!));
         services.AddScoped<ContentEventPublisher>();
         services.AddScoped<IDomainEventHandler<PostLiveChanged>, LiveVersionToOutbox>();
+        services.AddScoped<IPostListings>(_ => new PostListingStore(context!));
+        services.AddScoped<IDomainEventHandler<PostLiveChanged>, PostListingWriter>(); // the public lists
         services.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);
         services.AddScoped<IFeedCommitObserver, LivePostPublisher>();
         if (live is not null) services.AddSingleton(live);

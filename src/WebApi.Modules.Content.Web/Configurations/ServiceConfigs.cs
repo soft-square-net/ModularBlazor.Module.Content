@@ -63,6 +63,8 @@ public static partial class ServiceConfigs
         services.AddScoped<IDomainEventHandler<ContentWorkItemChanged>, WorkItemsToOutbox>(); // content.work-item-*.v1
         services.AddScoped<IDomainEventHandler<ContentWorkItemRemoved>, WorkItemRemovalsToOutbox>(); // ... and the removal
         services.AddScoped<IDomainEventHandler<PostLiveChanged>, LiveVersionToOutbox>(); // content.post-published/updated/unpublished
+        services.AddScoped<IDomainEventHandler<PostLiveChanged>, soft.square.net.WebApi.Modules.Content.UseCases.Posts.Lists.PostListingWriter>(); // the public lists
+        services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Lists.ListingConcepts>();
         services.AddScoped<ContentValidation>(); // DynamicFields' checks before review, acceptance and publication
         services.AddScoped<PublishGate>(); // the publish checks (IPublishChecks, the host's) before publish and schedule
         // The post render through DynamicFields' displays (the shared library's DisplayPageRenderer), and its page cache.
