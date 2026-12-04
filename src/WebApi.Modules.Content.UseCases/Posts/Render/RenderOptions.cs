@@ -22,13 +22,6 @@ public sealed class RenderOptions
     /// </summary>
     public string AssetOrigin { get; set; } = "";
 
-    /// <summary>
-    /// The tenants whose posts have AMP pages, comma separated; <c>*</c> for every tenant. Empty (the default): none, as
-    /// for new tenants. A stop-gap: the tenant's AMP setting moves to Module.Seo's publication profile, and Content will read
-    /// it from there.
-    /// </summary>
-    public string AmpTenants { get; set; } = "";
-
     /// <summary>The web page's stylesheets, comma separated (MudTail's core and its editorial pack).</summary>
     public string Stylesheets { get; set; } =
         "/_content/soft.square.net.UI.MudTail/css/mudtail.min.css,/_content/soft.square.net.UI.MudTail/css/packs/editorial.min.css";
@@ -68,13 +61,6 @@ public sealed class RenderOptions
     public string ServiceAuthority { get; set; } = "";
     public string ServiceClientId { get; set; } = "";
     public string ServiceClientSecret { get; set; } = "";
-
-    /// <summary>Whether <paramref name="tenant"/>'s posts have AMP pages (<see cref="AmpTenants"/>).</summary>
-    // TODO(SEO): read the tenant's AMP setting from Module.Seo's publication profile once it holds it (decided on Content
-    // #32); this module setting is the stop-gap until then and goes away with it.
-    public bool AmpOn(string? tenant) =>
-        AmpTenants.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Any(t => t == "*" || string.Equals(t, tenant, StringComparison.OrdinalIgnoreCase));
 
     public IReadOnlyList<string> StylesheetList() =>
         Stylesheets.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

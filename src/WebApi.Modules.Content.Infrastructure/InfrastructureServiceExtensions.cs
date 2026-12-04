@@ -24,7 +24,7 @@ public static class InfrastructureServiceExtensions
     /// (<see cref="IUnitLookup"/>), read from Organization's local directory through the gateway, and what the post render
     /// needs from DynamicFields, Storage, Keywords and Taxonomies (<see cref="RenderGateway"/>). Integration events: the
     /// outbox (<c>content.*</c>) and the inbox with the handlers of <c>shifts.section-moved.v1</c> and <c>org.unit-*.v1</c>
-    /// (the same patterns are the manifest's Subscriptions).
+    /// and Module.Seo's <c>seo.policy-changed.v1</c> (the same patterns are the manifest's Subscriptions).
     /// </summary>
     public static IServiceCollection AddInfrastructureServices(this IServiceCollection services)
     {
@@ -37,6 +37,8 @@ public static class InfrastructureServiceExtensions
         services.AddIntegrationHandler<OrgUnitEventsHandler>(OrgUnitEventsHandler.Pattern);
         services.AddIntegrationHandler<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render.DisplayPublishedHandler>(
             soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render.DisplayPublishedHandler.Type);
+        services.AddIntegrationHandler<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render.SeoPolicyChangedHandler>(
+            soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render.SeoPolicyChangedHandler.Type);
         foreach (var type in NewsRoomProjectEventsHandler.Types)
             services.AddIntegrationHandler<NewsRoomProjectEventsHandler>(type);
         foreach (var type in soft.square.net.WebApi.Modules.Content.UseCases.Shifts.ShiftLockReleaseHandler.Types)
@@ -66,6 +68,10 @@ public static class InfrastructureServiceExtensions
         services.AddScoped<RenderGateway>();
         services.AddScoped<soft.square.net.DynamicFields.Rendering.Catalog.IRenderCatalogSource, GatewayRenderCatalogSource>();
         services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render.IRenderLookups, GatewayRenderLookups>();
+        // The tenant's AMP setting: Module.Seo's publication profile (its site settings), kept for every request.
+        services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render.ISeoSiteSettingsSource, GatewaySeoSiteSettings>();
+        services.AddSingleton<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render.TenantAmpCache>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render.TenantAmp>();
         // The public post's keyword-link data: Keywords' concepts and Module.Seo's linking settings, through the same gateway.
         services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.GetPublished.IPostConceptSource, GatewayPostConcepts>();
         services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.GetPublished.IKeywordLinkingSource, GatewayKeywordLinking>();

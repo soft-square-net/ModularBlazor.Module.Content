@@ -31,6 +31,8 @@ public class RenderTests
     private readonly PostFixture _fixture = new(PostBuilder.Owner);
     private readonly FakeCatalog _catalog = new();
     private readonly FakeLookups _lookups = new();
+    private readonly FakeSeo _seo = new();
+    private readonly TenantAmpCache _ampCache = new();
     private readonly PostRenderCache _cache;
     private readonly ITenantContext _tenant = Substitute.For<ITenantContext>();
     private CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -45,8 +47,10 @@ public class RenderTests
 
     private PostRendering Rendering => new(
         new DisplayPageRenderer(new ServiceCollection().BuildServiceProvider(), NullLoggerFactory.Instance),
-        _catalog, _lookups, _cache, new ChildPages(_fixture.ContentReader, _fixture.Reader), _tenant, _fixture.Options, _fixture.Clock, Substitute.For<IServiceProvider>(),
+        _catalog, _lookups, _cache, new ChildPages(_fixture.ContentReader, _fixture.Reader), Amp, _tenant, _fixture.Options, _fixture.Clock, Substitute.For<IServiceProvider>(),
         NullLogger<PostRendering>.Instance);
+
+    private TenantAmp Amp => new(_seo, _ampCache, _fixture.Clock, NullLogger<TenantAmp>.Instance);
 
     private static JsonElement Json(object value) => JsonSerializer.SerializeToElement(value);
 
@@ -193,29 +197,108 @@ public class RenderTests
     }
 
     [Fact]
-    public async Task Amp_is_the_full_amp_document_only_when_the_tenant_has_it_on()
+    public async Task With_amp_on_in_module_seo_the_amp_view_is_the_full_amp_document_and_the_web_page_links_it()
     {
         var post = Published();
+        _seo.Answer = new SeoSiteSettings(SeoSiteState.Answered, 3, Amp: true);
 
-        var off = await RenderPublicAsync(post, device: "amp");
-        _fixture.Options.Value.Render.AmpTenants = "other, ACME";
-        var on = await RenderPublicAsync(post, device: "amp");
+        var amp = await RenderPublicAsync(post, device: "amp");
+        var web = await RenderPublicAsync(post);
 
-        Assert.False(off.Value.Amp);
-        Assert.DoesNotContain("amphtml", off.Value.Html, StringComparison.Ordinal);
-        Assert.True(on.Value.Amp);
-        Assert.Contains("https://cdn.ampproject.org/v0.js", on.Value.Html, StringComparison.Ordinal);
+        Assert.True(amp.Value.Amp);
+        Assert.Contains("https://cdn.ampproject.org/v0.js", amp.Value.Html, StringComparison.Ordinal);
+        Assert.Contains($"https://news.example.com/amp/en/news/{post.StablePublicId}", web.Value.Html, StringComparison.Ordinal);
+        Assert.Contains("amphtml", web.Value.Html, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task A_web_page_links_its_amp_page_when_the_tenant_has_amp()
+    public async Task With_amp_off_in_module_seo_there_is_no_amphtml_link_and_no_amp_view()
     {
         var post = Published();
-        _fixture.Options.Value.Render.AmpTenants = "*";
+        _seo.Answer = new SeoSiteSettings(SeoSiteState.Answered, 3, Amp: false);
 
+        var amp = await RenderPublicAsync(post, device: "amp");
         var web = await RenderPublicAsync(post);
 
-        Assert.Contains($"https://news.example.com/amp/en/news/{post.StablePublicId}", web.Value.Html, StringComparison.Ordinal);
+        Assert.False(amp.Value.Amp);
+        Assert.DoesNotContain("cdn.ampproject.org", amp.Value.Html, StringComparison.Ordinal);
+        Assert.DoesNotContain("amphtml", amp.Value.Html, StringComparison.Ordinal);
+        Assert.DoesNotContain("amphtml", web.Value.Html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Without_module_seo_amp_stays_off_as_before()
+    {
+        var post = Published();
+        _seo.Answer = SeoSiteSettings.Absent;
+
+        var amp = await RenderPublicAsync(post, device: "amp");
+        var web = await RenderPublicAsync(post);
+
+        Assert.False(amp.Value.Amp);
+        Assert.DoesNotContain("amphtml", web.Value.Html, StringComparison.Ordinal);
+        // Not asked again for every render.
+        Assert.Equal(1, _seo.Calls);
+    }
+
+    [Fact]
+    public async Task When_module_seo_is_down_the_last_value_it_gave_stays()
+    {
+        var post = Published();
+        _seo.Answer = new SeoSiteSettings(SeoSiteState.Answered, 3, Amp: true);
+        Assert.True((await RenderPublicAsync(post, device: "amp")).Value.Amp);
+
+        _seo.Answer = SeoSiteSettings.Failed;
+        _fixture.Clock.Advance(TenantAmp.Lifetime + TimeSpan.FromSeconds(1));
+        var down = await RenderPublicAsync(post, device: "amp");
+
+        Assert.True(down.Value.Amp);
+        Assert.Equal(2, _seo.Calls);
+    }
+
+    [Fact]
+    public async Task When_module_seo_is_down_and_never_answered_amp_is_off_and_it_is_asked_again_soon()
+    {
+        var post = Published();
+        _seo.Answer = SeoSiteSettings.Failed;
+
+        var down = await RenderPublicAsync(post, device: "amp");
+        _seo.Answer = new SeoSiteSettings(SeoSiteState.Answered, 1, Amp: true);
+        var stillKept = await RenderPublicAsync(post, device: "amp");
+        _fixture.Clock.Advance(TenantAmp.RetryAfter + TimeSpan.FromSeconds(1));
+        var back = await RenderPublicAsync(post, device: "amp");
+
+        Assert.False(down.Value.Amp);
+        Assert.False(stillKept.Value.Amp);
+        Assert.True(back.Value.Amp);
+    }
+
+    [Fact]
+    public async Task The_setting_is_kept_a_short_while_and_read_again_when_the_policy_version_changes()
+    {
+        var post = Published();
+        _seo.Answer = new SeoSiteSettings(SeoSiteState.Answered, 3, Amp: false);
+        Assert.False((await RenderPublicAsync(post, device: "amp")).Value.Amp);
+
+        _seo.Answer = new SeoSiteSettings(SeoSiteState.Answered, 4, Amp: true);
+        Assert.False((await RenderPublicAsync(post, device: "amp")).Value.Amp); // kept
+        await new SeoPolicyChangedHandler(_ampCache, NullLogger<SeoPolicyChangedHandler>.Instance).HandleAsync(
+            new IntegrationEnvelope(Guid.NewGuid(), SeoPolicyChangedHandler.Type, Tenant, "policy", _fixture.Clock.Now, "c", "seo",
+                Json(new { version = 4, changedBy = "u-1", at = _fixture.Clock.Now, languages = new[] { "en" } })), Ct);
+        var changed = await RenderPublicAsync(post, device: "amp");
+
+        Assert.True(changed.Value.Amp);
+        Assert.Equal(2, _seo.Calls);
+    }
+
+    [Fact]
+    public async Task An_older_policy_event_does_not_drop_a_newer_setting()
+    {
+        _ampCache.Set(Tenant, new TenantAmpCache.Entry(true, 5, _fixture.Clock.Now + TenantAmp.Lifetime));
+
+        Assert.False(_ampCache.Expire(Tenant, 4));
+        Assert.True(_ampCache.Expire(Tenant, 6));
+        Assert.True(_ampCache.Get(Tenant)!.Amp);
     }
 
     [Theory]
@@ -611,6 +694,19 @@ public class RenderTests
             return Task.FromResult<IReadOnlyList<DisplayResolution>>(
                 [.. requests.Where(r => !(r.Draft && RefusesDrafts))
                     .Select(r => new DisplayResolution(r.Field, r.Version, r.Display, Fields.ContainsKey((r.Field, r.Version)), []))]);
+        }
+    }
+
+    /// <summary>Module.Seo's site settings: <see cref="Answer"/> (AMP off by default); counts its calls.</summary>
+    private sealed class FakeSeo : ISeoSiteSettingsSource
+    {
+        public SeoSiteSettings Answer { get; set; } = new(SeoSiteState.Answered, 1, Amp: false);
+        public int Calls { get; private set; }
+
+        public Task<SeoSiteSettings> SettingsAsync(CancellationToken ct)
+        {
+            Calls++;
+            return Task.FromResult(Answer);
         }
     }
 

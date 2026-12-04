@@ -51,12 +51,20 @@ public class PublicListTests
     private ListPublicPostsHandler Handler()
     {
         var rendering = new PostRendering(new DisplayPageRenderer(new ServiceCollection().BuildServiceProvider(), NullLoggerFactory.Instance),
-            _catalog, _lookups, _cache, new ChildPages(_fixture.ContentReader, _fixture.Reader), _tenant, _fixture.Options, _fixture.Clock,
+            _catalog, _lookups, _cache, new ChildPages(_fixture.ContentReader, _fixture.Reader),
+            new TenantAmp(NoSeo(), new TenantAmpCache(), _fixture.Clock, NullLogger<TenantAmp>.Instance), _tenant, _fixture.Options, _fixture.Clock,
             Substitute.For<IServiceProvider>(), NullLogger<PostRendering>.Instance);
         var linking = new PublicPostLinking(_catalog, Substitute.For<IPostConceptSource>(), Substitute.For<IKeywordLinkingSource>(),
             NullLogger<PublicPostLinking>.Instance);
         return new ListPublicPostsHandler(_listings, _fixture.Reader, _categories, _subjects,
             new ListingConcepts(_listings, _fixture.Reader, linking, NullLogger<ListingConcepts>.Instance), rendering);
+    }
+
+    private static ISeoSiteSettingsSource NoSeo()
+    {
+        var seo = Substitute.For<ISeoSiteSettingsSource>();
+        seo.SettingsAsync(Arg.Any<CancellationToken>()).Returns(SeoSiteSettings.Absent);
+        return seo;
     }
 
     private Task<Result<PublicList>> ListAsync(ListPublicPostsQuery query) => Handler().Handle(query, Ct).AsTask();

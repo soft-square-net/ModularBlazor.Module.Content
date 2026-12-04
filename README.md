@@ -720,9 +720,12 @@ the post, its translations and who may see them, so it hosts the render. The ans
 - **Addresses.** The page is `Content:Render:SiteBaseUrl` plus the post's live address in that language (else its
   canonical one), the AMP page the same under `/amp`. Each published language with an address of its own is an
   `hreflang`; the root's `inLanguage` (else `en`) is the original language (`x-default`).
-- **AMP** is off for every tenant unless `Content:Render:AmpTenants` names it (comma separated, `*` for all). This setting
-  is a stop-gap: the tenant's AMP setting moves to Module.Seo's publication profile, and Content will read it from there
-  (the setting then goes away). Off, `device=amp` renders the Mobile tree as a web page.
+- **AMP** is the `amp` of the tenant's Module.Seo publication profile, read from Module.Seo's
+  `GET /api/seo/site/settings.json` through the gateway and kept 60 seconds; `seo.policy-changed.v1` has it read again at
+  the next render. Without Module.Seo (the gateway answers 404: not installed or not active for the tenant) AMP is off, as
+  it was for every tenant before. When Module.Seo does not answer, the last value it gave stays; with none, AMP is off (a
+  warning in the log) and Module.Seo is asked again 10 seconds later. Off, a page has no `amphtml` link and `device=amp`
+  renders the Mobile tree as a web page, never an AMP document.
 - **Caching.** Published pages are cached by (tenant, field, field version, display, display revision, device, culture,
   post, content version, AMP) for `Content:Render:CacheMinutes` (10), at most `CacheEntries` (500) pages.
   `dynamicfields.display-published.v1` drops every page its field is part of, and the resolved displays of that field.
