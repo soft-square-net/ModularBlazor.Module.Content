@@ -1,0 +1,319 @@
+@inherits ContentPageBase
+@using System.Text.Json
+
+@*
+  A post's revisions and what changed between two of them (GET /posts/{id}/revisions, GET /posts/{id}/diff): the
+  structured diff by node and value, with the fields' labels, word-level changes in text (struck out and underlined, with
+  words for screen readers), images by file, version and caption, and style changes apart. "Restore" brings back the older
+  side's value, node, or the whole revision as a new revision (POST /posts/{id}/restore), with the post's version (409 when
+  it changed) and the normal edit rights. The full diff window with a Monaco "Raw" tab is ContentDesigner's (R3).
+*@
+
+<section class="mud-paper mud-elevation-1 ct-card ct-revisions" aria-labelledby="ct-revisions-title">
+  <h2 id="ct-revisions-title" class="mud-typography mud-typography-h6">@L["Revisions and changes"]</h2>
+  @if (_list is null)
+  {
+    <p class="mud-typography mud-typography-body2 ct-muted">@L["Compare two versions of this post, see what changed in each value, and bring back an earlier one."]</p>
+    <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="OpenAsync" disabled="@Busy">@L["Show revisions"]</button>
+  }
+  else
+  {
+    <form class="ct-inline-form" @onsubmit="CompareAsync" @onsubmit:preventDefault>
+      <div class="mud-input-control ct-inline">
+        <label class="mud-input-label" for="ct-diff-from">@L["Older"]</label>
+        <div class="mud-input-wrapper mud-input-wrapper--select">
+          <select id="ct-diff-from" class="mud-input-slot" @bind="_from">
+            @SideOptions(false)
+          </select>
+        </div>
+      </div>
+      <div class="mud-input-control ct-inline">
+        <label class="mud-input-label" for="ct-diff-to">@L["Newer"]</label>
+        <div class="mud-input-wrapper mud-input-wrapper--select">
+          <select id="ct-diff-to" class="mud-input-slot" @bind="_to">
+            @SideOptions(true)
+          </select>
+        </div>
+      </div>
+      <button type="submit" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" disabled="@Busy">@L["Compare"]</button>
+      <label class="ct-check-label">
+        <input type="checkbox" @bind="_showUnchanged" /> @L["Show unchanged parts"]
+      </label>
+    </form>
+
+    @if (_list.Revisions.Count == 0)
+    {
+      <p class="mud-typography mud-typography-body2 ct-muted">@L["No revisions were kept yet: the first change of this post will keep its current state as one. Its working and published versions can be compared now."]</p>
+    }
+    else
+    {
+      <details class="ct-revision-list">
+        <summary>@L["All revisions ({0})", _list.Revisions.Count]</summary>
+        <ol class="ct-history" reversed>
+          @foreach (var r in _list.Revisions)
+          {
+            <li>
+              <strong>#@r.Revision</strong> @RevisionKind(r) · @HistoryActionName(r.Action) @L["by"] <bdi>@Person(r.By)</bdi> · <span class="ct-muted">@When(r.At)</span>
+              @if (r.Live) { <span class="ct-chip ct-state">@L["Live"]</span> }
+              <span class="ct-muted" dir="auto">@r.Title</span>
+              <button type="button" class="mud-button-root mud-button-text mud-button-primary mud-button-small" disabled="@Busy"
+                      @onclick="() => CompareWithNowAsync(r.Revision)">@L["Compare with now"]</button>
+            </li>
+          }
+        </ol>
+      </details>
+    }
+
+    <div class="ct-diff" role="region" aria-live="polite" aria-labelledby="ct-diff-title" tabindex="-1" @ref="_diffRef">
+      @if (_diff is not null)
+      {
+        <h3 id="ct-diff-title" class="mud-typography mud-typography-subtitle1">@SideName(_diff.From) → @SideName(_diff.To)</h3>
+        @if (!_diff.FieldsKnown)
+        {
+          <p class="mud-typography mud-typography-body2 ct-muted" role="note">@L["The field definitions could not be read just now: values are named by their keys."]</p>
+        }
+        @if (_diff.Identical)
+        {
+          <p class="mud-typography mud-typography-body2">@L["No differences."]</p>
+        }
+        else
+        {
+          <p class="mud-typography mud-typography-body2">
+            @L["{0} changed, {1} added, {2} removed, {3} moved.", _diff.Summary.Changed, _diff.Summary.Added, _diff.Summary.Removed, _diff.Summary.Moved]
+          </p>
+        }
+        @if (RestorableFrom is { } number && _list.CanRestore && !_diff.Identical)
+        {
+          @if (_confirmWhole)
+          {
+            <div class="ct-inline-form" role="group" aria-label="@L["Restore revision #{0}", number]">
+              <p class="mud-typography mud-typography-body2 ct-wide" role="note">
+                @L["Revision #{0} comes back as a new revision: its title, root values, the arrangement of its contents and their values. Nothing is deleted from the history."]
+              </p>
+              <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" disabled="@Busy" @onclick="() => RestoreAsync(null, null)">@L["Yes, restore it"]</button>
+              <button type="button" class="mud-button-root mud-button-text mud-button-surface mud-button-medium" @onclick="() => _confirmWhole = false">@L["Cancel"]</button>
+            </div>
+          }
+          else
+          {
+            <div class="ct-row-actions">
+              <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" disabled="@Busy" @onclick="() => _confirmWhole = true">@L["Restore revision #{0}…", number]</button>
+            </div>
+          }
+        }
+        <ul class="ct-diff-nodes">
+          @foreach (var node in _diff.Nodes.Where(n => _showUnchanged || n.Change != "unchanged" || n.Moved))
+          {
+            <li class="ct-diff-node ct-diff-node--@node.Change" style="margin-inline-start: @(Math.Min(node.Depth, 6) * 12)px">
+              <div class="ct-diff-head">
+                <strong>@node.FieldTitle</strong>
+                <span class="ct-muted" dir="auto">@node.Title</span>
+                @if (node.Change != "unchanged") { <span class="ct-chip ct-diff-badge--@node.Change">@ChangeName(node.Change)</span> }
+                @if (node.Moved) { <span class="ct-chip">@L["Moved"]</span> }
+                @if (node.FromFieldVersion is { } old) { <span class="ct-chip">@L["Field version {0} → {1}", old, node.FieldVersion]</span> }
+                @if (CanRestoreNode(node))
+                {
+                  <button type="button" class="mud-button-root mud-button-text mud-button-primary mud-button-small" disabled="@Busy"
+                          @onclick="() => RestoreAsync(node.NodeId, null)">@L["Restore this part"]</button>
+                }
+              </div>
+              @if (node.Values.Count > 0)
+              {
+                <dl class="ct-diff-values">
+                  @foreach (var value in node.Values)
+                  {
+                    <dt>
+                      @value.Label <span class="ct-muted">(@ChangeName(value.Change))</span>
+                      @if (CanRestoreNode(node))
+                      {
+                        <button type="button" class="mud-button-root mud-button-text mud-button-primary mud-button-small" disabled="@Busy"
+                                aria-label="@L["Restore the value {0}", value.Label]" @onclick="() => RestoreAsync(node.NodeId, value.Key)">@L["Restore"]</button>
+                      }
+                    </dt>
+                    <dd>@ValueView(value)</dd>
+                  }
+                </dl>
+              }
+              @if (node.Style.Count > 0)
+              {
+                <details class="ct-diff-style">
+                  <summary>@L["Style changes ({0})", node.Style.Count]</summary>
+                  <ul>
+                    @foreach (var s in node.Style)
+                    {
+                      <li><bdi dir="ltr"><code>@s.Path</code>: @Short(s.Before) → @Short(s.After)</bdi></li>
+                    }
+                  </ul>
+                </details>
+              }
+            </li>
+          }
+        </ul>
+      }
+    </div>
+  }
+</section>
+
+@code {
+  [Parameter, EditorRequired] public int PostId { get; set; }
+  /// <summary>The post's version the page shows: restores send it (409 when the post changed meanwhile).</summary>
+  [Parameter, EditorRequired] public int PostVersion { get; set; }
+  /// <summary>Called with the post after a restore, so the page shows it.</summary>
+  [Parameter] public EventCallback<PostDetail> Restored { get; set; }
+
+  private PostRevisionList? _list;
+  private RevisionDiff? _diff;
+  private string _from = "";
+  private string _to = "working";
+  private bool _showUnchanged;
+  private bool _confirmWhole;
+  private ElementReference _diffRef;
+  private int _version;
+
+  protected override void OnParametersSet() => _version = PostVersion;
+
+  private async Task OpenAsync()
+  {
+    await RunAsync(async () =>
+    {
+      _list = await Content.ListPostRevisionsAsync(PostId);
+      _from = _list.HasLive ? "published" : _list.Revisions.FirstOrDefault(r => r.Kind == "working" && !r.Latest)?.Revision.ToString() ?? "working";
+      _to = "working";
+      await LoadNamesAsync(_list.Revisions.Select(r => r.By));
+    }, CompareAsync);
+  }
+
+  private async Task CompareWithNowAsync(int revision)
+  {
+    _from = revision.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    _to = "working";
+    await CompareAsync();
+  }
+
+  private async Task CompareAsync()
+  {
+    _confirmWhole = false;
+    await RunAsync(async () => _diff = await Content.DiffPostRevisionsAsync(PostId, _from, _to), async () =>
+    {
+      StateHasChanged();
+      await _diffRef.FocusAsync();
+    });
+  }
+
+  /// <summary>The older side's revision number, when it is one that can be brought back.</summary>
+  private int? RestorableFrom => _diff?.From.Revision;
+
+  /// <summary>A node can be restored when the older side is a revision and the node is still there (changed or moved).</summary>
+  private bool CanRestoreNode(NodeDiff node) =>
+    _list?.CanRestore == true && RestorableFrom is not null && node.Change == "changed";
+
+  private async Task RestoreAsync(string? nodeId, string? key)
+  {
+    if (RestorableFrom is not { } revision) return;
+    PostDetail? post = null;
+    var done = await RunAsync(async () => post = await Content.RestorePostRevisionAsync(PostId,
+      new PostRestore { Version = _version, Revision = revision, NodeId = nodeId, Key = key }));
+    if (!done || post is null) return;
+    _confirmWhole = false;
+    await MudTail.ToastAsync(L["Restored as a new revision."], "success");
+    await Restored.InvokeAsync(post);
+    _version = post.Version;
+    await RunAsync(async () =>
+    {
+      _list = await Content.ListPostRevisionsAsync(PostId);
+      _diff = await Content.DiffPostRevisionsAsync(PostId, _from, _to);
+    }, toast: false);
+  }
+
+  private RenderFragment SideOptions(bool newer) => __builder =>
+  {
+    if (newer) { <option value="working">@L["Now (working version)"]</option> }
+    if (_list!.HasLive) { <option value="published">@L["Published (what readers get)"]</option> }
+    if (!newer) { <option value="working">@L["Now (working version)"]</option> }
+    foreach (var r in _list.Revisions)
+    {
+      <option value="@r.Revision">#@r.Revision · @RevisionKind(r) · @When(r.At)</option>
+    }
+  };
+
+  private string RevisionKind(PostRevisionEntry r) => r.Kind == "published" ? L["publication"] : L["edit"];
+
+  private string SideName(RevisionSide side) => side.Label switch
+  {
+    "working" => L["Now"],
+    "published" => side.Revision is { } n ? L["Published (#{0})", n] : L["Published"],
+    _ => $"#{side.Revision}"
+  };
+
+  private string ChangeName(string change) => change switch
+  {
+    "changed" => L["changed"],
+    "added" => L["added"],
+    "removed" => L["removed"],
+    _ => L["unchanged"]
+  };
+
+  private RenderFragment ValueView(ValueDiff value) => __builder =>
+  {
+    if (value.Texts is { Count: > 0 } texts)
+    {
+      foreach (var text in texts)
+      {
+        <p class="ct-diff-text" dir="auto">
+          @if (text.Language is { } language) { <span class="ct-chip">@language</span> }
+          @foreach (var w in text.Words)
+          {
+            @if (w.Op == "insert")
+            {
+              <ins class="ct-ins"><span class="ct-sr">@L["[inserted:]"] </span>@w.Text<span class="ct-sr"> @L["[end]"]</span></ins>
+            }
+            else if (w.Op == "delete")
+            {
+              <del class="ct-del"><span class="ct-sr">@L["[deleted:]"] </span>@w.Text<span class="ct-sr"> @L["[end]"]</span></del>
+            }
+            else
+            {
+              @w.Text
+            }
+          }
+          @if (text.FormatOnly) { <span class="ct-muted"> (@L["formatting only"])</span> }
+        </p>
+      }
+    }
+    else if (value.Assets is { Count: > 0 } assets)
+    {
+      <div class="ct-diff-assets">
+        @foreach (var a in assets)
+        {
+          <div class="ct-diff-asset">
+            <div><span class="ct-muted">@L["Before"]</span> @AssetView(a.Before)</div>
+            <div><span class="ct-muted">@L["After"]</span> @AssetView(a.After)</div>
+          </div>
+        }
+      </div>
+    }
+    else
+    {
+      <p class="ct-diff-text"><bdi><del class="ct-del">@Short(value.Before)</del></bdi> → <bdi><ins class="ct-ins">@Short(value.After)</ins></bdi></p>
+    }
+  };
+
+  private RenderFragment AssetView(AssetRef? asset) => __builder =>
+  {
+    if (asset is null) { <span>—</span> return; }
+    <span>
+      <bdi dir="ltr"><code>@asset.FileId</code></bdi>
+      @(asset.FileVersion is { } v ? L["version {0}", v].Value : L["current version"].Value)
+      @if (asset.Caption is { } caption) { <span dir="auto"> · @L["Caption"]: @caption</span> }
+      @if (asset.Alt is { } alt) { <span dir="auto"> · @L["Alternative text"]: @alt</span> }
+      @if (asset.Credit is { } credit) { <span dir="auto"> · @L["Credit"]: @credit</span> }
+    </span>
+  };
+
+  private static string Short(object? value)
+  {
+    if (value is null) return "—";
+    var text = value is string s ? s : value is JsonElement { ValueKind: JsonValueKind.String } e ? e.GetString() ?? "" : JsonSerializer.Serialize(value);
+    return text.Length > 200 ? text[..199] + "…" : text;
+  }
+}

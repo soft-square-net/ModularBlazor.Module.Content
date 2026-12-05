@@ -86,6 +86,9 @@ public sealed record PostChange(string? Title = null, string? Body = null, PostD
 {
     /// <summary>The translations to keep with this change, set by <see cref="Post.ChangeRoot"/> when it renames keys.</summary>
     internal IReadOnlyList<PostTranslation>? Translations { get; init; }
+
+    /// <summary>The post revision this change brings back (a restore): the history and the new revision say so.</summary>
+    public int? RestoredFrom { get; init; }
 }
 
 /// <summary>One of a post's categories (the primary one included). Unique per post.</summary>

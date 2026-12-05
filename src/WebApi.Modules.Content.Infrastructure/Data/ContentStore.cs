@@ -36,6 +36,14 @@ public sealed class ContentStore(ContentDbContext db) : IContentStore
         return json is null ? null : ContentItem.ReadNode(json);
     }
 
+    public async Task<IReadOnlyList<PostRevisionInfo>> PostRevisionsAsync(int postId, CancellationToken ct) =>
+        await db.PostRevisions.Where(r => r.PostId == postId).OrderBy(r => r.Revision)
+            .Select(r => new PostRevisionInfo(r.Revision, r.Kind, r.By, r.Action, r.State, r.At, r.Title, r.SchemaId, r.SchemaVersion))
+            .AsNoTracking().ToListAsync(ct);
+
+    public async Task<PostRevision?> PostRevisionAsync(int postId, int revision, CancellationToken ct) =>
+        await db.PostRevisions.Where(r => r.PostId == postId && r.Revision == revision).AsNoTracking().FirstOrDefaultAsync(ct);
+
     public async Task<IReadOnlyList<Post>> PostsUsingAsync(Guid contentId, CancellationToken ct) =>
         await db.Posts.Where(p => p.ContentLinks.Any(c => c.ContentId == contentId)).Include(p => p.ContentLinks).ToListAsync(ct);
 

@@ -38,6 +38,13 @@ public sealed class FakeContentStore : IContentStore
     public Task<PostNode?> RevisionAsync(Guid contentId, int revision, CancellationToken ct) =>
         Task.FromResult(Contents.FirstOrDefault(c => c.Id == contentId)?.Revisions.FirstOrDefault(r => r.Revision == revision)?.Node);
 
+    public Task<IReadOnlyList<PostRevisionInfo>> PostRevisionsAsync(int postId, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<PostRevisionInfo>>([.. (Posts.FirstOrDefault(p => p.Id == postId)?.Revisions ?? []).OrderBy(r => r.Revision)
+            .Select(r => new PostRevisionInfo(r.Revision, r.Kind, r.By, r.Action, r.State, r.At, r.Title, r.SchemaId, r.SchemaVersion))]);
+
+    public Task<PostRevision?> PostRevisionAsync(int postId, int revision, CancellationToken ct) =>
+        Task.FromResult(Posts.FirstOrDefault(p => p.Id == postId)?.Revisions.FirstOrDefault(r => r.Revision == revision));
+
     public Task<IReadOnlyList<Post>> PostsUsingAsync(Guid contentId, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<Post>>(Posts.Where(p => p.ContentLinks.Any(c => c.ContentId == contentId)).ToList());
 

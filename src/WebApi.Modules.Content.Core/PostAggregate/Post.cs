@@ -27,6 +27,9 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     private PostLiveChanged? _live; // what the change in progress does to the live version (raised by Change)
     private readonly List<(string Type, Guid? ContentId, string? Detail)> _feed = [];
     private string? _body = ""; // EF Core reads the column into it (see Body)
+    private readonly List<PostRevision> _revisions = [];
+    private string? _publication; // the pins of a publication in progress (a published revision is taken by Change)
+    private string? _revisionAction; // the action a working revision is recorded with, when not the history's (a restore)
 
     private Post() { } // EF Core
 
@@ -149,6 +152,21 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
 
     public IReadOnlyList<PostEvent> History => _history;
 
+    /// <summary>
+    /// Counts its revisions (<see cref="PostRevision"/>): a working one each time its title, root values or the arrangement
+    /// of its contents change, and one per publication. 0 for a post stored before revisions were kept, until it changes.
+    /// </summary>
+    public int Revision { get; private set; }
+    /// <summary>What its last working revision was taken for (<see cref="PostRevision.KeyOf"/>); null before the first.</summary>
+    public string? RevisionKey { get; private set; }
+    /// <summary>The revision of its current publication (a <see cref="PostRevision.Published"/> one); null when none was kept.</summary>
+    public int? PublishedRevision { get; private set; }
+    /// <summary>
+    /// Its revisions, when loaded (only the revision reads load them); a change adds its new ones here, so they are saved
+    /// with it either way.
+    /// </summary>
+    public IReadOnlyList<PostRevision> Revisions => _revisions;
+
     /// <summary>The most contents one post uses.</summary>
     public const int MaxContents = 500;
     /// <summary>The contents it uses, in reading order.</summary>
@@ -236,6 +254,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         if (contents is not null) post.SetContents(contents);
         post.SetDocument(document ?? PostDocument.FromLegacy(title, body));
         post.Record(ownerId, "created", now, $"{category.PressId}/{category.Id}");
+        post.TakeRevision(ownerId, "created", now, null);
         // A new post has no id until it is saved, so it raises no feed events: its contents' "created" events carry it.
         post._feed.Clear();
         return post;
@@ -296,6 +315,8 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
             default:
                 throw new DomainException($"Unknown editor '{editor}'.");
         }
+        if (edit.RestoredFrom is { } from && (from < 1 || from > Revision)) throw new DomainException($"This post has no revision {from}.");
+        _revisionAction = edit.RestoredFrom is null ? null : "restored";
         Change(actor, action, now, () =>
         {
             var oldTitle = Title;
@@ -314,7 +335,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
                 State = PostState.AwaitingDeskReapproval;
             }
             _feed.Add((FeedEventTypes.PostChanged, null, action));
-        });
+        }, edit.RestoredFrom is { } restored ? $"restored from revision {restored}" : null);
     }
 
     /// <summary>
@@ -553,8 +574,10 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         _live = new PostLiveChanged(this, change, 0, actor, now);
     }
 
-    private PostDocument ReadDocument() =>
-        DocumentJson is { Length: > 2 } json
+    private PostDocument ReadDocument() => ReadDocument(DocumentJson);
+
+    private PostDocument ReadDocument(string? documentJson) =>
+        documentJson is { Length: > 2 } json
             ? JsonSerializer.Deserialize<PostDocument>(json, PostJson.Options) ?? PostDocument.FromLegacy(Title, Body)
             : PostDocument.FromLegacy(Title, Body);
 
@@ -1112,6 +1135,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         PublishedPinsJson = JsonSerializer.Serialize(
             Contents.Where(c => c.PinnedRevision is not null).Select(c => new PublishedPin(c.ContentId, c.PinnedRevision!.Value)).ToList(),
             PostJson.Options);
+        _publication = PublishedPinsJson;
         PublishedUrlPrefix = urlPrefix;
         PublishedUrlPattern = urlPattern;
         State = PostState.Published;
@@ -1241,12 +1265,22 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     private void Change(string actor, string action, DateTimeOffset now, Action apply, string? detail = null)
     {
         var before = State;
+        // A post kept before revisions existed gets its state before this first change as its first revision.
+        (string Title, string DocumentJson, string? Contents, PostState State, DateTimeOffset At) baseline =
+            Revision == 0 && RevisionKey is null && Id != 0 ? (Title, DocumentJson, ContentsSnapshot(), State, UpdatedAt) : default;
         _feed.Clear();
         _live = null;
+        _publication = null;
         apply();
         Version++;
+        if (baseline.DocumentJson is not null && PostRevision.KeyOf(Title, ReadDocument()) != PostRevision.KeyOf(baseline.Title, ReadDocument(baseline.DocumentJson)))
+            _revisions.Add(new PostRevision(++Revision, PostRevision.Working, OwnerId, "baseline", baseline.State, baseline.At, baseline.Title,
+                ReadDocument(baseline.DocumentJson), baseline.Contents, null));
         UpdatedAt = now;
         Record(actor, action, now, detail);
+        TakeRevision(actor, _revisionAction ?? action, now, _publication);
+        _publication = null;
+        _revisionAction = null;
         if (State != before) _feed.Add((FeedEventTypes.PostStateChanged, null, action));
         foreach (var (type, contentId, text) in Id == 0 ? [] : _feed)
             Raise(new FeedEvent(type, Id, contentId, Version, null, null, State.ToString(), actor, now, text, UnitPath));
@@ -1257,6 +1291,33 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
 
     private void Record(string actor, string action, DateTimeOffset now, string? detail) =>
         _history.Add(new PostEvent(now, actor, action, State, detail));
+
+    /// <summary>
+    /// A working revision when the title, the root or the contents' shape changed since the last one; and, for a
+    /// publication (<paramref name="pins"/>), a published revision of what readers now get.
+    /// </summary>
+    private void TakeRevision(string actor, string action, DateTimeOffset now, string? pins)
+    {
+        var document = ReadDocument();
+        var key = PostRevision.KeyOf(Title, document);
+        if (key != RevisionKey)
+        {
+            RevisionKey = key;
+            _revisions.Add(new PostRevision(++Revision, PostRevision.Working, actor, action, State, now, Title, document, ContentsSnapshot(), null));
+        }
+        if (pins is not null && PublishedDocumentJson is { } published)
+        {
+            _revisions.Add(new PostRevision(++Revision, PostRevision.Published, actor, action, State, now, PublishedTitle ?? Title,
+                ReadDocument(published), ContentsSnapshot(), pins));
+            PublishedRevision = Revision;
+        }
+    }
+
+    /// <summary>The content references as JSON, or null when they are not loaded (a document with contents, none here).</summary>
+    private string? ContentsSnapshot() =>
+        _contents.Count == 0 && (ReadDocument().Children?.Count ?? 0) > 0
+            ? null
+            : JsonSerializer.Serialize(Contents.Select(c => c.ToRef()).ToList(), PostJson.Options);
 
     private static string Require(string value, string what) =>
         !string.IsNullOrWhiteSpace(value) ? value : throw new DomainException($"A Post needs {what}.");

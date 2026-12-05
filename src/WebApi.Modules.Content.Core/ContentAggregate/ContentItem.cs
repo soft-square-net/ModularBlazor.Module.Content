@@ -187,7 +187,25 @@ public sealed class ContentItem : AggregateRoot<Guid>, ITenantOwned
     /// moves there (an accepted content goes back to the Desk; the accepted revision stays pinned until accepted again).
     /// Who may edit in the current stage is the caller's check (<see cref="PipelineStage.Editors"/>).
     /// </summary>
-    public bool Edit(string actor, PostNode values, PipelineStage current, DateTimeOffset now)
+    public bool Edit(string actor, PostNode values, PipelineStage current, DateTimeOffset now) =>
+        Edit(actor, values, current, now, "edited", null);
+
+    /// <summary>
+    /// Brings back values of an earlier revision (all of them, or the node built from one of its values by the caller) as a
+    /// new revision: the same rules as <see cref="Edit(string, PostNode, PipelineStage, DateTimeOffset)"/>, and the history
+    /// says which revision it came from. History is never rewritten. False when the values are already the current ones.
+    /// </summary>
+    public bool Restore(string actor, PostNode values, int fromRevision, PipelineStage current, DateTimeOffset now)
+    {
+        if (fromRevision < 1 || fromRevision > Revision) throw new DomainException($"This content has no revision {fromRevision}.");
+        return Edit(actor, values, current, now, "restored", $"from revision {fromRevision}");
+    }
+
+    /// <summary>The same restore, of values a post revision held (<paramref name="postRevision"/> of post <paramref name="postId"/>).</summary>
+    public bool RestoreFromPost(string actor, PostNode values, int postId, int postRevision, PipelineStage current, DateTimeOffset now) =>
+        Edit(actor, values, current, now, "restored", $"from post {postId} revision {postRevision}");
+
+    private bool Edit(string actor, PostNode values, PipelineStage current, DateTimeOffset now, string action, string? from)
     {
         RequireActive("edit");
         if (current.Key != Stage) throw new DomainException($"The content is in stage '{Stage}', not '{current.Key}'.");
@@ -195,9 +213,9 @@ public sealed class ContentItem : AggregateRoot<Guid>, ITenantOwned
         if (JsonSerializer.Serialize(node, PostJson.Options) == ValuesJson) return false;
         RequireUnlocked(actor, now);
         SetValues(actor, node, now);
-        Change(actor, "edited", now, $"revision {Revision}");
+        Change(actor, action, now, from is null ? $"revision {Revision}" : $"revision {Revision} {from}");
         Emit(FeedEventTypes.ContentChanged, actor, now);
-        if (current.OnEdit is { } next && next != Stage) MoveTo(actor, "edited", next, null, now);
+        if (current.OnEdit is { } next && next != Stage) MoveTo(actor, action, next, null, now);
         return true;
     }
 
