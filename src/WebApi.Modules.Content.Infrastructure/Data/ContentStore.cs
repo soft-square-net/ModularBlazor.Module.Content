@@ -3,6 +3,7 @@ using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.FeedAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PipelineAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
+using soft.square.net.WebApi.Modules.Content.Core.WithdrawalAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.WorkflowAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 
@@ -124,6 +125,22 @@ public sealed class ContentStore(ContentDbContext db) : IContentStore
     }
 
     public Task<Post?> TrackedPostAsync(int postId, CancellationToken ct) => db.Posts.FirstOrDefaultAsync(p => p.Id == postId, ct);
+
+    public Task<Post?> PostForCorrectionAsync(int postId, CancellationToken ct) =>
+        db.Posts.Include(p => p.ContentLinks).Include(p => p.Slugs).FirstOrDefaultAsync(p => p.Id == postId, ct);
+
+    public ValueTask<Post?> SavedPostAsync(int postId, CancellationToken ct) => db.Posts.FindAsync([postId], ct);
+
+    public void Add(AssetWithdrawal withdrawal) => db.AssetWithdrawals.Add(withdrawal);
+
+    public Task<AssetWithdrawal?> WithdrawalAsync(Guid id, CancellationToken ct) => db.AssetWithdrawals.FirstOrDefaultAsync(w => w.Id == id, ct);
+
+    // ClosedAt narrows in the query; the state decides (one closed in this save has no ClosedAt in the database yet).
+    public async Task<IReadOnlyList<AssetWithdrawal>> OpenWithdrawalsAsync(int postId, CancellationToken ct) =>
+        (await db.AssetWithdrawals.Where(w => w.PostId == postId && w.ClosedAt == null).ToListAsync(ct)).Where(w => !w.IsClosed).ToList();
+
+    public async Task<IReadOnlyList<AssetWithdrawal>> OpenWithdrawalsOfAsync(Guid itemId, CancellationToken ct) =>
+        (await db.AssetWithdrawals.Where(w => w.ItemId == itemId && w.ClosedAt == null).ToListAsync(ct)).Where(w => !w.IsClosed).ToList();
 
     public Task<bool> IsWorkflowContentAsync(Guid contentId, string? originPostId, CancellationToken ct) =>
         db.Posts.AnyAsync(p => p.WorkflowProjectId != null && !p.WorkflowProjectEnded

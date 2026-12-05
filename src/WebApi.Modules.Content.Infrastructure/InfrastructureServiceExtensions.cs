@@ -39,6 +39,11 @@ public static class InfrastructureServiceExtensions
             soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render.DisplayPublishedHandler.Type);
         services.AddIntegrationHandler<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render.SeoPolicyChangedHandler>(
             soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render.SeoPolicyChangedHandler.Type);
+        // MD3: a withdrawn file leaves the live posts; a reinstated one is offered back.
+        services.AddIntegrationHandler<soft.square.net.WebApi.Modules.Content.UseCases.Withdrawals.FileWithdrawnHandler>(
+            soft.square.net.WebApi.Modules.Content.UseCases.Withdrawals.FileWithdrawnHandler.Type);
+        services.AddIntegrationHandler<soft.square.net.WebApi.Modules.Content.UseCases.Withdrawals.FileReinstatedHandler>(
+            soft.square.net.WebApi.Modules.Content.UseCases.Withdrawals.FileReinstatedHandler.Type);
         foreach (var type in NewsRoomProjectEventsHandler.Types)
             services.AddIntegrationHandler<NewsRoomProjectEventsHandler>(type);
         foreach (var type in soft.square.net.WebApi.Modules.Content.UseCases.Shifts.ShiftLockReleaseHandler.Types)
@@ -69,6 +74,7 @@ public static class InfrastructureServiceExtensions
         // MD2: a publication pins its files (versions, Media's texts) and holds them in Storage.
         services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Contents.IAssetPinningPorts, GatewayAssetPinning>();
         services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Contents.AssetPinning>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Withdrawals.IWithdrawalPorts, GatewayWithdrawals>();
         services.AddScoped<soft.square.net.DynamicFields.Rendering.Catalog.IRenderCatalogSource, GatewayRenderCatalogSource>();
         services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render.IRenderLookups, GatewayRenderLookups>();
         // The tenant's AMP setting: Module.Seo's publication profile (its site settings), kept for every request.

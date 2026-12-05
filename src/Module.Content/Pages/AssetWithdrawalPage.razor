@@ -1,0 +1,117 @@
+@page "/contents/asset-withdrawals/{Id:guid}"
+@inherits ContentPageBase
+
+@*
+  MD3: the work item of a withdrawn file (GET /api/content/asset-withdrawals/{id}). The live post already shows a
+  placeholder; here its owner replaces the file (on the post's page), puts a reinstated one back, or dismisses the item.
+  Which buttons show is the API's answer (canPutBack, canDismiss); it checks again on every call.
+*@
+
+<PageHeader Title="@L["Withdrawn file"].Value" />
+
+<div class="mud-container ct-page">
+  <a href="contents" class="mud-button-root mud-button-text mud-button-primary mud-button-small ct-back">@L["← Contents Management"]</a>
+
+  <header class="ct-header">
+    <div>
+      @if (_item is not null)
+      {
+        <p class="mud-typography mud-typography-body1 ct-muted"><bdi>@_item.PostTitle</bdi></p>
+      }
+    </div>
+    <div class="ct-actions">
+      <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="LoadAsync" disabled="@Busy">@L["Refresh"]</button>
+    </div>
+  </header>
+
+  @if (Error is not null)
+  {
+    <p class="mud-typography mud-typography-body2 ct-error" role="alert">@Error</p>
+  }
+  else if (_item is null)
+  {
+    <p class="mud-typography mud-typography-body2 ct-muted" role="status">@L["Loading…"]</p>
+  }
+
+  @if (_item is not null)
+  {
+    <div class="ct-facts">
+      <span class="ct-chip ct-state" role="status">@L["Status"] <strong>@StateName(_item.State)</strong></span>
+      <span class="ct-chip">@L["Reason"] <strong>@ReasonName(_item.Reason)</strong></span>
+      <span class="ct-chip">@L["Withdrawn by"] <strong dir="auto">@Person(_item.WithdrawnBy)</strong></span>
+      <span class="ct-chip">@L["Withdrawn at"] <strong>@When(_item.WithdrawnAt)</strong></span>
+      @if (_item.ReinstatedAt is { } reinstated) { <span class="ct-chip">@L["Reinstated at"] <strong>@When(reinstated)</strong></span> }
+      @if (_item.ClosedBy is { } closedBy) { <span class="ct-chip">@L["Closed by"] <strong dir="auto">@Person(closedBy)</strong></span> }
+    </div>
+
+    <section class="mud-paper mud-elevation-1 ct-card" aria-labelledby="ct-withdrawal-what">
+      <h2 id="ct-withdrawal-what" class="mud-typography mud-typography-h6">@L["What happened"]</h2>
+      <p class="mud-typography mud-typography-body2">@L["A file this post showed was withdrawn. The published post stays live and shows a placeholder in its place. The working version of the post still names the file: replace it there and publish again."]</p>
+      <p class="mud-typography mud-typography-body2">
+        @L["File"] <bdi dir="ltr"><code>@_item.ItemId</code></bdi>
+        @if (_item.FileVersion is { } version) { <span> · @L["version {0}", version]</span> }
+      </p>
+
+      <div class="ct-row-actions">
+        <a href="@($"contents/posts/{_item.PostId}")" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium">
+          @(IsOpen ? L["Replace the file"] : L["Open the post"])
+        </a>
+        @if (_item.CanPutBack)
+        {
+          <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="PutBackAsync" disabled="@Busy">@L["Put back"]</button>
+        }
+        @if (_item.CanDismiss)
+        {
+          <button type="button" class="mud-button-root mud-button-text mud-button-primary mud-button-medium" @onclick="DismissAsync" disabled="@Busy">@L["Dismiss"]</button>
+        }
+      </div>
+    </section>
+  }
+</div>
+
+@code {
+  [Parameter] public Guid Id { get; set; }
+
+  private AssetWithdrawalView? _item;
+
+  private bool IsOpen => _item is { State: "open" or "reinstated" };
+
+  protected override Task OnParametersSetAsync() => _item?.Id == Id ? Task.CompletedTask : LoadAsync();
+
+  private Task LoadAsync() => RunAsync(async () => _item = await Content.GetAssetWithdrawalAsync(Id), Names, toast: false);
+
+  private Task Names() => LoadNamesAsync([_item?.WithdrawnBy, _item?.ClosedBy]);
+
+  private async Task PutBackAsync()
+  {
+    var version = _item!.Version;
+    if (await RunAsync(async () => _item = await Content.PutBackAssetAsync(Id, new AssetWithdrawalAction { Version = version }), Names))
+      await MudTail.ToastAsync(L["The file is back in the published post."], "success");
+  }
+
+  private async Task DismissAsync()
+  {
+    var version = _item!.Version;
+    if (await RunAsync(async () => _item = await Content.DismissAssetWithdrawalAsync(Id, new AssetWithdrawalAction { Version = version }), Names))
+      await MudTail.ToastAsync(L["Dismissed. The placeholder stays in the published post."], "success");
+  }
+
+  private string StateName(string state) => state switch
+  {
+    "open" => L["To replace"],
+    "reinstated" => L["Reinstated: may be put back"],
+    "replaced" => L["Replaced"],
+    "put-back" => L["File put back"],
+    "dismissed" => L["Dismissed"],
+    "unpublished" => L["Post taken down"],
+    _ => state
+  };
+
+  private string ReasonName(string reason) => reason switch
+  {
+    "legal" => L["Legal"],
+    "rights" => L["Rights"],
+    "editorial" => L["Editorial"],
+    _ => reason
+  };
+}

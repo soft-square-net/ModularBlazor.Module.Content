@@ -81,7 +81,8 @@ public sealed class GatewayAssetPinning(RenderGateway gateway, ILogger<GatewayAs
                 log.LogWarning(e, "Storage did not answer for file {File}; it goes live unpinned", id);
             }
             if (version is null && !texts.ContainsKey(id)) continue; // neither knows it
-            result[id] = new AssetFile(version, texts.GetValueOrDefault(id));
+            var size = version is null ? null : await ImageSizeAsync(http, id, version, ct);
+            result[id] = new AssetFile(version, texts.GetValueOrDefault(id)) { Width = size?.Width, Height = size?.Height };
         }
         return result;
     }
@@ -150,6 +151,23 @@ public sealed class GatewayAssetPinning(RenderGateway gateway, ILogger<GatewayAs
         return result;
     }
 
+    /// <summary>An image's size (<c>GET api/storage/items/{id}/image</c>); null for other files, or when Storage does not say.</summary>
+    internal static async Task<(int Width, int Height)?> ImageSizeAsync(HttpClient http, string fileId, int? version, CancellationToken ct)
+    {
+        try
+        {
+            var query = version is { } v ? "?fileVersion=" + v.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+            using var response = await http.GetAsync($"api/storage/items/{Uri.EscapeDataString(fileId)}/image{query}", ct);
+            if (!response.IsSuccessStatusCode) return null;
+            var image = await response.Content.ReadFromJsonAsync<ImageWire>(Json, ct);
+            return image is { Width: > 0, Height: > 0 } ? (image.Width, image.Height) : null;
+        }
+        catch (Exception e) when (Quiet(e, ct))
+        {
+            return null;
+        }
+    }
+
     private static bool Is(string? kind, string name) => string.Equals(kind, name, StringComparison.OrdinalIgnoreCase);
 
     private static bool Quiet(Exception e, CancellationToken ct) =>
@@ -163,6 +181,8 @@ public sealed class GatewayAssetPinning(RenderGateway gateway, ILogger<GatewayAs
     private sealed record ItemDetailWire(ItemWire? Item);
 
     private sealed record ItemWire(int CurrentVersion);
+
+    private sealed record ImageWire(int Width, int Height);
 
     private sealed record MediaWire(Guid FileId, List<MediaTextWire>? Texts);
 

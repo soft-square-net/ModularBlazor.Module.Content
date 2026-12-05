@@ -138,6 +138,8 @@ public static class PostPublicationChanges
     public const string Translations = "translations";
     /// <summary>The categories or the unit changed.</summary>
     public const string Filing = "filing";
+    /// <summary>A withdrawn file became a placeholder in the live version (a system correction, MD3).</summary>
+    public const string AssetWithdrawn = "asset-withdrawn";
 }
 
 /// <summary>

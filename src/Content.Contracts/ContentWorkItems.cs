@@ -14,6 +14,13 @@ public static class ContentWorkItems
     /// <summary>A content of the shared library (<c>WorkItemRef.Type</c>); its id is the content's id (a GUID, "D" format).</summary>
     public const string Content = "content";
 
+    /// <summary>
+    /// A withdrawn file replaced by a placeholder in a live post (<c>content:asset-withdrawn:{id}</c>), assigned to the
+    /// post's owner. States: <c>open</c>, <c>reinstated</c> (it may be put back), and closed <c>replaced</c>,
+    /// <c>put-back</c>, <c>dismissed</c>, <c>unpublished</c>.
+    /// </summary>
+    public const string AssetWithdrawn = "asset-withdrawn";
+
     /// <summary><c>content.work-item-assigned.v1</c>.</summary>
     public const string AssignedEvent = ContentEventTypes.WorkItemAssigned;
 

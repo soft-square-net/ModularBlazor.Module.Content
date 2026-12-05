@@ -11,6 +11,8 @@ using soft.square.net.WebApi.Modules.Content.UseCases.Validation;
 using soft.square.net.WebApi.Modules.Content.UseCases.Publishing;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts;
+using soft.square.net.WebApi.Modules.Content.UseCases.Withdrawals;
+using soft.square.net.WebApi.Modules.Content.Core.WithdrawalAggregate;
 using soft.square.net.WebApi.Contracts.Live;
 using soft.square.net.WebApi.Modules.Content.UseCases.Live;
 using soft.square.net.WebApi.SharedKernel;
@@ -68,6 +70,11 @@ public static partial class ServiceConfigs
         services.AddScoped<IDomainEventHandler<PostLiveChanged>, LiveVersionToOutbox>(); // content.post-published/updated/unpublished
         services.AddScoped<IDomainEventHandler<PostLiveChanged>, soft.square.net.WebApi.Modules.Content.UseCases.Posts.Lists.PostListingWriter>(); // the public lists
         services.AddScoped<IDomainEventHandler<PostLiveChanged>, soft.square.net.WebApi.Modules.Content.UseCases.Contents.PostAssetHolds>(); // Storage's holds of the live files (MD2)
+        // MD3: the work item of a withdrawn file, and the old holds once its correction is committed.
+        services.AddScoped<IDomainEventHandler<AssetWithdrawalChanged>, AssetWithdrawalsToOutbox>();
+        services.AddScoped<IDomainEventHandler<PostLiveChanged>, WithdrawalFollower>();
+        services.AddScoped<IFeedCommitObserver, AssetHoldsAfterWithdrawal>();
+        services.AddScoped<WithdrawalViews>();
         services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Lists.ListingConcepts>();
         services.AddScoped<ContentValidation>(); // DynamicFields' checks before review, acceptance and publication
         services.AddScoped<PublishGate>(); // the publish checks (IPublishChecks, the host's) before publish and schedule

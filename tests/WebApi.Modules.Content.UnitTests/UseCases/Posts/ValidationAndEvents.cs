@@ -170,7 +170,10 @@ public class ValidationAndEvents
     [Fact]
     public void TheWorkItemTypeIsDeclaredWithTheItemsPage()
     {
-        var type = new soft.square.net.WebApi.Modules.Content.Web.ContentModule().Manifest.WorkItemTypes.ShouldHaveSingleItem();
+        var types = new soft.square.net.WebApi.Modules.Content.Web.ContentModule().Manifest.WorkItemTypes;
+        types.Select(t => t.Type).ShouldBe([ContentWorkItems.Content, ContentWorkItems.AssetWithdrawn]);
+        types[1].PageOf("abc").ShouldBe("contents/asset-withdrawals/abc");
+        var type = types[0];
 
         type.Type.ShouldBe(ContentWorkItems.Content);
         type.PagePattern.ShouldNotBeNull();

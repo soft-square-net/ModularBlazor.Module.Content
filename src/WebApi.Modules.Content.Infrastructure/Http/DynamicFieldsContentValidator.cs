@@ -44,7 +44,7 @@ public sealed class DynamicFieldsContentValidator(HttpClient http, IHttpContextA
     {
         var root = new NodeWire(document.SchemaId, document.SchemaVersion, document.Content, document.Style,
             [.. (document.Children ?? []).Select(Wire)], null);
-        return await SendAsync(TreePath, new { root }, notFound: null, ct);
+        return await SendAsync(TreePath + "?publish=true", new { root }, notFound: null, ct);
     }
 
     private static NodeWire Wire(PostNode node) =>

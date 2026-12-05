@@ -103,7 +103,9 @@ public enum PostLiveChange
     /// <summary>The categories or the unit of a live post changed.</summary>
     Filing,
     /// <summary>The live version was taken down (<see cref="PostRemovalReasons"/>).</summary>
-    Removed
+    Removed,
+    /// <summary>A withdrawn file became a placeholder in the live version (MD3).</summary>
+    AssetWithdrawn
 }
 
 /// <summary>

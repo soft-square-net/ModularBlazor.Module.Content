@@ -12,7 +12,12 @@ public sealed record AssetField(string SchemaType, IReadOnlyList<AssetFieldValue
 public sealed record AssetFieldValue(string Key, bool IsAsset, bool IsText, bool Multiple, bool Required, string? SchemaProperty, string? Label = null);
 
 /// <summary>A file at publish: its current version in Storage (null: unknown) and Media's texts by language → name (null: Media did not answer for it).</summary>
-public sealed record AssetFile(int? Version, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>? Texts);
+public sealed record AssetFile(int? Version, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>? Texts)
+{
+    /// <summary>An image's size at publish, kept in the pin so that a withdrawal's placeholder keeps the layout (MD3).</summary>
+    public int? Width { get; init; }
+    public int? Height { get; init; }
+}
 
 /// <summary>
 /// What pinning asks other modules (Infrastructure, over the gateway with Content's service client): DynamicFields'
@@ -167,6 +172,11 @@ public sealed class AssetPinning(IAssetPinningPorts ports, ILogger<AssetPinning>
                 var file = files[id];
                 var pin = new JsonObject();
                 if (file.Version is { } v) pin["fileVersion"] = v;
+                if (file.Width is > 0 && file.Height is > 0)
+                {
+                    pin["width"] = file.Width;
+                    pin["height"] = file.Height;
+                }
                 var texts = new JsonObject();
                 foreach (var (language, byName) in (file.Texts ?? new Dictionary<string, IReadOnlyDictionary<string, string>>()).OrderBy(t => t.Key, StringComparer.Ordinal))
                 {
