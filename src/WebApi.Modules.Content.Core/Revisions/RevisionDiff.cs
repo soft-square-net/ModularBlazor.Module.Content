@@ -84,7 +84,11 @@ public sealed record AssetChange(AssetRef? Before, AssetRef? After);
 /// A file as a value refers to it: the Storage item id, the file version when the value pins one (null: the current
 /// version), and the texts that go with it in the same node (caption, alternative text, credit).
 /// </summary>
-public sealed record AssetRef(string FileId, int? FileVersion, string? Caption, string? Alt, string? Credit);
+public sealed record AssetRef(string FileId, int? FileVersion, string? Caption, string? Alt, string? Credit)
+{
+    /// <summary>Set when the value is the placeholder of a withdrawn file: <c>legal</c>, <c>rights</c> or <c>editorial</c>.</summary>
+    public string? Withdrawn { get; init; }
+}
 
 /// <summary>One style value that differs, by its dotted path in the node's style.</summary>
 public sealed record StyleChange(string Path, string Change, JsonElement? Before, JsonElement? After);

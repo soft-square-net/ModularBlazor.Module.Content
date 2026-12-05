@@ -2927,6 +2927,122 @@
           }
         }
       }
+    },
+    "/api/content/asset-withdrawals/{id}": {
+      "get": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "A withdrawn file replaced in a live post: the post, the reason, the state and what the caller may do.",
+        "operationId": "Content_GetAssetWithdrawal",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetWithdrawalView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content/asset-withdrawals/{id}/put-back": {
+      "post": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Put a reinstated file back into the live post (the publish right on it); 409 when it cannot be.",
+        "operationId": "Content_PutBackAsset",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetWithdrawalAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetWithdrawalView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content/asset-withdrawals/{id}/dismiss": {
+      "post": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Close the work item without a change (the post's owner or a publisher); the placeholder stays.",
+        "operationId": "Content_DismissAssetWithdrawal",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetWithdrawalAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetWithdrawalView"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3011,6 +3127,12 @@
             ]
           },
           "credit": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "withdrawn": {
             "type": [
               "null",
               "string"
@@ -6536,6 +6658,105 @@
         "type": "object",
         "properties": {
           "commandsOnly": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AssetWithdrawalAction": {
+        "required": [
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AssetWithdrawalView": {
+        "required": [
+          "id",
+          "postId",
+          "postTitle",
+          "itemId",
+          "fileVersion",
+          "reason",
+          "withdrawnBy",
+          "withdrawnAt",
+          "state",
+          "reinstatedAt",
+          "closedBy",
+          "closedAt",
+          "version",
+          "canPutBack",
+          "canDismiss"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "postId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "postTitle": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileVersion": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "withdrawnBy": {
+            "type": "string"
+          },
+          "withdrawnAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "type": "string"
+          },
+          "reinstatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "closedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "closedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "canPutBack": {
+            "type": "boolean"
+          },
+          "canDismiss": {
             "type": "boolean"
           }
         }

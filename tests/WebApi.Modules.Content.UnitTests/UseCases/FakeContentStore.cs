@@ -2,6 +2,7 @@ using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.FeedAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PipelineAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
+using soft.square.net.WebApi.Modules.Content.Core.WithdrawalAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.WorkflowAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 
@@ -83,6 +84,15 @@ public sealed class FakeContentStore : IContentStore
         Task.FromResult<IReadOnlyList<FeedEntry>>(Feed.Take(take).ToList());
 
     public Task<Post?> TrackedPostAsync(int postId, CancellationToken ct) => Task.FromResult(Posts.FirstOrDefault(p => p.Id == postId));
+    public Task<Post?> PostForCorrectionAsync(int postId, CancellationToken ct) => TrackedPostAsync(postId, ct);
+    public ValueTask<Post?> SavedPostAsync(int postId, CancellationToken ct) => new(Posts.FirstOrDefault(p => p.Id == postId));
+    public List<AssetWithdrawal> Withdrawals { get; } = [];
+    public void Add(AssetWithdrawal withdrawal) => Withdrawals.Add(withdrawal);
+    public Task<AssetWithdrawal?> WithdrawalAsync(Guid id, CancellationToken ct) => Task.FromResult(Withdrawals.FirstOrDefault(w => w.Id == id));
+    public Task<IReadOnlyList<AssetWithdrawal>> OpenWithdrawalsAsync(int postId, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<AssetWithdrawal>>([.. Withdrawals.Where(w => w.PostId == postId && !w.IsClosed)]);
+    public Task<IReadOnlyList<AssetWithdrawal>> OpenWithdrawalsOfAsync(Guid itemId, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<AssetWithdrawal>>([.. Withdrawals.Where(w => w.ItemId == itemId && !w.IsClosed)]);
 
     public Task<bool> IsWorkflowContentAsync(Guid contentId, string? originPostId, CancellationToken ct) =>
         Task.FromResult(Posts.Any(p => p.IsWorkflowManaged

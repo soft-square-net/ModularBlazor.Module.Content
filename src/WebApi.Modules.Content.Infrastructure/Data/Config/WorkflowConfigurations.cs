@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using soft.square.net.WebApi.Modules.Content.Core.WithdrawalAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.WorkflowAggregate;
 
 namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Config;
@@ -42,5 +43,27 @@ public sealed class SectionProcessingTimeConfiguration : IEntityTypeConfiguratio
         t.Property(x => x.PressId).HasMaxLength(DataSchemaConstants.SlugLength);
         t.Property(x => x.UpdatedBy).HasMaxLength(DataSchemaConstants.UserIdLength);
         t.HasIndex(x => new { x.PressId, x.UnitId }).IsUnique();
+    }
+}
+
+/// <summary>Withdrawn files replaced in live posts (MD3): their work items.</summary>
+public sealed class AssetWithdrawalConfiguration : IEntityTypeConfiguration<AssetWithdrawal>
+{
+    public void Configure(EntityTypeBuilder<AssetWithdrawal> w)
+    {
+        w.ToTable("asset_withdrawals");
+        w.Property(x => x.Id).ValueGeneratedNever();
+        w.Property(x => x.Reason).HasMaxLength(AssetWithdrawal.ReasonLength);
+        w.Property(x => x.State).HasMaxLength(AssetWithdrawal.StateLength);
+        w.Property(x => x.Title).HasMaxLength(AssetWithdrawal.TitleLength);
+        w.Property(x => x.WithdrawnBy).HasMaxLength(DataSchemaConstants.UserIdLength);
+        w.Property(x => x.OwnerId).HasMaxLength(DataSchemaConstants.UserIdLength);
+        w.Property(x => x.ClosedBy).HasMaxLength(DataSchemaConstants.UserIdLength);
+        w.Property(x => x.UnitPath).HasMaxLength(Core.Common.UnitPathRules.MaxLength);
+        w.Property(x => x.Version).IsConcurrencyToken();
+        w.Ignore(x => x.IsClosed);
+        w.Ignore(x => x.Originals);
+        w.HasIndex(x => x.PostId);
+        w.HasIndex(x => x.ItemId);
     }
 }

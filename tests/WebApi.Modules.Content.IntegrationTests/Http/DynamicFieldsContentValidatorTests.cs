@@ -69,7 +69,7 @@ public sealed class DynamicFieldsContentValidatorTests
         (await Validator().ValidateTreeAsync(document, Ct)).ShouldBeEmpty();
 
         var request = _handler.Requests.ShouldHaveSingleItem();
-        request.Uri.ShouldEndWith("/api/dynamicfields/content/validate");
+        request.Uri.ShouldEndWith("/api/dynamicfields/content/validate?publish=true");
         var root = JsonDocument.Parse(request.Body).RootElement.GetProperty("root");
         root.GetProperty("field").GetString().ShouldBe("post.news");
         root.GetProperty("children")[0].GetProperty("nodeId").GetString().ShouldBe("i1");

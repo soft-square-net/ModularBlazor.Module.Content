@@ -10,6 +10,7 @@ using soft.square.net.WebApi.Modules.Content.Core.FeedAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PipelineAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PressAggregate;
+using soft.square.net.WebApi.Modules.Content.Core.WithdrawalAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.WorkflowAggregate;
 
 namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data;
@@ -88,6 +89,7 @@ public sealed class ContentDbContext : TenantDbContext
     public DbSet<WorkflowSettings> WorkflowSettings => Set<WorkflowSettings>();
     public DbSet<WorkflowCommandRecord> WorkflowCommands => Set<WorkflowCommandRecord>();
     public DbSet<SectionProcessingTime> SectionProcessingTimes => Set<SectionProcessingTime>();
+    public DbSet<AssetWithdrawal> AssetWithdrawals => Set<AssetWithdrawal>();
 
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
@@ -110,6 +112,7 @@ public sealed class ContentDbContext : TenantDbContext
             modelBuilder.Entity<ContentItem>().Property(c => c.ValuesJson).HasColumnType("NCLOB");
             modelBuilder.Entity<ContentRevision>().Property(r => r.ValuesJson).HasColumnType("NCLOB");
             modelBuilder.Entity<Pipeline>().Property(p => p.DefinitionJson).HasColumnType("NCLOB");
+            modelBuilder.Entity<AssetWithdrawal>().Property(w => w.OriginalsJson).HasColumnType("NCLOB");
             foreach (var json in new[] { nameof(PostBodyBackup.ContentsJson), nameof(PostBodyBackup.DocumentJson), nameof(PostBodyBackup.PublishedDocumentJson),
                          nameof(PostBodyBackup.PublishedPinsJson), nameof(PostBodyBackup.Body), nameof(PostBodyBackup.PublishedBody),
                          nameof(PostBodyBackup.TranslationsJson), nameof(PostBodyBackup.PublishedTranslationsJson), nameof(PostBodyBackup.CreatedJson) })

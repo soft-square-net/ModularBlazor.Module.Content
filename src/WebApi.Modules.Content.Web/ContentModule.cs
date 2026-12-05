@@ -6,6 +6,7 @@ using soft.square.net.WebApi.Modules.Content.UseCases;
 using soft.square.net.WebApi.Modules.Content.UseCases.Live;
 using soft.square.net.WebApi.Modules.Content.UseCases.Newsroom;
 using soft.square.net.WebApi.Modules.Content.UseCases.Units;
+using soft.square.net.WebApi.Modules.Content.UseCases.Withdrawals;
 using soft.square.net.WebApi.Modules.Content.Web.Configurations;
 
 namespace soft.square.net.WebApi.Modules.Content.Web;
@@ -48,7 +49,8 @@ public sealed class ContentModule : IRuntimeModule
         // states are the built-in pipeline's keys; a tenant's own pipeline with other keys has no closed state here.
         WorkItemTypes =
         [
-            new(ContentWorkItems.Content) { PagePattern = "contents/items/{id}", ClosedStates = [ContentWorkItems.States.Accepted] }
+            new(ContentWorkItems.Content) { PagePattern = "contents/items/{id}", ClosedStates = [ContentWorkItems.States.Accepted] },
+            WithdrawalWorkItems.Definition
         ],
         // content:post:{id}: a nudge for every new row of the post's feed (see PostLive).
         LiveTopics = [PostLive.Topic],
@@ -57,6 +59,7 @@ public sealed class ContentModule : IRuntimeModule
         // DynamicFields' published displays drop the rendered pages of their field; a new Module.Seo policy version has the
         // tenant's AMP setting read again.
         Subscriptions = [SectionMovedHandler.Type, OrgUnitEventsHandler.Pattern, .. NewsRoomProjectEventsHandler.Types,
+            FileWithdrawnHandler.Type, FileReinstatedHandler.Type, // MD3: Storage's takedowns
             soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render.DisplayPublishedHandler.Type,
             soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render.SeoPolicyChangedHandler.Type,
             .. soft.square.net.WebApi.Modules.Content.UseCases.Shifts.ShiftLockReleaseHandler.Types]

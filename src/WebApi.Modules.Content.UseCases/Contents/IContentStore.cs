@@ -2,6 +2,7 @@ using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.FeedAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PipelineAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
+using soft.square.net.WebApi.Modules.Content.Core.WithdrawalAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.WorkflowAggregate;
 
 namespace soft.square.net.WebApi.Modules.Content.UseCases.Contents;
@@ -75,6 +76,24 @@ public interface IContentStore
 
     /// <summary>One post, tracked (for a change that is saved by someone else, such as the inbox); null when unknown.</summary>
     Task<Post?> TrackedPostAsync(int postId, CancellationToken ct);
+
+    /// <summary>One post as a correction of its live version needs it (its contents and slugs loaded), tracked.</summary>
+    Task<Post?> PostForCorrectionAsync(int postId, CancellationToken ct);
+
+    /// <summary>A post this unit of work already tracks, without asking the database (read only when it does not).</summary>
+    ValueTask<Post?> SavedPostAsync(int postId, CancellationToken ct);
+
+    /// <summary>Adds a withdrawn file's work item to the save.</summary>
+    void Add(AssetWithdrawal withdrawal);
+
+    /// <summary>One withdrawal, tracked; null when unknown.</summary>
+    Task<AssetWithdrawal?> WithdrawalAsync(Guid id, CancellationToken ct);
+
+    /// <summary>A post's withdrawals that are not closed, tracked.</summary>
+    Task<IReadOnlyList<AssetWithdrawal>> OpenWithdrawalsAsync(int postId, CancellationToken ct);
+
+    /// <summary>The withdrawals of a file that are not closed, tracked.</summary>
+    Task<IReadOnlyList<AssetWithdrawal>> OpenWithdrawalsOfAsync(Guid itemId, CancellationToken ct);
 
     /// <summary>Whether a post the newsroom workflow is working on uses this content, or the content was made for it.</summary>
     Task<bool> IsWorkflowContentAsync(Guid contentId, string? originPostId, CancellationToken ct);

@@ -78,7 +78,7 @@ public static class ContentNames
         "edited by desk", "translated", "translation published", "translation removed", "categories changed", "unit removed",
         "unit set", "workflow run bound", "processed", "submitted", "accepted", "assigned", "approved", "returned", "transferred",
         "handed over", "scheduled", "unscheduled", "published", "published (scheduled)", "publish checks overridden",
-        "taken down", "unpublished",
+        "taken down", "unpublished", "asset withdrawn", "asset put back",
         // Contents (ContentItem)
         "migrated", "locked", "unlocked", "deadline set", "archived",
         // Revisions (a restore, and the first revision of a post kept before revisions existed)
