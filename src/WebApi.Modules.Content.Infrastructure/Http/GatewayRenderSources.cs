@@ -57,7 +57,7 @@ public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider
         if (needs.IsEmpty) return new RenderSources { AssetOrigin = origin };
 
         var http = await gateway.ClientAsync(ct);
-        var (images, files) = await FilesAsync(http, needs.Assets, anonymous, ct);
+        var (images, files) = await FilesAsync(http, needs.Assets, needs.Versions, anonymous, ct);
         var concepts = new Dictionary<string, RenderConcept>(StringComparer.Ordinal);
         foreach (var (id, concept) in await NamesAsync<ConceptWire>(http, "Keywords", "api/keywords/concepts/lookup", needs.Keywords,
                      "&language=" + Uri.EscapeDataString(culture), c => (Id(c.Id), new RenderConcept(c.Name, Url: Page(o.KeywordUrlTemplate, c.Id, c.Slug, null))), ct))
@@ -79,7 +79,7 @@ public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider
     /// service client, when it may read them. A file whose scan is not clean is left out.
     /// </summary>
     private async Task<(Dictionary<string, RenderImage>, Dictionary<string, RenderFile>)> FilesAsync(HttpClient http, IReadOnlySet<string> ids,
-        bool anonymous, CancellationToken ct)
+        IReadOnlyDictionary<string, int> versions, bool anonymous, CancellationToken ct)
     {
         var images = new Dictionary<string, RenderImage>(StringComparer.Ordinal);
         var files = new Dictionary<string, RenderFile>(StringComparer.Ordinal);
@@ -87,9 +87,11 @@ public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider
         foreach (var id in ids.Take(MaxFiles))
         {
             var escaped = Uri.EscapeDataString(id);
+            // A live post's pinned version (MD2): Storage answers with it, its paths under /v{n}, while it is held.
+            var pinned = versions.TryGetValue(id, out var version) ? $"?fileVersion={version.ToString(CultureInfo.InvariantCulture)}" : "";
             try
             {
-                using (var response = await http.GetAsync(anonymous ? $"api/storage/images/{tenant}/{escaped}" : $"api/storage/items/{escaped}/image", ct))
+                using (var response = await http.GetAsync(anonymous ? $"api/storage/images/{tenant}/{escaped}{pinned}" : $"api/storage/items/{escaped}/image{pinned}", ct))
                     if (response.IsSuccessStatusCode && await response.Content.ReadFromJsonAsync<JsonElement>(Json, ct) is { ValueKind: JsonValueKind.Object } info)
                     {
                         images[id] = RenderImage.FromStorage(info) with { FileId = id };
@@ -99,7 +101,9 @@ public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider
                 using var response2 = await http.GetAsync($"api/storage/items/{escaped}", ct);
                 if (!response2.IsSuccessStatusCode) continue; // not readable, gone: left out
                 if ((await response2.Content.ReadFromJsonAsync<ItemDetailWire>(Json, ct))?.Item is { Name.Length: > 0 } file && file.IsClean)
-                    files[id] = new RenderFile($"/api/storage/public/{tenant}/{escaped}/{Uri.EscapeDataString(file.Name)}", file.Name, file.ContentType);
+                    files[id] = new RenderFile(versions.TryGetValue(id, out var v)
+                        ? $"/api/storage/public/{tenant}/{escaped}/v{v.ToString(CultureInfo.InvariantCulture)}/{Uri.EscapeDataString(file.Name)}"
+                        : $"/api/storage/public/{tenant}/{escaped}/{Uri.EscapeDataString(file.Name)}", file.Name, file.ContentType);
             }
             catch (Exception e) when (e is HttpRequestException or JsonException or NotSupportedException
                                           || (e is TaskCanceledException && !ct.IsCancellationRequested))

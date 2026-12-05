@@ -746,6 +746,15 @@ the post, its translations and who may see them, so it hosts the render. The ans
 - Other settings: `Content:Render:SiteName` (`og:site_name`, publisher), `Stylesheets` (comma separated), `AmpCss`,
   `KeywordUrlTemplate` and `TermUrlTemplate` (`{id}`, `{slug}`, `{scheme}`, `{tenant}`; a path goes after the site).
 
+### Pinned files (MD2)
+
+A publication pins, in the live document, each file's current Storage version and Media's caption, alt and credit
+(`$assets` per node), and holds those versions in Storage (`owner=content`, `reference=post:{id}`); an unpublish or
+takedown releases them. The live page shows those versions and texts until the post is republished: a post's own
+caption, alt or credit overrides Media's, an empty one shows Media's, and a required alt needs either side. Give
+Content's service client `storage.lifecycle` and `media.access`. Details:
+[docs/pinned-files.md](docs/pinned-files.md) ([العربية](docs/pinned-files.ar.md)).
+
 ## The SEO panel (Module.Seo)
 
 With Module.Seo installed, its SEO panel shows beside the post page (`/contents/posts/{id}`, a context panel by route).

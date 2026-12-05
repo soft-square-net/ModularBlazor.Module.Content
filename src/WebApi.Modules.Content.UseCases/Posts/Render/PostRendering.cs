@@ -123,6 +123,8 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
                 : Result<RenderedPost>.Unavailable($"DynamicFields gave no field {content.Field} version {content.FieldVersion} to render the post with"
                     + (anonymous ? " (a public render needs Content's service client, Content:Render:Service*)." : "."));
         content = WithPlainBody(content, rootField, plainBody);
+        // A live post's empty caption, alt or credit is Media's, pinned at publish (MD2); a working copy has no pins.
+        content = PublishedAssetTexts.Resolve(content, catalog, culture);
 
         key = key with { Revision = catalog.Display(content.Field, content.FieldVersion, ask.Display)?.Revision ?? -1 };
         if (!working && cache.Get(key) is { } hit) return hit;
@@ -176,6 +178,8 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
                 log.LogDebug(e, "DynamicFields did not answer for list item {Post}; it is listed by its title", post.Id);
             }
         }
+        // The lead image's alt left empty is Media's, pinned at publish (MD2).
+        if (field is not null && PublishedAssetTexts.Fill(content.Content, field, culture) is { } filled) content = content with { Content = filled };
         string? Text(RenderProperty? p) =>
             p is not null && content.Content.ValueKind == JsonValueKind.Object && content.Content.TryGetProperty(p.Key, out var v)
             && v.ValueKind == JsonValueKind.String && v.GetString()?.Trim() is { Length: > 0 } t ? t : null;
@@ -193,7 +197,7 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
         if (field is not null && Text(SeoRoles.LeadImageOf(field)) is { } leadId)
         {
             var sources = await lookups.SourcesAsync(new RenderLookupNeeds(new HashSet<string> { leadId }, new HashSet<string>(),
-                new HashSet<string>(), new HashSet<string>()), culture, anonymous: true, ct);
+                new HashSet<string>(), new HashSet<string>()) { Versions = PublishedAssetTexts.Versions(content) }, culture, anonymous: true, ct);
             var alt = Text(field.Property("imageAlt"));
             if (sources.Images?.GetValueOrDefault(leadId) is { } image) lead = ListImage(image, alt, sources.AssetOrigin);
             else lead = new Lists.ListImage(leadId, null, 0, 0, alt, null);
@@ -227,6 +231,7 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
         }
         if (catalog.Field(content.Field, content.FieldVersion) is not { } rootField) return Cached(key, working: false, post.Id)?.Html;
         content = WithPlainBody(content, rootField, snapshot.Body);
+        content = PublishedAssetTexts.Resolve(content, catalog, culture);
         key = key with { Revision = catalog.Display(content.Field, content.FieldVersion, display)?.Revision ?? -1 };
         if (cache.Get(key) is { } hit) return hit.Html;
 
@@ -327,7 +332,7 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
             foreach (var child in c.Children ?? []) Walk(child, depth + 1);
         }
         Walk(root, 1);
-        return new(assets, keywords, terms, users) { Authors = authors };
+        return new(assets, keywords, terms, users) { Authors = authors, Versions = PublishedAssetTexts.Versions(root) };
     }
 
     /// <summary>Every field the tree uses: a display published for any of them changes the page.</summary>

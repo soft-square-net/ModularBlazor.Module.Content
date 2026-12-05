@@ -68,7 +68,9 @@ public sealed class ContentAccess(PostAccess access)
 /// A post's contents: loading them, the working document, and the publication plan (the pinned revisions and the document
 /// assembled from them).
 /// </summary>
-public sealed class PostContents(IContentStore store)
+/// <para>MD2: with <see cref="AssetPinning"/> (the application's container), a publication's document pins the files it
+/// shows (their versions and Media's texts): <see cref="PlanAsync"/> and <see cref="DueDocumentAsync"/>.</para>
+public sealed class PostContents(IContentStore store, AssetPinning? pinning = null)
 {
     public async Task<Dictionary<Guid, ContentItem>> LoadAsync(Post post, CancellationToken ct) =>
         post.ContentLinks.Count == 0
@@ -101,7 +103,35 @@ public sealed class PostContents(IContentStore store)
     public async Task<PublishPlan> PlanAsync(Post post, IReadOnlyDictionary<Guid, ContentItem> contents, CancellationToken ct)
     {
         var pins = PostComposition.AcceptedPins(post.Contents, contents);
-        return new PublishPlan(pins, await PublishedAsync(post, pins, contents, ct));
+        return new PublishPlan(pins, await PinAsync(post, await PublishedAsync(post, pins, contents, ct), requireAlts: true, ct));
+    }
+
+    /// <summary>
+    /// The document a scheduled post whose time has come goes live with, pinned (<see cref="AssetPinning"/>): its contents
+    /// at the revisions pinned when it was scheduled, or, without contents, its working document. Null for a post without
+    /// contents when nothing is pinned (it goes live with its working document, as before). A required alt Media lacks
+    /// does not stop the clock: it was checked when the post was scheduled.
+    /// </summary>
+    public async Task<PostDocument?> DueDocumentAsync(Post post, CancellationToken ct)
+    {
+        if (post.ContentLinks.Count > 0) return await PinAsync(post, await PinnedDocumentAsync(post, ct), requireAlts: false, ct);
+        if (pinning is null) return null;
+        var pinned = await PinAsync(post, post.Working, requireAlts: false, ct);
+        return PostAssetPins.Any(pinned) ? pinned : null;
+    }
+
+    private async Task<PostDocument> PinAsync(Post post, PostDocument document, bool requireAlts, CancellationToken ct)
+    {
+        if (pinning is null) return document;
+        var language = Posts.SitePaths.Original(post, document);
+        try
+        {
+            return await pinning.PinAsync(document, language, ct);
+        }
+        catch (DomainException) when (!requireAlts)
+        {
+            return await pinning.PinAsync(document, language: null, ct); // no language: no alt is required
+        }
     }
 
     /// <summary>The document of a scheduled post whose time has come: its contents at the revisions pinned when it was scheduled.</summary>

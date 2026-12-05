@@ -163,8 +163,10 @@ public static class RevisionDiffer
         {
             var had = a.TryGetValue(key, out var x);
             var has = b.TryGetValue(key, out var y);
-            if (had && has && JsonElement.DeepEquals(x, y)) continue;
             var info = field?.Values.GetValueOrDefault(key);
+            // The same file ids can still be a change: two publications that pinned other versions of a file (MD2).
+            if (had && has && JsonElement.DeepEquals(x, y)
+                && (info?.Kind != "Asset" || Assets(x, before, y, after).Count == 0)) continue;
             var change = !had ? DiffChange.Added : !has ? DiffChange.Removed : DiffChange.Changed;
             var kind = info?.Kind ?? Guess(has ? y : x);
             diffs.Add(new ValueDiff(key, string.IsNullOrWhiteSpace(info?.Label) ? key : info!.Label, kind, change,
@@ -181,7 +183,9 @@ public static class RevisionDiffer
     {
         var map = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
         if (values is { ValueKind: JsonValueKind.Object } o)
-            foreach (var p in o.EnumerateObject()) map[p.Name] = p.Value;
+            foreach (var p in o.EnumerateObject())
+                if (p.Name != PostAssetPins.Key) // a publication's pins: shown with the file values they pin
+                    map[p.Name] = p.Value;
         return map;
     }
 
@@ -248,10 +252,20 @@ public static class RevisionDiffer
         {
             var x = i < a.Count ? a[i] : null;
             var y = i < b.Count ? b[i] : null;
-            if (x != y) changes.Add(new AssetChange(x, y));
+            if (!Same(x, y)) changes.Add(new AssetChange(x, y));
         }
         return changes;
     }
+
+    /// <summary>
+    /// The same file with the same texts, and the same version where both sides pin one: a working copy pins none, so
+    /// against a publication only another file or other texts are a change.
+    /// </summary>
+    private static bool Same(AssetRef? x, AssetRef? y) =>
+        x is null || y is null
+            ? x == y
+            : x with { FileVersion = null } == y with { FileVersion = null }
+              && (x.FileVersion is null || y.FileVersion is null || x.FileVersion == y.FileVersion);
 
     private static List<AssetRef> AssetItems(JsonElement? value, PostNode? node)
     {
@@ -271,7 +285,11 @@ public static class RevisionDiffer
         string? id = null;
         int? version = null;
         JsonElement? own = null;
-        if (value.ValueKind == JsonValueKind.String) id = value.GetString();
+        if (value.ValueKind == JsonValueKind.String)
+        {
+            id = value.GetString();
+            if (id is { Length: > 0 }) version = PostAssetPins.VersionOf(nodeValues, id); // pinned at publish (MD2)
+        }
         else if (value.ValueKind == JsonValueKind.Object)
         {
             own = value;
