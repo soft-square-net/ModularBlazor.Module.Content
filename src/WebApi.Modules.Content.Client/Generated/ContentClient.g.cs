@@ -7310,6 +7310,9 @@ namespace soft.square.net.WebApi.Modules.Content.Client
         [System.Text.Json.Serialization.JsonPropertyName("lock")]
         public ContentLockDto? Lock { get; set; } = default!;
 
+        [System.Text.Json.Serialization.JsonPropertyName("richText")]
+        public string? RichText { get; set; } = "none";
+
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 
         [System.Text.Json.Serialization.JsonExtensionData]
@@ -8690,6 +8693,9 @@ namespace soft.square.net.WebApi.Modules.Content.Client
         [System.Text.Json.Serialization.JsonPropertyName("heldTranslations")]
         [System.ComponentModel.DataAnnotations.Required]
         public System.Collections.Generic.IReadOnlyList<string> HeldTranslations { get; set; } = new System.Collections.Generic.List<string>();
+
+        [System.Text.Json.Serialization.JsonPropertyName("richText")]
+        public string? RichText { get; set; } = default!;
 
         [System.Text.Json.Serialization.JsonPropertyName("urlPattern")]
         public string? UrlPattern { get; set; } = default!;

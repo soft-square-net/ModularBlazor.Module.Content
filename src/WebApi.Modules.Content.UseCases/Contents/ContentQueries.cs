@@ -6,7 +6,7 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 
 /// <summary>Reads one content as the caller may see it, with the actions the caller may take now.</summary>
 public sealed class ContentDetails(IReadRepository<ContentItem> reader, ContentAccess access, ContentPipelines pipelines,
-    ContentAssignmentRights assignment, ContentLockViews locks)
+    ContentAssignmentRights assignment, ContentLockViews locks, RichText.RichTextRights richText)
 {
     public async Task<Result<ContentDetail>> GetAsync(Guid id, CancellationToken ct)
     {
@@ -27,7 +27,8 @@ public sealed class ContentDetails(IReadRepository<ContentItem> reader, ContentA
             content.ArchivedAt, content.Version,
             content.Revisions.OrderBy(r => r.Revision).Select(r => new ContentRevisionInfo(r.Revision, r.FieldKey, r.FieldVersion, r.By, r.At)).ToList(),
             content.History.OrderBy(h => h.At).ThenBy(h => h.Id).Select(h => new ContentHistoryDto(h.At, h.Actor, h.Action, h.Stage, h.Detail) { ActedBy = h.ActedBy }).ToList(),
-            actions, canEdit, content.UnitId, content.UnitPath, canAssign, content.Title, content.DueAt, held);
+            actions, canEdit, content.UnitId, content.UnitPath, canAssign, content.Title, content.DueAt, held,
+            RichText.RichTextRights.Name(await richText.ForContentAsync(content, ct)));
     }
 
     public static Result<ContentDetail> NotFound(Guid id) => Result<ContentDetail>.NotFound($"Content {id} was not found.");

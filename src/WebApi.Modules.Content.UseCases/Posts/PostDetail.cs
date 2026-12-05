@@ -36,6 +36,12 @@ public sealed record PostDetail(int Id, string PostKind, string PressId, string 
     public IReadOnlyList<string> HeldTranslations { get; init; } = [];
 
     /// <summary>
+    /// What the caller may do now to the rich text of the post's own values and translations: <c>none</c>, <c>basic</c> or
+    /// <c>full</c> (<c>content.richtext.*</c>, or their own post while they may edit it). Each content says its own.
+    /// </summary>
+    public string RichText { get; init; } = "none";
+
+    /// <summary>
     /// The kind's URL pattern now (<c>{urlPrefix}/{slug}</c>, <c>{urlPrefix}/{year}/{month}/{day}/{publicId}</c>, ...):
     /// how the post's addresses are made when it is next published.
     /// </summary>

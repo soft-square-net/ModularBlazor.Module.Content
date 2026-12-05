@@ -34,6 +34,14 @@ public static class ContentPermissions
     /// </summary>
     public const string UnitAssign = "content.unit.assign";
 
+    /// <summary>
+    /// Change rich text values: their words and bold, italic, underline and line breaks. A writer needs none of the two for
+    /// their own work until it is submitted (<c>RichTextRights</c>).
+    /// </summary>
+    public const string RichTextBasic = "content.richtext.basic";
+    /// <summary>Also links, headings (h2-h4), lists and quotes; implies <see cref="RichTextBasic"/>.</summary>
+    public const string RichTextFull = "content.richtext.full";
+
     public static IReadOnlyList<PermissionDefinition> All { get; } =
     [
         new(Author, "Create Posts in a press or category (standing)."),
@@ -48,6 +56,8 @@ public static class ContentPermissions
         new(Manage, "Manage presses and categories."),
         new(Events, "Read the change feed of posts and contents (workflow services), tenant-wide."),
         new(Pipeline, "Publish the content pipeline: stages and actions (workflow services, admins), tenant-wide."),
-        new(UnitAssign, "Put posts and contents in an Organization unit, and assign work while the workflow owns assignment (the workflow's service client only).")
+        new(UnitAssign, "Put posts and contents in an Organization unit, and assign work while the workflow owns assignment (the workflow's service client only)."),
+        new(RichTextBasic, "Change rich text: words, bold, italic, underline and line breaks (links, headings, lists and quotes stay as they are)."),
+        new(RichTextFull, "Change all formatting of rich text, links, headings, lists and quotes included (implies basic).")
     ];
 }

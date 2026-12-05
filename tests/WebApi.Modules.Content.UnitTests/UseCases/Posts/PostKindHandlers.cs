@@ -30,7 +30,7 @@ public class PostKindHandlers
             _fixture.Stored(saved);
             return saved;
         });
-        return new CreatePostHandler(categories, _fixture.Posts, _fixture.Store, _fixture.Split, _fixture.PostAccess, _fixture.Details, _fixture.Kinds, _fixture.Publisher)
+        return new CreatePostHandler(categories, _fixture.Posts, _fixture.Store, _fixture.Split, _fixture.PostAccess, _fixture.Details, _fixture.Kinds, _fixture.Publisher, _fixture.Guard)
             .Handle(new CreatePostCommand("politics", "A title", "", kind, null), Ct).AsTask();
     }
 
@@ -101,7 +101,7 @@ public class PostKindHandlers
     {
         var post = Approved(PostKinds.Video);
 
-        var edited = await new EditPostHandler(_fixture.Changes, _fixture.PostAccess, _fixture.Editors, _fixture.Split)
+        var edited = await new EditPostHandler(_fixture.Changes, _fixture.PostAccess, _fixture.Editors, _fixture.Split, _fixture.PostContents, _fixture.RichText, _fixture.Guard)
             .Handle(new EditPostCommand(post.Id, post.Version, "A new title", "", null), Ct);
         edited.IsSuccess.ShouldBeTrue();
         edited.Value.UrlPrefix.ShouldBeNull();

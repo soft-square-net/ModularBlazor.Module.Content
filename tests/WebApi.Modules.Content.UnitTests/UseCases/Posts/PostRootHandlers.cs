@@ -34,12 +34,12 @@ public class PostRootHandlers
             _fixture.Stored(saved);
             return saved;
         });
-        return new CreatePostHandler(categories, _fixture.Posts, _fixture.Store, _fixture.Split, _fixture.PostAccess, _fixture.Details, _fixture.Kinds, _fixture.Publisher)
+        return new CreatePostHandler(categories, _fixture.Posts, _fixture.Store, _fixture.Split, _fixture.PostAccess, _fixture.Details, _fixture.Kinds, _fixture.Publisher, _fixture.Guard)
             .Handle(new CreatePostCommand("politics", "A title", "A body", kind, document), Ct).AsTask();
     }
 
     private Task<Result<PostDetail>> SetRootAsync(Post post, int fieldVersion, object content) =>
-        new ChangePostRootHandler(_fixture.Changes, _fixture.PostAccess, _fixture.Editors, _fixture.Kinds)
+        new ChangePostRootHandler(_fixture.Changes, _fixture.PostAccess, _fixture.Editors, _fixture.Kinds, _fixture.RichText, _fixture.Guard)
             .Handle(new ChangePostRootCommand(post.Id, post.Version, fieldVersion, Json(content), null), Ct).AsTask();
 
     /// <summary>A stored draft as Content made them before: its root is <c>legacy.basic</c>.</summary>

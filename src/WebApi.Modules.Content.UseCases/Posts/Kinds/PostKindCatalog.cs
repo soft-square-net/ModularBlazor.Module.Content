@@ -43,10 +43,20 @@ public interface IPostKindCatalog
     /// blocks at the top. Throws <see cref="PostKindCatalogUnavailableException"/> when DynamicFields cannot answer.
     /// </summary>
     Task<int?> BodyVersionAsync(string key, int version, CancellationToken ct);
+
+    /// <summary>
+    /// The keys of the rich text values a published field version defines, or null when DynamicFields has no such version.
+    /// Throws <see cref="PostKindCatalogUnavailableException"/> when DynamicFields cannot answer.
+    /// </summary>
+    Task<IReadOnlySet<string>?> RichTextKeysAsync(string key, int version, CancellationToken ct);
 }
 
 /// <summary>DynamicFields could not be reached, or refused the call: the kinds are unknown for now.</summary>
-public sealed class PostKindCatalogUnavailableException(string message, Exception? inner = null) : Exception(message, inner);
+public sealed class PostKindCatalogUnavailableException(string message, Exception? inner = null) : Exception(message, inner)
+{
+    /// <summary>DynamicFields' answer, when it gave one.</summary>
+    public System.Net.HttpStatusCode? Status { get; init; }
+}
 
 /// <summary>
 /// The rules on a post's kind (wave 4, decision D3):

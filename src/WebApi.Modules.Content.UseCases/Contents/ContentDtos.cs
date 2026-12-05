@@ -27,7 +27,9 @@ public sealed record ContentDetail(Guid Id, string NodeId, string FieldKey, int 
     DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, string Stage, int Revision, int? AcceptedRevision, string? ReviewNote,
     DateTimeOffset? ArchivedAt, int Version, IReadOnlyList<ContentRevisionInfo> Revisions, IReadOnlyList<ContentHistoryDto> History,
     IReadOnlyList<string> Actions, bool CanEdit, Guid? UnitId, string? UnitPath, bool CanAssign, string Title, DateTimeOffset? DueAt,
-    ContentLockDto? Lock);
+    ContentLockDto? Lock,
+    // What the caller may do to the content's rich text now: none, basic or full (content.richtext.*).
+    string RichText = "none");
 
 /// <summary>One revision of a content, without its values (<c>GET /contents/{id}/revisions/{revision}</c> has them).</summary>
 public sealed record ContentRevisionInfo(int Revision, string FieldKey, int FieldVersion, string By, DateTimeOffset At);
@@ -55,4 +57,10 @@ public sealed record PostContentDto(Guid ContentId, int Order, bool Required, in
 
     /// <summary>In the post's tray: used by the post, not placed in its body (left out of its documents).</summary>
     public bool InTray { get; init; }
+
+    /// <summary>
+    /// What the caller may do to this content's rich text now: <c>none</c>, <c>basic</c> or <c>full</c> (as
+    /// <c>GET /contents/{id}</c> says). Only <c>GET /posts/{id}</c> and the answers of a change to a post fill it in.
+    /// </summary>
+    public string RichText { get; init; } = "none";
 }

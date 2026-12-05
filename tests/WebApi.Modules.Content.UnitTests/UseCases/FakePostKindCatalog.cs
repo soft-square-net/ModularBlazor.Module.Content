@@ -31,6 +31,16 @@ public sealed class FakePostKindCatalog : IPostKindCatalog
             ? throw new PostKindCatalogUnavailableException("DynamicFields answered 503 Service Unavailable")
             : Task.FromResult<int?>(Bodies.TryGetValue(key, out var body) ? body : null);
 
+    /// <summary>The rich text values of each field key; a key not listed has none (<see cref="UnknownFields"/>: no such field).</summary>
+    public Dictionary<string, string[]> RichText { get; } = [];
+    public HashSet<string> UnknownFields { get; } = [];
+
+    public Task<IReadOnlySet<string>?> RichTextKeysAsync(string key, int version, CancellationToken ct) =>
+        Down
+            ? throw new PostKindCatalogUnavailableException("DynamicFields answered 503 Service Unavailable")
+            : Task.FromResult<IReadOnlySet<string>?>(UnknownFields.Contains(key) ? null
+                : new HashSet<string>(RichText.TryGetValue(key, out var keys) ? keys : [], StringComparer.Ordinal));
+
     public Task<IReadOnlyList<PostKindInfo>> ListAsync(CancellationToken ct)
     {
         Calls++;

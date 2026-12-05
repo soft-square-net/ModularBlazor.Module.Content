@@ -40,19 +40,19 @@ public class RevisionHandlers
             return saved;
         });
         var handler = new CreatePostHandler(categories, _fixture.Posts, _fixture.Store, _fixture.Split, _fixture.PostAccess, _fixture.Details,
-            _fixture.Kinds, _fixture.Publisher);
+            _fixture.Kinds, _fixture.Publisher, _fixture.Guard);
         (await handler.Handle(new CreatePostCommand("politics", "A title", "", PostKinds.News, Document(children)), Ct)).IsSuccess.ShouldBeTrue();
         return saved!;
     }
 
     private async Task EditAsync(Post post, params PostNode[] children) =>
-        (await new EditPostHandler(_fixture.Changes, _fixture.PostAccess, _fixture.Editors, _fixture.Split)
+        (await new EditPostHandler(_fixture.Changes, _fixture.PostAccess, _fixture.Editors, _fixture.Split, _fixture.PostContents, _fixture.RichText, _fixture.Guard)
             .Handle(new EditPostCommand(post.Id, post.Version, post.Title, post.Body, Document(children)), Ct)).IsSuccess.ShouldBeTrue();
 
     private ContentItem Content(string nodeId) => _fixture.Store.Contents.Single(c => c.NodeId == nodeId);
 
     private RestorePostRevisionHandler Restore => new(_fixture.Changes, _fixture.Store, _fixture.PostContents, _fixture.Editors, _fixture.ContentAccess,
-        _fixture.Pipelines);
+        _fixture.Pipelines, _fixture.RichText, _fixture.Guard);
 
     [Fact]
     public async Task ThePostsRevisionsAreListedNewestFirst()
@@ -210,7 +210,7 @@ public class RevisionHandlers
         var content = Content("p1");
         _fixture.ContentReader.FirstOrDefaultAsync(Arg.Any<ContentDetailSpec>(), Arg.Any<CancellationToken>()).Returns(content);
 
-        var restored = await new RestoreContentRevisionHandler(_fixture.ContentChanges, _fixture.Store, _fixture.ContentAccess, _fixture.Pipelines)
+        var restored = await new RestoreContentRevisionHandler(_fixture.ContentChanges, _fixture.Store, _fixture.ContentAccess, _fixture.Pipelines, _fixture.RichText, _fixture.Guard)
             .Handle(new RestoreContentRevisionCommand(content.Id, content.Version, 1), Ct);
         var list = await new ListContentRevisionsHandler(_fixture.ContentReader, _fixture.Store, _fixture.ContentAccess, _fixture.Pipelines)
             .Handle(new ListContentRevisionsQuery(content.Id), Ct);
@@ -234,7 +234,7 @@ public class RevisionHandlers
         _fixture.SignIn("stranger");
         _fixture.Access.HasPermissionAsync(Arg.Any<string>(), Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>()).Returns(false);
 
-        var result = await new RestoreContentRevisionHandler(_fixture.ContentChanges, _fixture.Store, _fixture.ContentAccess, _fixture.Pipelines)
+        var result = await new RestoreContentRevisionHandler(_fixture.ContentChanges, _fixture.Store, _fixture.ContentAccess, _fixture.Pipelines, _fixture.RichText, _fixture.Guard)
             .Handle(new RestoreContentRevisionCommand(content.Id, content.Version, 1), Ct);
 
         result.Status.ShouldBeOneOf(ResultStatus.Forbidden, ResultStatus.NotFound);

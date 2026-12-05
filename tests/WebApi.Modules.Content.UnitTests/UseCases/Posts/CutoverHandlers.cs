@@ -44,7 +44,7 @@ public class CutoverHandlers
 
     private async Task<Ardalis.Result.Result<PostDetail>> CreateAsync(string? key, string category = "politics") =>
         await new CreatePostHandler(_categories, _fixture.Posts, _fixture.Store, _fixture.Split, _fixture.PostAccess, _fixture.Details,
-                _fixture.Kinds, _fixture.Publisher)
+                _fixture.Kinds, _fixture.Publisher, _fixture.Guard)
             .Handle(new CreatePostCommand(category, "A title", "A body", PostKinds.Article, null, null, key), Ct);
 
     [Fact]
@@ -125,7 +125,7 @@ public class CutoverHandlers
         var rights = new AssignmentRights(_fixture.PostAccess,
             Microsoft.Extensions.Options.Options.Create(new ContentOptions { Newsroom = new() { WorkflowOwnsAssignment = workflowOwns } }));
         var handler = new CreateContentHandler(_categories, _fixture.Posts, _fixture.Store, _fixture.ContentAccess, _fixture.Pipelines,
-            _fixture.Editing, _fixture.ContentDetails, rights);
+            _fixture.Editing, _fixture.ContentDetails, rights, _fixture.RichText, _fixture.Guard);
 
         var result = await handler.Handle(
             new CreateContentCommand("politics", Paragraph("", "One"), SectionId: Section, AssigneeId: "writer-2"), Ct);

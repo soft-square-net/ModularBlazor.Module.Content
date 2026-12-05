@@ -9,6 +9,7 @@ using soft.square.net.WebApi.Contracts.Messaging;
 using soft.square.net.WebApi.Modules.Content.UseCases.Events;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Kinds;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Translate;
+using soft.square.net.WebApi.Modules.Content.UseCases.RichText;
 using soft.square.net.WebApi.Modules.Content.UseCases.Validation;
 using soft.square.net.WebApi.Modules.Content.UseCases.Workflow;
 using soft.square.net.WebApi.Modules.Content.UseCases.Publishing;
@@ -54,6 +55,8 @@ public sealed class PostFixture
     public IGrantStore Grants { get; } = Substitute.For<IGrantStore>();
     public ReviewShifts ReviewShifts { get; }
     public ContentChanges ContentChanges { get; }
+    public RichTextRights RichText { get; private set; } = null!;
+    public RichTextGuard Guard => new(KindCatalog);
 
     /// <summary>The host's publish checks, faked; none answers until a test adds one (<see cref="FakePublishChecks.Answers"/>).</summary>
     public FakePublishChecks Checks { get; } = new();
@@ -70,18 +73,19 @@ public sealed class PostFixture
         Kinds = new PostKindRules(KindCatalog, Store, Clock, Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
         Editors = new PostEditors(PostAccess, Options);
         // Reads the settings when it is asked, so a test may switch the workflow's ownership on.
+        Pipelines = new ContentPipelines(Store);
+        RichText = new RichTextRights(PostAccess, Pipelines, Options);
         Details = new PostDetails(Reader, ContentReader, PostAccess, Options, Kinds, new AssignmentRights(PostAccess, Options), Editors,
-            new PostTranslators(PostAccess, Options), Workflow, Locks);
+            new PostTranslators(PostAccess, Options), Workflow, Locks, RichText);
         Changes = new PostChanges(Posts, Details);
         ReviewShifts = new ReviewShifts(Grants, Clock);
-        Pipelines = new ContentPipelines(Store);
         ContentAccess = new ContentAccess(PostAccess);
         PostContents = new PostContents(Store);
         Split = new PostDocumentSplit(Store, PostContents, Pipelines);
         Desk = new DeskPublishing(PostContents, Pipelines, ContentAccess);
         Editing = new PostContentEditing(Store, PostContents, Editors, ContentAccess);
         ContentDetails = new ContentDetails(ContentReader, ContentAccess, Pipelines,
-            AssignContentRights(new AssignmentRights(PostAccess, Options)), Locks);
+            AssignContentRights(new AssignmentRights(PostAccess, Options)), Locks, RichText);
         ContentChanges = new ContentChanges(Store, ContentAccess, ContentDetails);
         Publisher = new ContentEventPublisher(Events);
         Store.Publisher = Publisher;

@@ -36,7 +36,7 @@ public class SharedContentHandlers
             _fixture.Stored(saved);
             return saved;
         });
-        var handler = new CreatePostHandler(categories, _fixture.Posts, _fixture.Store, _fixture.Split, _fixture.PostAccess, _fixture.Details, _fixture.Kinds, _fixture.Publisher);
+        var handler = new CreatePostHandler(categories, _fixture.Posts, _fixture.Store, _fixture.Split, _fixture.PostAccess, _fixture.Details, _fixture.Kinds, _fixture.Publisher, _fixture.Guard);
 
         var result = await handler.Handle(new CreatePostCommand("politics", "A title", "", PostKinds.News, Document(children)), Ct);
 
@@ -45,7 +45,7 @@ public class SharedContentHandlers
     }
 
     private Task<Result<PostDetail>> EditAsync(Post post, params PostNode[] children) =>
-        new EditPostHandler(_fixture.Changes, _fixture.PostAccess, _fixture.Editors, _fixture.Split)
+        new EditPostHandler(_fixture.Changes, _fixture.PostAccess, _fixture.Editors, _fixture.Split, _fixture.PostContents, _fixture.RichText, _fixture.Guard)
             .Handle(new EditPostCommand(post.Id, post.Version, post.Title, post.Body, Document(children)), Ct).AsTask();
 
     private ContentItem Content(string nodeId) => _fixture.Store.Contents.Single(c => c.NodeId == nodeId);
