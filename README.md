@@ -755,6 +755,13 @@ caption, alt or credit overrides Media's, an empty one shows Media's, and a requ
 Content's service client `storage.lifecycle` and `media.access`. Details:
 [docs/pinned-files.md](docs/pinned-files.md) ([العربية](docs/pinned-files.ar.md)).
 
+## Withdrawn files
+
+When Storage withdraws a file, every live post that shows it gets a system correction: the value becomes a placeholder,
+the post stays live, `content.post-updated.v1` says `asset-withdrawn`, and the owner gets a work item with *Replace* and,
+after a reinstatement, *Put back*. Details: [docs/withdrawn-assets.md](docs/withdrawn-assets.md)
+([العربية](docs/withdrawn-assets.ar.md)).
+
 ## The SEO panel (Module.Seo)
 
 With Module.Seo installed, its SEO panel shows beside the post page (`/contents/posts/{id}`, a context panel by route).

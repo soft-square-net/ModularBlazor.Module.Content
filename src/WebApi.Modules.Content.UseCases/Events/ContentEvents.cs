@@ -5,6 +5,7 @@ using soft.square.net.WebApi.Modules.Content.Core.Common;
 using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.FeedAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
+using soft.square.net.WebApi.Modules.Content.Core.WithdrawalAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts;
 
@@ -72,6 +73,7 @@ public sealed class ContentEventPublisher(IIntegrationEvents events)
             PostLiveChange.Published => (ContentEventTypes.PostPublished, PostPublicationChanges.Published),
             PostLiveChange.Republished => (ContentEventTypes.PostUpdated, PostPublicationChanges.Republished),
             PostLiveChange.Translations => (ContentEventTypes.PostUpdated, PostPublicationChanges.Translations),
+            PostLiveChange.AssetWithdrawn => (ContentEventTypes.PostUpdated, PostPublicationChanges.AssetWithdrawn),
             _ => (ContentEventTypes.PostUpdated, PostPublicationChanges.Filing)
         };
         var live = Refs(post.Addresses.Where(a => a.IsLive));
@@ -111,6 +113,16 @@ public sealed class ContentEventPublisher(IIntegrationEvents events)
                 Reason = removed.Reason
             },
             removed.UnitPath);
+
+    /// <summary>The platform's work-item events for a withdrawn file (<c>content:asset-withdrawn:{id}</c>).</summary>
+    public void AssetWithdrawal(AssetWithdrawalChanged change)
+    {
+        var w = change.Withdrawal;
+        var item = new WorkItemSnapshot(new WorkItemRef(ContentWorkItems.Module, ContentWorkItems.AssetWithdrawn, w.Id.ToString("D")),
+            w.Title, w.State, AssigneeOf(w.OwnerId), null, w.UnitId is { } unit ? UnitPathRules.Id(unit) : null);
+        if (change.Assigned) events.PublishWorkItemAssigned(item, null, w.UnitPath);
+        else events.PublishWorkItemStateChanged(item, change.PreviousState, w.UnitPath);
+    }
 
     private static WorkItemAssignee? AssigneeOf(string? userId) => userId is null ? null : WorkItemAssignee.User(userId);
 
@@ -159,6 +171,16 @@ public sealed class WorkItemsToOutbox(ContentEventPublisher publisher) : IDomain
     public Task HandleAsync(ContentWorkItemChanged domainEvent, CancellationToken cancellationToken)
     {
         publisher.WorkItem(domainEvent);
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>A withdrawn file's work item as the platform's events, in the same save.</summary>
+public sealed class AssetWithdrawalsToOutbox(ContentEventPublisher publisher) : IDomainEventHandler<AssetWithdrawalChanged>
+{
+    public Task HandleAsync(AssetWithdrawalChanged domainEvent, CancellationToken cancellationToken)
+    {
+        publisher.AssetWithdrawal(domainEvent);
         return Task.CompletedTask;
     }
 }

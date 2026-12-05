@@ -17,6 +17,8 @@ using soft.square.net.WebApi.Modules.Content.Core.FeedAggregate;
 using soft.square.net.WebApi.Modules.Content.Infrastructure.Data;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 using soft.square.net.WebApi.Modules.Content.UseCases.Live;
+using soft.square.net.WebApi.Modules.Content.UseCases.Withdrawals;
+using soft.square.net.WebApi.Modules.Content.Core.WithdrawalAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Lists;
 
 namespace soft.square.net.WebApi.Modules.Content.IntegrationTests.Data;
@@ -42,7 +44,7 @@ public sealed class ContentDatabase : IDisposable
 
     /// <param name="live">Receives the live nudges of committed feed rows (the module's <c>LivePostPublisher</c>), when given.</param>
     /// <param name="access">The caller, as the application's container gives it to the context (who acts as whom), when given.</param>
-    public ContentDbContext For(string? tenantId, ILiveNotifier? live = null, IAccessScopes? access = null)
+    public ContentDbContext For(string? tenantId, ILiveNotifier? live = null, IAccessScopes? access = null, IAssetPinningPorts? assets = null)
     {
         ContentDbContext? context = null;
         var services = new ServiceCollection();
@@ -62,6 +64,17 @@ public sealed class ContentDatabase : IDisposable
         services.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);
         services.AddScoped<IFeedCommitObserver, LivePostPublisher>();
         if (live is not null) services.AddSingleton(live);
+        // MD3: a withdrawal's work item and follower; with asset ports, also the holds released after the commit.
+        services.AddSingleton(TimeProvider.System);
+        services.AddScoped<IDomainEventHandler<AssetWithdrawalChanged>, AssetWithdrawalsToOutbox>();
+        services.AddScoped<IDomainEventHandler<PostLiveChanged>, WithdrawalFollower>();
+        if (assets is not null)
+        {
+            services.AddSingleton(assets);
+            services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
+            services.AddScoped<AssetPinning>();
+            services.AddScoped<IFeedCommitObserver, AssetHoldsAfterWithdrawal>();
+        }
         var provider = services.BuildServiceProvider().CreateScope().ServiceProvider;
         var options = new DbContextOptionsBuilder<ContentDbContext>(_options).UseApplicationServiceProvider(provider).Options;
         return context = access is null

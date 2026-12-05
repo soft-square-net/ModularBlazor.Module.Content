@@ -71,8 +71,11 @@ internal sealed class FeedCommits : DbTransactionInterceptor
         try
         {
             var scope = _db.GetService<IDbContextOptions>().FindExtension<CoreOptionsExtension>()?.ApplicationServiceProvider;
-            if (scope?.GetService(typeof(IFeedCommitObserver)) is IFeedCommitObserver observer)
-                await observer.CommittedAsync(rows, ct);
+            foreach (var observer in scope?.GetService(typeof(IEnumerable<IFeedCommitObserver>)) as IEnumerable<IFeedCommitObserver> ?? [])
+            {
+                try { await observer.CommittedAsync(rows, ct); }
+                catch { /* one observer's failure does not keep the others from the rows */ }
+            }
         }
         catch
         {

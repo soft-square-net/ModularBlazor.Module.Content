@@ -298,6 +298,8 @@ public static class RevisionDiffer
                 if (value.TryGetProperty(key, out var n) && n.ValueKind == JsonValueKind.Number && n.TryGetInt32(out var number)) { version = number; break; }
         }
         if (string.IsNullOrWhiteSpace(id)) return null;
+        if (WithdrawnAssets.ItemOf(value) is not null)
+            return new AssetRef(id, null, null, null, null) { Withdrawn = FirstText(value.GetProperty(WithdrawnAssets.Key), ["reason"]) ?? "" };
         string? TextOf(string[] keys) => (own is { } o ? FirstText(o, keys) : null) ?? (nodeValues is { } nv ? FirstText(nv, keys) : null);
         return new AssetRef(id, version, TextOf(CaptionKeys), TextOf(AltKeys), TextOf(CreditKeys));
     }

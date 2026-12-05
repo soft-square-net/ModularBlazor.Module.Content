@@ -40,6 +40,7 @@ public sealed class ContentRoutes : ICarterModule
         Posts.GetPublished.Map(content);
         Posts.RenderPublishedPost.Map(content);
 
+        Contents.AssetWithdrawalEndpoints.Map(content);
         Contents.List.Map(content);
         Contents.Get.Map(content);
         Contents.GetRevision.Map(content);

@@ -1089,6 +1089,43 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         }, text);
     }
 
+    public const string AssetWithdrawnAction = "asset withdrawn";
+    public const string AssetPutBackAction = "asset put back";
+
+    /// <summary>
+    /// MD3: a system correction of the live version (a withdrawn file replaced, or put back): a new published revision
+    /// outside the desk pipeline. The working document, the state, a schedule and an approval stay as they are.
+    /// </summary>
+    /// <param name="change"><see cref="PostLiveChange.AssetWithdrawn"/>, or <see cref="PostLiveChange.Republished"/> to put back.</param>
+    /// <param name="detail">Why, for the history and the revision list.</param>
+    public void CorrectLive(string actor, PostDocument live, IReadOnlyList<PostTranslation> translations, PostLiveChange change,
+        DateTimeOffset now, string detail)
+    {
+        if (PublishedAt is not { } publishedAt || PublishedDocumentJson is not { } before)
+            throw new DomainException("This Post has no published version.");
+        var action = change == PostLiveChange.AssetWithdrawn ? AssetWithdrawnAction : AssetPutBackAction;
+        var json = JsonSerializer.Serialize(live, PostJson.Options);
+        // A publication from before revisions existed: keep what was live, so the correction has something to compare with.
+        if (PublishedRevision is null)
+        {
+            _revisions.Add(new PostRevision(++Revision, PostRevision.Published, PublishedBy ?? "system", "baseline", State, publishedAt,
+                PublishedTitle ?? Title, ReadDocument(before), ContentsSnapshot(), PublishedPinsJson ?? "[]"));
+            PublishedRevision = Revision;
+        }
+        var scheduled = ScheduledVersion == Version;
+        var approved = ApprovedVersion == Version;
+        Change(actor, action, now, () =>
+        {
+            PublishedDocumentJson = json;
+            if (PublishedTranslationsJson is not null) PublishedTranslationsJson = JsonSerializer.Serialize(translations, PostJson.Options);
+            _publication = PublishedPinsJson ?? "[]";
+            LiveChanged(change, actor, now);
+            _feed.Add((FeedEventTypes.PostChanged, null, action));
+        }, detail.Length > MaxHistoryDetail ? detail[..MaxHistoryDetail] : detail);
+        if (scheduled) ScheduledVersion = Version;
+        if (approved) ApprovedVersion = Version;
+    }
+
     /// <summary>The last segment of the post's URL: its slug in the first matching culture, else its first slug, else its public id.</summary>
     public string PathSlug(IEnumerable<string>? cultures = null)
     {

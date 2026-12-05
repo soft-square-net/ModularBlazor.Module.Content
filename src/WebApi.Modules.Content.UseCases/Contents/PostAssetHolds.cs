@@ -15,6 +15,9 @@ public sealed class PostAssetHolds(AssetPinning pinning, ILogger<PostAssetHolds>
 {
     public async Task HandleAsync(PostLiveChanged change, CancellationToken ct)
     {
+        // A withdrawal's correction releases the old holds only once it is committed (AssetHoldsAfterWithdrawal): a save
+        // that fails must still find the post by its hold when the event is handled again.
+        if (change.Change == PostLiveChange.AssetWithdrawn) return;
         var post = change.Post;
         PostDocument? live = null;
         if (change.Change != PostLiveChange.Removed && post.PublishedDocumentJson is { Length: > 0 } json)

@@ -64,6 +64,16 @@ public sealed class PostRenderCache(IOptions<ContentOptions> options, TimeProvid
         return dropped;
     }
 
+    /// <summary>Drops every page of one post of <paramref name="tenant"/> (its live version was corrected).</summary>
+    public int ForgetPost(string tenant, int postId)
+    {
+        var dropped = 0;
+        foreach (var key in _pages.Keys)
+            if (key.PostId == postId && string.Equals(key.Tenant, tenant, StringComparison.OrdinalIgnoreCase) && _pages.TryRemove(key, out _))
+                dropped++;
+        return dropped;
+    }
+
     /// <summary>The expired entries, then the soonest to expire, until there is room for one more.</summary>
     private void Trim(DateTimeOffset now, int max)
     {

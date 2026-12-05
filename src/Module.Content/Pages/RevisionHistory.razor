@@ -341,7 +341,8 @@
     if (asset is null) { <span>—</span> return; }
     <span>
       <bdi dir="ltr"><code>@asset.FileId</code></bdi>
-      @(asset.FileVersion is { } v ? L["version {0}", v].Value : L["current version"].Value)
+      @if (asset.Withdrawn is not null) { <strong>@L["withdrawn: a placeholder"]</strong> }
+      else { @(asset.FileVersion is { } v ? L["version {0}", v].Value : L["current version"].Value) }
       @if (asset.Caption is { } caption) { <span dir="auto"> · @L["Caption"]: @caption</span> }
       @if (asset.Alt is { } alt) { <span dir="auto"> · @L["Alternative text"]: @alt</span> }
       @if (asset.Credit is { } credit) { <span dir="auto"> · @L["Credit"]: @credit</span> }
