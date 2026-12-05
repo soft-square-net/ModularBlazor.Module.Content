@@ -109,6 +109,15 @@ public class PostCategoriesAndUnits
     }
 
     [Fact]
+    public void APostAndAContentHaveAScopeOfTheirOwnForAGrantThatReachesNothingElse()
+    {
+        var content = Content(sectionId: null);
+        content.Scopes.ShouldContain($"content:{content.Id:D}");
+        content.Scopes.ShouldNotContain($"content:{Guid.NewGuid():D}");
+        Post.OwnScope(42).ShouldBe("post:42");
+    }
+
+    [Fact]
     public void AContentOfASectionHasTheSectionScopeUntilItsSectionMoves()
     {
         var content = Content(sectionId: "3");
@@ -119,7 +128,7 @@ public class PostCategoriesAndUnits
 
         content.SectionId.ShouldBeNull();
         content.UnitId.ShouldBe(Desk);
-        content.Scopes.ShouldBe(["press:daily", "category:politics", .. UnitScopes.For(DeskPath), $"section:{UnitPaths.Id(Desk)}"]);
+        content.Scopes.ShouldBe([$"content:{content.Id:D}", "press:daily", "category:politics", .. UnitScopes.For(DeskPath), $"section:{UnitPaths.Id(Desk)}"]);
         content.RemapSection("3", Desk, DeskPath, Now).ShouldBeFalse();
     }
 

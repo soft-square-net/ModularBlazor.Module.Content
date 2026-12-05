@@ -282,7 +282,7 @@ public class PostFilingHandlers
 
         var scopes = await new PostLiveScopeResolver(_fixture.Store).ScopesAsync(PostLive.Kind, "7", Ct);
 
-        scopes.ShouldBe(["press:daily", "category:politics", .. UnitScopes.For(DeskPath)]);
+        scopes.ShouldBe(["press:daily", "category:politics", .. UnitScopes.For(DeskPath), "post:7"]);
     }
 
     [Fact]

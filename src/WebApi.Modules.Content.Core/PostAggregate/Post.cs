@@ -222,9 +222,14 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     /// <summary>
     /// The grant scopes of this Post: its press, every category and every term of one (<c>category:{termId}</c>, as Shifts
     /// grants a Section's categories), and its unit with all its ancestors (<c>unit:{id}</c>), so
-    /// a grant on any of them covers it.
+    /// a grant on any of them covers it. A saved post also has its own scope (<see cref="OwnScope"/>), for a grant that
+    /// reaches this post and no other.
     /// </summary>
-    public IReadOnlyCollection<string> Scopes => ScopesOf(PressId, CategoryKeys, UnitPath);
+    public IReadOnlyCollection<string> Scopes =>
+        Id > 0 ? [.. ScopesOf(PressId, CategoryKeys, UnitPath), OwnScope(Id)] : ScopesOf(PressId, CategoryKeys, UnitPath);
+
+    /// <summary>The scope of one post: <c>post:{id}</c>.</summary>
+    public static string OwnScope(int postId) => $"post:{postId.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
 
     /// <summary>The scopes of a post of this press, in these categories (ids and term ids: <see cref="KeysOf"/>), of the unit at this path (see <see cref="Scopes"/>).</summary>
     public static IReadOnlyCollection<string> ScopesOf(string pressId, IEnumerable<string> categories, string? unitPath) =>

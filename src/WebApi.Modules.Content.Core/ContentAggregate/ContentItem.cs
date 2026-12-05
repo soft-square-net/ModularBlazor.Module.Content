@@ -91,13 +91,17 @@ public sealed class ContentItem : AggregateRoot<Guid>, ITenantOwned
     public IReadOnlyList<ContentRevision> Revisions => _revisions;
     public IReadOnlyList<ContentHistoryEntry> History => _history;
 
+    /// <summary>The scope of one content: <c>content:{id}</c> (the id in the dashed form).</summary>
+    public static string OwnScope(Guid contentId) => $"content:{contentId:D}";
+
     /// <summary>
     /// Its grant scopes: the press and category it was made in (and the category's term); its unit and the unit's ancestors (<c>unit:{id}</c>) with
     /// <c>section:{unit id}</c> (a department rota's grant); or, while it still has a Shifts section, <c>section:{section id}</c>.
+    /// And its own, <c>content:{id}</c>, for a grant that reaches this content and no other.
     /// </summary>
     public IReadOnlyCollection<string> Scopes =>
     [
-        $"press:{PressId}", $"category:{CategoryId}",
+        OwnScope(Id), $"press:{PressId}", $"category:{CategoryId}",
         .. CategoryTermId is { } term ? new[] { $"category:{term.ToString(System.Globalization.CultureInfo.InvariantCulture)}" } : [],
         .. UnitPathRules.Scopes(UnitPath),
         .. UnitId is { } unit ? new[] { $"section:{UnitPathRules.Id(unit)}" } : SectionId is { } section ? new[] { $"section:{section}" } : []
