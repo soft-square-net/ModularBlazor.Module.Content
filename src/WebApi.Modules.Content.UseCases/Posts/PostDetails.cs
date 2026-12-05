@@ -28,8 +28,15 @@ public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<Co
         var items = ids.Count == 0 ? [] : (await contents.ListAsync(new ContentsByIdsSpec(ids), ct) ?? []).ToDictionary(c => c.Id);
         var prefix = await kinds.UrlPrefixOrNullAsync(post.PostKind, ct) ?? post.PublishedUrlPrefix;
         var pattern = await kinds.UrlPatternAsync(post.PostKind, ct);
-        return ToDetail(post, items, await locks.ViewsAsync(items.Values, ct), prefix, await ActionsAsync(post, ct)) with
+        var detail = ToDetail(post, items, await locks.ViewsAsync(items.Values, ct), prefix, await ActionsAsync(post, ct));
+        var links = new List<PostContentDto>(detail.Contents.Count);
+        foreach (var link in detail.Contents)
+            links.Add(items.GetValueOrDefault(link.ContentId) is { } item
+                ? link with { RichText = RichText.RichTextRights.Name(await richText.ForContentAsync(item, ct)) }
+                : link);
+        return detail with
         {
+            Contents = links,
             RichText = RichText.RichTextRights.Name(await richText.ForPostAsync(post, ct)),
             UrlPattern = pattern,
             PlannedPaths = post.PlannedPaths(prefix, pattern, access.Now)

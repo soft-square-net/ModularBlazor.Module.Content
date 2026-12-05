@@ -126,6 +126,19 @@ public class RichTextHandlers
         result.Value.RichText.ShouldBe("full");
     }
 
+    [Theory]
+    [InlineData(null, "none")]
+    [InlineData(ContentPermissions.RichTextBasic, "basic")]
+    [InlineData(ContentPermissions.RichTextFull, "full")]
+    public async Task APostSaysWhatTheCallerMayFormatInEachContent(string? permission, string level)
+    {
+        var content = await SubmittedAsync("Old", permission is null ? [] : [permission]);
+
+        var detail = await _fixture.Details.GetAsync(1, Ct, seen: true);
+
+        detail.Value.Contents.Single(c => c.ContentId == content.Id).RichText.ShouldBe(level);
+    }
+
     [Fact]
     public async Task WhatIsPastedBeyondTheFormattingIsCleanedAway()
     {

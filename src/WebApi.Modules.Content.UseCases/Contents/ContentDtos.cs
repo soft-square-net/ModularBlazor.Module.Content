@@ -57,4 +57,10 @@ public sealed record PostContentDto(Guid ContentId, int Order, bool Required, in
 
     /// <summary>In the post's tray: used by the post, not placed in its body (left out of its documents).</summary>
     public bool InTray { get; init; }
+
+    /// <summary>
+    /// What the caller may do to this content's rich text now: <c>none</c>, <c>basic</c> or <c>full</c> (as
+    /// <c>GET /contents/{id}</c> says). Only <c>GET /posts/{id}</c> and the answers of a change to a post fill it in.
+    /// </summary>
+    public string RichText { get; init; } = "none";
 }

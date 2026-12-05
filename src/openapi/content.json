@@ -4836,6 +4836,9 @@
           },
           "inTray": {
             "type": "boolean"
+          },
+          "richText": {
+            "type": "string"
           }
         }
       },
