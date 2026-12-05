@@ -2796,6 +2796,47 @@
         }
       }
     },
+    "/api/content/posts/{id}/tree": {
+      "get": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "One side of a post (a revision number, `working` or `published`) as the tree the diff compares: the root and every content with its values and style.",
+        "description": "For a raw JSON view beside the structured diff (ContentDesigner's diff window). `side` defaults to `working`. Readable by whoever may see the post.",
+        "operationId": "Content_PostRevisionTree",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "side",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionTree"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/content/posts/{id}/restore": {
       "post": {
         "tags": [
@@ -5980,6 +6021,21 @@
           "schemaVersion": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "RevisionTree": {
+        "required": [
+          "side",
+          "root"
+        ],
+        "type": "object",
+        "properties": {
+          "side": {
+            "$ref": "#/components/schemas/RevisionSide"
+          },
+          "root": {
+            "$ref": "#/components/schemas/PostNode"
           }
         }
       },

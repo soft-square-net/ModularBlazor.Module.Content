@@ -331,6 +331,8 @@
   "All revisions ({0})": "كل المراجعات ({0})",
   "Live": "منشورة الآن",
   "Compare with now": "قارن بالحالية",
+  "Open in the diff window": "فتح في نافذة المقارنة",
+  "Compare revisions": "مقارنة المراجعات",
   "The field definitions could not be read just now: values are named by their keys.": "تعذّرت قراءة تعريفات الحقول الآن: تظهر القيم بمفاتيحها.",
   "No differences.": "لا فروق.",
   "{0} changed, {1} added, {2} removed, {3} moved.": "{0} متغيّر، {1} مضاف، {2} محذوف، {3} منقول.",

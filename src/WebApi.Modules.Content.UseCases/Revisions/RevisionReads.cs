@@ -205,9 +205,9 @@ public sealed class DiffPostRevisionsHandler(IReadRepository<Post> reader, ICont
         if (post is null || !await details.SeesAsync(post, ct)) return Result<RevisionDiff>.NotFound($"Post {query.Id} was not found.");
         var fallback = post.PublishedDocumentJson is not null ? RevisionNames.Published
             : post.Revision > 1 ? (post.Revision - 1).ToString(CultureInfo.InvariantCulture) : RevisionNames.Working;
-        var from = await SideAsync(post, query.From, fallback, ct);
+        var from = await SideAsync(store, post, query.From, fallback, ct);
         if (!from.IsSuccess) return from.As<RevisionDiff>();
-        var to = await SideAsync(post, query.To, RevisionNames.Working, ct);
+        var to = await SideAsync(store, post, query.To, RevisionNames.Working, ct);
         if (!to.IsSuccess) return to.As<RevisionDiff>();
 
         var ids = post.ContentLinks.Select(l => l.ContentId).Concat(from.Value.Refs).Concat(to.Value.Refs).Distinct().ToList();
@@ -219,8 +219,9 @@ public sealed class DiffPostRevisionsHandler(IReadRepository<Post> reader, ICont
         return RevisionDiffer.Compare("post", post.Id.ToString(CultureInfo.InvariantCulture), from.Value.Side, a, to.Value.Side, b, lookup, nodes, known);
     }
 
-    private async Task<Result<(RevisionSide Side, PostDocument Document, IReadOnlyList<Guid> Refs)>> SideAsync(Post post, string? name, string fallback,
-        CancellationToken ct)
+    /// <summary>One side of a post by name (a revision number, <c>working</c> or <c>published</c>): its document and the contents it refers to.</summary>
+    internal static async Task<Result<(RevisionSide Side, PostDocument Document, IReadOnlyList<Guid> Refs)>> SideAsync(IContentStore store, Post post,
+        string? name, string fallback, CancellationToken ct)
     {
         var parsed = RevisionNames.Parse(name, fallback);
         if (!parsed.IsSuccess) return parsed.As<(RevisionSide, PostDocument, IReadOnlyList<Guid>)>();
@@ -246,5 +247,27 @@ public sealed class DiffPostRevisionsHandler(IReadRepository<Post> reader, ICont
         var document = revision.Document;
         return (new RevisionSide(revision.Revision, "revision", revision.By, revision.At, revision.State.ToString(), document.SchemaId, document.SchemaVersion),
             document, [.. (revision.Contents ?? []).Select(c => c.ContentId)]);
+    }
+}
+
+/// <summary>
+/// One side of a post as the tree the diff compares (<see cref="PostNode"/>: the root and every content with its values and
+/// style), for a raw JSON view beside the structured diff (ContentDesigner's diff window, R3).
+/// </summary>
+public sealed record RevisionTree(RevisionSide Side, PostNode Root);
+
+/// <summary>A post's tree at one side: a revision number, <c>working</c> (the default) or <c>published</c>.</summary>
+public sealed record PostRevisionTreeQuery(int Id, string? Side) : IQuery<Result<RevisionTree>>;
+
+public sealed class PostRevisionTreeHandler(IReadRepository<Post> reader, IContentStore store, PostDetails details)
+    : IQueryHandler<PostRevisionTreeQuery, Result<RevisionTree>>
+{
+    public async ValueTask<Result<RevisionTree>> Handle(PostRevisionTreeQuery query, CancellationToken ct)
+    {
+        var post = await reader.FirstOrDefaultAsync(new PostWithContentsReadSpec(query.Id), ct);
+        if (post is null || !await details.SeesAsync(post, ct)) return Result<RevisionTree>.NotFound($"Post {query.Id} was not found.");
+        var side = await DiffPostRevisionsHandler.SideAsync(store, post, query.Side, RevisionNames.Working, ct);
+        if (!side.IsSuccess) return side.As<RevisionTree>();
+        return new RevisionTree(side.Value.Side, RevisionDiffer.RootOf(side.Value.Document, post.PostKind));
     }
 }

@@ -36,6 +36,20 @@ public sealed class DiffRevisions : IPostEndpoint
                              "Each node of a content names the content (`contentId`), where a restore of it goes.");
 }
 
+/// <summary>GET /posts/{id}/tree?side=: one side of a post as the tree the diff compares, for a raw JSON view.</summary>
+public sealed class RevisionTreeEndpoint : IPostEndpoint
+{
+    public static string Name => "PostRevisionTree";
+
+    public static RouteHandlerBuilder Map(IEndpointRouteBuilder posts, string resourceSegment) =>
+        posts.MapGet("/{id:int}/tree", async Task<Results<Ok<RevisionTree>, ProblemHttpResult>> (int id, string? side, ISender sender,
+                    CancellationToken ct) =>
+                (await sender.Send(new PostRevisionTreeQuery(id, side), ct)).ToOkResult())
+            .WithSummary("One side of a post (a revision number, `working` or `published`) as the tree the diff compares: the root and every content with its values and style.")
+            .WithDescription("For a raw JSON view beside the structured diff (ContentDesigner's diff window). `side` defaults to `working`. " +
+                             "Readable by whoever may see the post.");
+}
+
 /// <summary>POST /posts/{id}/restore: an earlier post revision, one root value, or one node or value of a content, as new revisions.</summary>
 public sealed class RestoreRevision : IPostEndpoint
 {
