@@ -801,6 +801,12 @@ the post stays live, `content.post-updated.v1` says `asset-withdrawn`, and the o
 after a reinstatement, *Put back*. Details: [docs/withdrawn-assets.md](docs/withdrawn-assets.md)
 ([العربية](docs/withdrawn-assets.ar.md)).
 
+## Public lists
+
+`GET /api/content/public/lists/{language}` renders each post in a list display (`card`, `teaser`, `list-item`), per
+device view (`?device=amp` and others) and for one post (`?post=`). Details:
+[docs/list-displays.md](docs/list-displays.md) ([العربية](docs/list-displays.ar.md)).
+
 ## The SEO panel (Module.Seo)
 
 With Module.Seo installed, its SEO panel shows beside the post page (`/contents/posts/{id}`, a context panel by route).
