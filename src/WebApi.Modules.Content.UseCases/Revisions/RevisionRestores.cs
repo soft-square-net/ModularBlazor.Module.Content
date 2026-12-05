@@ -4,6 +4,7 @@ using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.Revisions;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts;
+using soft.square.net.WebApi.Modules.Content.UseCases.RichText;
 
 namespace soft.square.net.WebApi.Modules.Content.UseCases.Revisions;
 
@@ -16,7 +17,8 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Revisions;
 public sealed record RestoreContentRevisionCommand(Guid Id, int Version, int Revision, string? NodeId = null, string? Key = null)
     : ICommand<Result<ContentDetail>>;
 
-public sealed class RestoreContentRevisionHandler(ContentChanges changes, IContentStore store, ContentAccess access, ContentPipelines pipelines)
+public sealed class RestoreContentRevisionHandler(ContentChanges changes, IContentStore store, ContentAccess access, ContentPipelines pipelines,
+    RichTextRights richText, RichTextGuard guard)
     : ICommandHandler<RestoreContentRevisionCommand, Result<ContentDetail>>
 {
     public async ValueTask<Result<ContentDetail>> Handle(RestoreContentRevisionCommand command, CancellationToken ct) =>
@@ -32,7 +34,11 @@ public sealed class RestoreContentRevisionHandler(ContentChanges changes, IConte
             var values = command.NodeId is null && command.Key is null
                 ? earlier
                 : RevisionRestore.Node(content.Node, earlier, command.NodeId ?? content.NodeId, command.Key);
-            content.Restore(access.Me, values, command.Revision, stage, access.Now);
+            var level = await richText.ForContentAsync(content, ct);
+            var checkedValues = await guard.NodeAsync(values with { NodeId = content.NodeId }, RichTextNodes.ById(content.Node),
+                _ => Task.FromResult(level), ct, alsoKept: RichTextNodes.ById(values));
+            if (!checkedValues.IsSuccess) return checkedValues.AsResult();
+            content.Restore(access.Me, checkedValues.Value, command.Revision, stage, access.Now);
             return Result.Success();
         }, ct);
 }
@@ -54,7 +60,8 @@ public sealed record RestorePostRevisionCommand(int Id, int Version, int Revisio
     : ICommand<Result<PostDetail>>;
 
 public sealed class RestorePostRevisionHandler(PostChanges changes, IContentStore store, PostContents postContents, PostEditors editors,
-    ContentAccess access, ContentPipelines pipelines) : ICommandHandler<RestorePostRevisionCommand, Result<PostDetail>>
+    ContentAccess access, ContentPipelines pipelines, RichTextRights richText, RichTextGuard guard)
+    : ICommandHandler<RestorePostRevisionCommand, Result<PostDetail>>
 {
     public async ValueTask<Result<PostDetail>> Handle(RestorePostRevisionCommand command, CancellationToken ct) =>
         await changes.ChangeAsync(command.Id, command.Version, async post =>
@@ -72,9 +79,12 @@ public sealed class RestorePostRevisionHandler(PostChanges changes, IContentStor
             if (command.Key is { } key)
             {
                 var working = post.Working;
+                var restored = await guard.ValuesAsync(working.SchemaId, working.SchemaVersion, working.Content,
+                    RevisionRestore.WithValue(working.Content, earlier.Content, key), await richText.ForPostAsync(post, ct), ct,
+                    RichTextNodes.Texts(earlier.Content));
+                if (!restored.IsSuccess) return restored.AsResult();
                 post.Edit(role.Value, access.Me, access.Now, editors.EditWindow,
-                    new PostChange(Document: working with { Content = RevisionRestore.WithValue(working.Content, earlier.Content, key) })
-                        { RestoredFrom = revision.Revision });
+                    new PostChange(Document: working with { Content = restored.Value }) { RestoredFrom = revision.Revision });
                 return Result.Success();
             }
             return await RestoreWholeAsync(post, role.Value, revision, contents, ct);
@@ -110,13 +120,20 @@ public sealed class RestorePostRevisionHandler(PostChanges changes, IContentStor
             var stage = ContentPipelines.StageOf(pipeline, content);
             var allowed = await access.RequireAsync(content, stage.Editors, $"edit content '{content.Title}' in stage '{stage.Key}'", ct);
             if (!allowed.IsSuccess) return allowed;
-            content.RestoreFromPost(access.Me, values, post.Id, revision.Revision, stage, access.Now);
+            var level = await richText.ForContentAsync(content, ct);
+            var checkedValues = await guard.NodeAsync(values with { NodeId = content.NodeId }, RichTextNodes.ById(content.Node),
+                _ => Task.FromResult(level), ct, alsoKept: RichTextNodes.ById(values));
+            if (!checkedValues.IsSuccess) return checkedValues.AsResult();
+            content.RestoreFromPost(access.Me, checkedValues.Value, post.Id, revision.Revision, stage, access.Now);
         }
 
+        var rootValues = await guard.ValuesAsync(earlier.SchemaId, earlier.SchemaVersion, post.Working.Content, earlier.Content,
+            await richText.ForPostAsync(post, ct), ct, RichTextNodes.Texts(earlier.Content));
+        if (!rootValues.IsSuccess) return rootValues.AsResult();
         PostComposition.RequireUniqueNodes(refs.Select(r => contents[r.ContentId]));
         PostContents.RequireTree(refs, contents);
         var working = PostContents.Working(post, refs, contents);
-        working = working with { SchemaId = earlier.SchemaId, SchemaVersion = earlier.SchemaVersion, Content = earlier.Content, Style = earlier.Style };
+        working = working with { SchemaId = earlier.SchemaId, SchemaVersion = earlier.SchemaVersion, Content = rootValues.Value, Style = earlier.Style };
         var sameContents = refs.SequenceEqual(post.Contents.Select(c => c.ToRef()));
         post.Edit(role, access.Me, access.Now, editors.EditWindow, new PostChange(
             Title: revision.Title != post.Title ? revision.Title : null,
@@ -135,7 +152,11 @@ public sealed class RestorePostRevisionHandler(PostChanges changes, IContentStor
         var allowed = await access.RequireAsync(content, stage.Editors, $"edit this content in stage '{stage.Key}'", ct);
         if (!allowed.IsSuccess) return allowed;
         var values = RevisionRestore.Node(content.Node, RevisionDiffer.RootOf(PostAssetPins.Strip(revision.Document), post.PostKind), nodeId, command.Key);
-        content.RestoreFromPost(access.Me, values, post.Id, revision.Revision, stage, access.Now);
+        var level = await richText.ForContentAsync(content, ct);
+        var checkedValues = await guard.NodeAsync(values with { NodeId = content.NodeId }, RichTextNodes.ById(content.Node),
+            _ => Task.FromResult(level), ct, alsoKept: RichTextNodes.ById(values));
+        if (!checkedValues.IsSuccess) return checkedValues.AsResult();
+        content.RestoreFromPost(access.Me, checkedValues.Value, post.Id, revision.Revision, stage, access.Now);
         return Result.Success();
     }
 

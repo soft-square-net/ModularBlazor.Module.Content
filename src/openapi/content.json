@@ -3352,6 +3352,10 @@
                 "$ref": "#/components/schemas/ContentLockDto"
               }
             ]
+          },
+          "richText": {
+            "type": "string",
+            "default": "none"
           }
         }
       },
@@ -4986,6 +4990,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "richText": {
+            "type": "string"
           },
           "urlPattern": {
             "type": [

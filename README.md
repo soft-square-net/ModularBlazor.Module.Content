@@ -474,6 +474,45 @@ and ask nothing. The request is `{ postId, version, cultures: [] }` (every langu
 A repeat by the same user answers with the post made first (the rest of the request is not compared); the key from
 another user is a 409.
 
+## Rich text permissions
+
+A value DynamicFields marks as rich text is changed only by someone with a right to it. Content checks every save that
+writes values (new post or content, content edit, post edit, root values, translations, both restores) and cleans the
+HTML it saves.
+
+| Right | May change |
+| --- | --- |
+| none | nothing in a rich text value |
+| `content.richtext.basic` | words, bold, italic, underline, line breaks. Links, headings, lists and quotes must stay as they are; adding, changing or removing one is refused (403). Nothing is stripped. |
+| `content.richtext.full` | all of it: also links, headings h2-h4, lists and quotes. Implies basic. |
+
+The rights are granted like other Content rights, on `press:{id}`, `category:{id}` or `unit:{id}` scopes (standing, or
+through the shift roles Manager, Desk and Editor).
+
+**A writer's own work needs no grant** and may use everything until it is handed in: a content's creator or assignee
+while it is in a work stage (assigned, in progress, returned), and a post's owner while they may still edit the post
+(its own values and translations).
+
+**What is saved.** An unchanged value is never touched. A changed one keeps the formatting above and any tag the stored
+value already had; other tags are dropped (their text stays), scripts, styles and comments go with their content, and
+the only attribute kept is a safe `href` (http(s), mailto, a path on the site, an anchor).
+
+`GET /contents/{id}` and `GET /posts/{id}` say what the caller may do now in `richText` (`none`, `basic`, `full`).
+Content reads which values are rich text from DynamicFields (`dynamicfields.read`); while it cannot answer, a save that
+needs to know is refused with 503. For a field DynamicFields does not know, a value holding markup counts as rich text.
+
+### Upgrading
+
+The checks are on as soon as the module is upgraded. Before or right after:
+
+- Give `content.richtext.full` to whoever changes other people's rich text without a shift: editors in chief, tenant
+  administrators (a standing grant, or add it to the platform role that already lists the other `content.*` rights), and
+  service clients or importers that edit existing posts or contents.
+- Shifts adds `content.richtext.full` to the default Manager, Desk and Editor roles that were never changed. Roles you
+  edited, and your own roles, need it added by hand. Published shifts get it when their role is saved or the shift is
+  published again.
+- Demo seeds and scripts that only create posts and contents keep working: what one creates is one's own work.
+
 ## Workflow runs
 
 While a workflow run is live its post moves only through its commands and its contents are locked while someone edits

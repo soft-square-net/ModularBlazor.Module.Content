@@ -28,7 +28,7 @@ public sealed class DynamicFieldsPostKinds(HttpClient http, IHttpContextAccessor
     /// <summary>What Content reads of DynamicFields' field version (<c>FieldVersionDto</c>): the keys of its values, and its child rules.</summary>
     private sealed record FieldVersionWire(FieldWire? Field);
     private sealed record FieldWire(List<PropertyWire>? Properties, List<ChildWire>? Children);
-    private sealed record PropertyWire(string? Key);
+    private sealed record PropertyWire(string? Key, string? Kind);
     private sealed record ChildWire(string? FieldKey, int Version);
 
     public static string VersionPath(string key, int version) =>
@@ -76,6 +76,28 @@ public sealed class DynamicFieldsPostKinds(HttpClient http, IHttpContextAccessor
         return body;
     }
 
+    public async Task<IReadOnlySet<string>?> RichTextKeysAsync(string key, int version, CancellationToken ct)
+    {
+        var cacheKey = $"content-richtext-keys|{TenantId()}|{CallerKey()}|{key}|{version}";
+        if (cache.TryGetValue(cacheKey, out IReadOnlySet<string>? hit) && hit is not null) return hit;
+
+        FieldVersionWire? wire;
+        try
+        {
+            wire = await GetAsync<FieldVersionWire>(VersionPath(key, version), ct);
+        }
+        catch (PostKindCatalogUnavailableException e) when (e.Status == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+        if (wire?.Field?.Properties is not { } properties)
+            throw new PostKindCatalogUnavailableException($"DynamicFields answered no values for {key} version {version}");
+        IReadOnlySet<string> keys = properties.Where(p => string.Equals(p.Kind, "RichText", StringComparison.OrdinalIgnoreCase))
+            .Select(p => p.Key).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        Keep(cacheKey, keys);
+        return keys;
+    }
+
     /// <summary>The body's field key (Content's <c>BodyTree.Body</c>).</summary>
     private const string BodyField = "block.body";
 
@@ -109,7 +131,8 @@ public sealed class DynamicFieldsPostKinds(HttpClient http, IHttpContextAccessor
         {
             using var response = await http.SendAsync(request, ct);
             if (!response.IsSuccessStatusCode)
-                throw new PostKindCatalogUnavailableException($"DynamicFields answered {(int)response.StatusCode} {response.ReasonPhrase}");
+                throw new PostKindCatalogUnavailableException($"DynamicFields answered {(int)response.StatusCode} {response.ReasonPhrase}")
+                    { Status = response.StatusCode };
             return await response.Content.ReadFromJsonAsync<T>(Json, ct);
         }
         catch (Exception e) when (e is HttpRequestException or JsonException or NotSupportedException

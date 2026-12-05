@@ -4,6 +4,8 @@ using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate.Specifications;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts;
+using soft.square.net.WebApi.Modules.Content.Core.Common;
+using soft.square.net.WebApi.Modules.Content.UseCases.RichText;
 using soft.square.net.WebApi.Modules.Content.UseCases.Validation;
 
 namespace soft.square.net.WebApi.Modules.Content.UseCases.Contents;
@@ -39,7 +41,8 @@ public sealed record CreateContentCommand(string? CategoryId, PostNode Values, s
     : ICommand<Result<ContentDetail>>;
 
 public sealed class CreateContentHandler(IReadRepository<Category> categories, IRepository<Post> posts, IContentStore store,
-    ContentAccess access, ContentPipelines pipelines, PostContentEditing editing, ContentDetails details, AssignmentRights rights)
+    ContentAccess access, ContentPipelines pipelines, PostContentEditing editing, ContentDetails details, AssignmentRights rights,
+    RichTextRights richText, RichTextGuard guard)
     : ICommandHandler<CreateContentCommand, Result<ContentDetail>>
 {
     public async ValueTask<Result<ContentDetail>> Handle(CreateContentCommand command, CancellationToken ct)
@@ -66,8 +69,14 @@ public sealed class CreateContentHandler(IReadRepository<Category> categories, I
             if (!assigner.IsSuccess) return assigner.As<ContentDetail>();
         }
 
+        // A content of one's own (alone, or for one's own editable post) is the writer's work; in someone else's post the
+        // grants there decide what its rich text may hold.
+        var level = post is null || richText.IsOwnWork(post) ? RichTextLevel.Full : await richText.GrantedAsync(post.Scopes, ct);
+        var values = await guard.NodeAsync(command.Values with { NodeId = "" }, new Dictionary<string, PostNode>(),
+            _ => Task.FromResult(level), ct);
+        if (!values.IsSuccess) return values.As<ContentDetail>();
         var pipeline = await pipelines.CurrentAsync(ct);
-        var content = ContentItem.Create(access.Me, category.PressId, category.Id, post?.StablePublicId, command.Values with { NodeId = "" },
+        var content = ContentItem.Create(access.Me, category.PressId, category.Id, post?.StablePublicId, values.Value,
             pipeline.StartStage, access.Now, command.SectionId, command.AssigneeId, category.TermId);
         store.Add(content);
         if (post is not null)
@@ -86,7 +95,8 @@ public sealed class CreateContentHandler(IReadRepository<Category> categories, I
 /// <summary>Change a content's values (a new revision), by whoever the stage's editors are: its section, or the Desk ("edit as Desk").</summary>
 public sealed record EditContentCommand(Guid Id, int Version, PostNode Values) : ICommand<Result<ContentDetail>>;
 
-public sealed class EditContentHandler(ContentChanges changes, ContentAccess access, ContentPipelines pipelines)
+public sealed class EditContentHandler(ContentChanges changes, ContentAccess access, ContentPipelines pipelines,
+    RichTextRights richText, RichTextGuard guard)
     : ICommandHandler<EditContentCommand, Result<ContentDetail>>
 {
     public async ValueTask<Result<ContentDetail>> Handle(EditContentCommand command, CancellationToken ct) =>
@@ -95,7 +105,11 @@ public sealed class EditContentHandler(ContentChanges changes, ContentAccess acc
             var stage = ContentPipelines.StageOf(await pipelines.CurrentAsync(ct), content);
             var allowed = await access.RequireAsync(content, stage.Editors, $"edit this content in stage '{stage.Key}'", ct);
             if (!allowed.IsSuccess) return allowed;
-            content.Edit(access.Me, command.Values, stage, access.Now);
+            var level = await richText.ForContentAsync(content, ct);
+            var values = await guard.NodeAsync(command.Values with { NodeId = content.NodeId }, RichTextNodes.ById(content.Node),
+                _ => Task.FromResult(level), ct);
+            if (!values.IsSuccess) return values.AsResult();
+            content.Edit(access.Me, values.Value, stage, access.Now);
             return Result.Success();
         }, ct);
 }

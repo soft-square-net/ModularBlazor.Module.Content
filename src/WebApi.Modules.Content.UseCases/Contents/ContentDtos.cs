@@ -27,7 +27,9 @@ public sealed record ContentDetail(Guid Id, string NodeId, string FieldKey, int 
     DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, string Stage, int Revision, int? AcceptedRevision, string? ReviewNote,
     DateTimeOffset? ArchivedAt, int Version, IReadOnlyList<ContentRevisionInfo> Revisions, IReadOnlyList<ContentHistoryDto> History,
     IReadOnlyList<string> Actions, bool CanEdit, Guid? UnitId, string? UnitPath, bool CanAssign, string Title, DateTimeOffset? DueAt,
-    ContentLockDto? Lock);
+    ContentLockDto? Lock,
+    // What the caller may do to the content's rich text now: none, basic or full (content.richtext.*).
+    string RichText = "none");
 
 /// <summary>One revision of a content, without its values (<c>GET /contents/{id}/revisions/{revision}</c> has them).</summary>
 public sealed record ContentRevisionInfo(int Revision, string FieldKey, int FieldVersion, string By, DateTimeOffset At);

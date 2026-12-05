@@ -46,7 +46,7 @@ public class ValidationAndEvents
             return saved;
         });
         var result = await new CreatePostHandler(categories, _fixture.Posts, _fixture.Store, _fixture.Split, _fixture.PostAccess, _fixture.Details,
-            _fixture.Kinds, _fixture.Publisher).Handle(new CreatePostCommand("politics", "A title", "", PostKinds.News, Document(children)), Ct);
+            _fixture.Kinds, _fixture.Publisher, _fixture.Guard).Handle(new CreatePostCommand("politics", "A title", "", PostKinds.News, Document(children)), Ct);
         result.IsSuccess.ShouldBeTrue();
         return saved!;
     }

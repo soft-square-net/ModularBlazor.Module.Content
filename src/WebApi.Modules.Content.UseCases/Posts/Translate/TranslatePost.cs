@@ -1,5 +1,6 @@
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases.Publishing;
+using soft.square.net.WebApi.Modules.Content.UseCases.RichText;
 
 namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.Translate;
 
@@ -22,7 +23,8 @@ public sealed record TranslatePostCommand(int Id, int Version, string Language,
 public sealed record RemovePostTranslationCommand(int Id, int Version, string Language) : ICommand<Result<PostDetail>>;
 
 public sealed class TranslatePostHandler(PostChanges changes, PostTranslators translators, PublishGate gate,
-    ReleasePostTranslationHandler release) : ICommandHandler<TranslatePostCommand, Result<PostDetail>>
+    ReleasePostTranslationHandler release, RichTextRights richText, RichTextGuard guard)
+    : ICommandHandler<TranslatePostCommand, Result<PostDetail>>
 {
     public async ValueTask<Result<PostDetail>> Handle(TranslatePostCommand command, CancellationToken ct)
     {
@@ -31,8 +33,10 @@ public sealed class TranslatePostHandler(PostChanges changes, PostTranslators tr
         {
             var allowed = await translators.MayTranslateAsync(post, ct);
             if (!allowed.IsSuccess) return allowed;
+            var nodes = await guard.TranslationAsync(post, command.Language ?? "", command.Nodes, await richText.ForPostAsync(post, ct), ct);
+            if (!nodes.IsSuccess) return nodes.AsResult();
             held = post.TranslationsGoLive && gate.Active;
-            post.Translate(translators.Me, command.Language ?? "", command.Nodes, translators.Now, hold: held);
+            post.Translate(translators.Me, command.Language ?? "", nodes.Value, translators.Now, hold: held);
             return Result.Success();
         }, ct);
         if (!saved.IsSuccess || !held || !saved.Value.HeldTranslations.Contains(command.Language!.Trim(), StringComparer.OrdinalIgnoreCase))

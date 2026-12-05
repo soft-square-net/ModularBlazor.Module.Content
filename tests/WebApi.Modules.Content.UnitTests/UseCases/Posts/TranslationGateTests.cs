@@ -48,7 +48,7 @@ public class TranslationGateTests
         };
 
     private Task<Result<PostDetail>> TranslateAsync(Post post, string language, string text) =>
-        new TranslatePostHandler(_fixture.Changes, Translators, _fixture.Gate, Release)
+        new TranslatePostHandler(_fixture.Changes, Translators, _fixture.Gate, Release, _fixture.RichText, _fixture.Guard)
             .Handle(new TranslatePostCommand(post.Id, post.Version, language, Title(text)), Ct).AsTask();
 
     private Task<Result<PostDetail>> ReleaseAsync(Post post, string language, string? reason = null) =>

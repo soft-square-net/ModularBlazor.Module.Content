@@ -3,6 +3,8 @@ using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 using soft.square.net.WebApi.Modules.Content.UseCases.Events;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Kinds;
+using soft.square.net.WebApi.Modules.Content.Core.Common;
+using soft.square.net.WebApi.Modules.Content.UseCases.RichText;
 
 namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.Create;
 
@@ -12,7 +14,7 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.Create;
 /// save gives).
 /// </summary>
 public sealed class CreatePostHandler(IReadRepository<Category> categories, IRepository<Post> posts, IContentStore store, PostDocumentSplit split,
-    PostAccess access, PostDetails details, PostKindRules kinds, ContentEventPublisher events)
+    PostAccess access, PostDetails details, PostKindRules kinds, ContentEventPublisher events, RichTextGuard guard)
     : ICommandHandler<CreatePostCommand, Result<PostDetail>>
 {
     public async ValueTask<Result<PostDetail>> Handle(CreatePostCommand command, CancellationToken ct)
@@ -59,6 +61,14 @@ public sealed class CreatePostHandler(IReadRepository<Category> categories, IRep
             if (!root.IsSuccess) return root.As<PostDetail>();
             given = root.Value;
             if (given.HasBody) text = "";
+        }
+
+        // The writer's own new post: nothing is refused, its rich text is cleaned.
+        if (given is not null)
+        {
+            var cleaned = await guard.DocumentAsync(given, null, [], _ => Task.FromResult(RichTextLevel.Full), RichTextLevel.Full, ct);
+            if (!cleaned.IsSuccess) return cleaned.As<PostDetail>();
+            given = cleaned.Value;
         }
 
         var publicId = Post.NewPublicId();

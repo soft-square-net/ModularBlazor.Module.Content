@@ -13,7 +13,7 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts;
 /// <summary>Reads one Post as the caller may see it, and maps it to <see cref="PostDetail"/>.</summary>
 public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<ContentItem> contents, PostAccess access, IOptions<ContentOptions> options,
     PostKindRules kinds, AssignmentRights rights, PostEditors editors, PostTranslators translators, WorkflowSwitch workflow,
-    ContentLockViews locks)
+    ContentLockViews locks, RichText.RichTextRights richText)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -30,6 +30,7 @@ public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<Co
         var pattern = await kinds.UrlPatternAsync(post.PostKind, ct);
         return ToDetail(post, items, await locks.ViewsAsync(items.Values, ct), prefix, await ActionsAsync(post, ct)) with
         {
+            RichText = RichText.RichTextRights.Name(await richText.ForPostAsync(post, ct)),
             UrlPattern = pattern,
             PlannedPaths = post.PlannedPaths(prefix, pattern, access.Now)
         };

@@ -51,6 +51,8 @@ public static partial class ServiceConfigs
         // Shared contents, the pipeline and the change feed.
         services.AddScoped<ContentPipelines>();
         services.AddScoped<ContentAccess>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.RichText.RichTextRights>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.RichText.RichTextGuard>();
         services.AddScoped<ContentAssignmentRights>();
         services.AddScoped<ContentDetails>();
         services.AddScoped<ContentChanges>();
