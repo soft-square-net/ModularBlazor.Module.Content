@@ -341,6 +341,10 @@ scopes; no second pair of eyes is needed to take something offline) removes the 
   ancestor (`UnitScopes.For(path)`). A content's are its `press:` and `category:`, its unit's `unit:` scopes and
   `section:{unit id, N form}` (the department rota's grant), or, before its section moved, `section:{section id}`. A unit
   grant covers everything below the unit, in checks and in the post and content lists.
+- **One post, one content.** A saved post also has the scope `post:{id}`, and a content `content:{id}` (the id in the
+  dashed form). A grant on one of these reaches that post or content only; Elsa's "Grant permission" activity writes
+  them. They count in checks on that post or content (rich text, editing, review). They do not widen a list: the post
+  and content lists filter by press, category and unit, so a right held through one of these alone does not list it.
 - **Shifts sections.** `ContentItem.SectionId` held Shifts section ids. `shifts.section-moved.v1 { sectionId, unitId }`
   (with the unit's path in the envelope) remaps every content of that section to the unit and clears the section. The
   column stays until Shifts removes sections (S4).
@@ -487,7 +491,8 @@ HTML it saves.
 | `content.richtext.full` | all of it: also links, headings h2-h4, lists and quotes. Implies basic. |
 
 The rights are granted like other Content rights, on `press:{id}`, `category:{id}` or `unit:{id}` scopes (standing, or
-through the shift roles Manager, Desk and Editor).
+through the shift roles Manager, Desk and Editor), or on one post (`post:{id}`) or content (`content:{id}`), as a
+workflow's "Grant permission" activity does. A grant on a post does not reach its contents, which have their own.
 
 **A writer's own work needs no grant** and may use everything until it is handed in: a content's creator or assignee
 while it is in a work stage (assigned, in progress, returned), and a post's owner while they may still edit the post

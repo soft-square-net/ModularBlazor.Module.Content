@@ -89,8 +89,8 @@ public sealed class PostFilingStore : IDisposable
         (await store.PostsInUnitTreeAsync($"/{Guid.NewGuid():N}", Ct)).ShouldBeEmpty();
         (await store.ContentsInSectionAsync("3", Ct)).ShouldHaveSingleItem();
         (await store.ContentsInUnitTreeAsync(RootPath, Ct)).ShouldBeEmpty();
-        (await store.PostScopesAsync(filed.Id, Ct))!.ShouldBe(["press:daily", "category:politics", "category:economy", $"unit:{Root:N}", $"unit:{Desk:N}"]);
-        (await store.PostScopesAsync(plain.Id, Ct))!.ShouldBe(["press:daily", "category:politics"]);
+        (await store.PostScopesAsync(filed.Id, Ct))!.ShouldBe(["press:daily", "category:politics", "category:economy", $"unit:{Root:N}", $"unit:{Desk:N}", $"post:{filed.Id}"]);
+        (await store.PostScopesAsync(plain.Id, Ct))!.ShouldBe(["press:daily", "category:politics", $"post:{plain.Id}"]);
     }
 
     [Theory]
