@@ -142,7 +142,7 @@ public sealed class LivePostPublisherTests
         StorePost(5);
         var resolver = new PostLiveScopeResolver(_store);
 
-        (await resolver.ScopesAsync("post", "5", Ct)).ShouldBe(["press:daily", "category:politics"]);
+        (await resolver.ScopesAsync("post", "5", Ct)).ShouldBe(["press:daily", "category:politics", "post:5"]);
         (await resolver.ScopesAsync("post", "6", Ct)).ShouldBeEmpty();
         (await resolver.ScopesAsync("post", "five", Ct)).ShouldBeEmpty();
         (await resolver.ScopesAsync("post", "-5", Ct)).ShouldBeEmpty();

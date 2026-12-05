@@ -63,7 +63,7 @@ public sealed class ContentStore(ContentDbContext db) : IContentStore
                 Terms = p.CategoryLinks.Select(c => c.TermId).ToList() })
             .AsNoTracking().FirstOrDefaultAsync(ct);
         return post is null ? null
-            : Post.ScopesOf(post.PressId, Post.KeysOf([post.PrimaryCategoryId, .. post.Categories], post.Terms), post.UnitPath);
+            : [.. Post.ScopesOf(post.PressId, Post.KeysOf([post.PrimaryCategoryId, .. post.Categories], post.Terms), post.UnitPath), Post.OwnScope(postId)];
     }
 
     public async Task<IReadOnlyList<ContentItem>> ContentsInSectionAsync(string sectionId, CancellationToken ct) =>
