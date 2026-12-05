@@ -29,7 +29,7 @@ public sealed class DuePublishing(IReadRepository<Post> reads, IRepository<Post>
         var post = await posts.FirstOrDefaultAsync(new PostByIdSpec(postId), ct);
         if (post is not { ScheduledUrlPrefix: { } prefix } || !post.IsDue(access.Now)) return false;
         if (await workflow.OwnsAsync(post, ct)) return false; // its workflow run publishes it
-        var document = post.ContentLinks.Count == 0 ? null : await contents.PinnedDocumentAsync(post, ct);
+        var document = await contents.DueDocumentAsync(post, ct);
         // The pattern kept when it was scheduled; one scheduled before patterns were kept gets its kind's pattern in the
         // tenant now (its own row, e.g. the slug pattern kept for a tenant that already had news, else the default).
         var pattern = post.ScheduledUrlPattern ?? await KindPatternAsync(post.PostKind, ct);

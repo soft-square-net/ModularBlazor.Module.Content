@@ -66,6 +66,9 @@ public static class InfrastructureServiceExtensions
         services.AddHttpClient(nameof(RenderServiceToken), client => client.Timeout = TimeSpan.FromSeconds(10));
         services.AddSingleton<RenderServiceToken>();
         services.AddScoped<RenderGateway>();
+        // MD2: a publication pins its files (versions, Media's texts) and holds them in Storage.
+        services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Contents.IAssetPinningPorts, GatewayAssetPinning>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Contents.AssetPinning>();
         services.AddScoped<soft.square.net.DynamicFields.Rendering.Catalog.IRenderCatalogSource, GatewayRenderCatalogSource>();
         services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render.IRenderLookups, GatewayRenderLookups>();
         // The tenant's AMP setting: Module.Seo's publication profile (its site settings), kept for every request.

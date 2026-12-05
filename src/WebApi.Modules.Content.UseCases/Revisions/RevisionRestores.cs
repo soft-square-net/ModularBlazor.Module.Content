@@ -61,7 +61,7 @@ public sealed class RestorePostRevisionHandler(PostChanges changes, IContentStor
         {
             var revision = await store.PostRevisionAsync(post.Id, command.Revision, ct);
             if (revision is null) return Result.NotFound($"Post {post.Id} has no revision {command.Revision}.");
-            var earlier = revision.Document;
+            var earlier = PostAssetPins.Strip(revision.Document);
             var contents = await postContents.LoadAsync(post, ct);
             var root = command.NodeId is null || command.NodeId == PostTranslationRules.RootId;
             if (!root) return await RestoreNodeAsync(post, revision, contents, command, ct);
@@ -83,7 +83,7 @@ public sealed class RestorePostRevisionHandler(PostChanges changes, IContentStor
     private async Task<Result> RestoreWholeAsync(Post post, PostEditor role, PostRevision revision, Dictionary<Guid, ContentItem> contents,
         CancellationToken ct)
     {
-        var earlier = revision.Document;
+        var earlier = PostAssetPins.Strip(revision.Document);
         var refs = revision.Contents ?? [.. post.Contents.Select(c => c.ToRef())];
         var missing = refs.Select(r => r.ContentId).Where(id => !contents.ContainsKey(id)).ToList();
         if (missing.Count > 0)
@@ -134,7 +134,7 @@ public sealed class RestorePostRevisionHandler(PostChanges changes, IContentStor
         var stage = ContentPipelines.StageOf(await pipelines.CurrentAsync(ct), content);
         var allowed = await access.RequireAsync(content, stage.Editors, $"edit this content in stage '{stage.Key}'", ct);
         if (!allowed.IsSuccess) return allowed;
-        var values = RevisionRestore.Node(content.Node, RevisionDiffer.RootOf(revision.Document, post.PostKind), nodeId, command.Key);
+        var values = RevisionRestore.Node(content.Node, RevisionDiffer.RootOf(PostAssetPins.Strip(revision.Document), post.PostKind), nodeId, command.Key);
         content.RestoreFromPost(access.Me, values, post.Id, revision.Revision, stage, access.Now);
         return Result.Success();
     }

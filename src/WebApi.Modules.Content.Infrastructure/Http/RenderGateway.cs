@@ -40,6 +40,20 @@ public sealed class RenderGateway(IHttpClientFactory clients, IHttpContextAccess
         if (TenantId is { } tenantId) http.DefaultRequestHeaders.TryAddWithoutValidation(TenancyNames.Header, tenantId);
         return http;
     }
+
+    /// <summary>
+    /// A client with Content's service client token when one is set (Content's own calls, such as Storage's holds of a
+    /// published post: the caller may lack the rights, and the clock has no caller); else as <see cref="ClientAsync"/>.
+    /// </summary>
+    public async Task<HttpClient> ServiceClientAsync(CancellationToken ct)
+    {
+        if (await service.GetAsync(ct) is not { } token) return await ClientAsync(ct);
+        var http = clients.CreateClient(ClientName);
+        http.BaseAddress = new Uri(options.Value.ApiBaseUrl.TrimEnd('/') + "/");
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        if (TenantId is { } tenantId) http.DefaultRequestHeaders.TryAddWithoutValidation(TenancyNames.Header, tenantId);
+        return http;
+    }
 }
 
 /// <summary>

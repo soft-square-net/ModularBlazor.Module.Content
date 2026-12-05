@@ -504,7 +504,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     }
 
     /// <summary>Whether the current version is the live one, so a translation would reach readers at once.</summary>
-    public bool TranslationsGoLive => State == PostState.Published && PublishedDocumentJson == DocumentJson;
+    public bool TranslationsGoLive => State == PostState.Published && PostAssetPins.SameIgnoringPins(PublishedDocumentJson, DocumentJson);
 
     /// <summary>
     /// The languages whose translation waits to go live (held by the publish checks): the live version is the current one,

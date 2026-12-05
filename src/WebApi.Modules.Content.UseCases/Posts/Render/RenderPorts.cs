@@ -15,6 +15,12 @@ public sealed record RenderLookupNeeds(
     /// <summary>Bylines written as text (an <c>author</c> value of kind Text), by the name as written.</summary>
     public IReadOnlySet<string> Authors { get; init; } = new HashSet<string>();
 
+    /// <summary>
+    /// The file versions a live post pins (MD2), by file id: Storage is asked for these (<c>?fileVersion=</c>), so the page
+    /// keeps showing what went live while Storage keeps them (a hold); a file without one is its current version.
+    /// </summary>
+    public IReadOnlyDictionary<string, int> Versions { get; init; } = new Dictionary<string, int>();
+
     public bool IsEmpty => Assets.Count == 0 && Keywords.Count == 0 && Terms.Count == 0 && Users.Count == 0 && Authors.Count == 0;
 }
 

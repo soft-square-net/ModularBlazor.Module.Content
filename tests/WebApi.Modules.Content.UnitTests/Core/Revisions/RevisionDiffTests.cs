@@ -138,6 +138,35 @@ public class RevisionDiffTests
     }
 
     [Fact]
+    public void TwoPublicationsThatPinnedOtherVersionsOfAFileShowTheVersionChange()
+    {
+        // MD2: the file value stays the same id; the publication's pins name the versions.
+        var value = Compare(Node("i", "block.image", """{ "image": "f1", "$assets": { "f1": { "fileVersion": 3 } } }"""),
+                Node("i", "block.image", """{ "image": "f1", "$assets": { "f1": { "fileVersion": 4 } } }"""))
+            .Nodes.Single().Values.ShouldHaveSingleItem();
+
+        value.Key.ShouldBe("image");
+        value.Change.ShouldBe(DiffChange.Changed);
+        value.Assets!.Single().ShouldBe(new AssetChange(new AssetRef("f1", 3, null, null, null), new AssetRef("f1", 4, null, null, null)));
+    }
+
+    [Fact]
+    public void AWorkingCopyAgainstItsPublicationIsNotAVersionChange()
+    {
+        // The working copy pins nothing: the same file is the same, and the pins are not a value of their own.
+        var diff = Compare(Node("i", "block.image", """{ "image": "f1", "$assets": { "f1": { "fileVersion": 3, "texts": { "en": { "alt": "x" } } } } }"""),
+            Node("i", "block.image", """{ "image": "f1" }"""));
+
+        diff.Identical.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void PinsAreNeverAValue() =>
+        Compare(Node("i", "block.image", """{ "image": "f1", "caption": "a" }"""),
+                Node("i", "block.image", """{ "image": "f2", "caption": "a", "$assets": { "f2": { "fileVersion": 1 } } }"""))
+            .Nodes.Single().Values.ShouldAllBe(v => v.Key != "$assets");
+
+    [Fact]
     public void StyleChangesAreListedApartByPath()
     {
         var node = Compare(Node("g", "block.gallery", """{ "title": "x" }""", """{ "desktop": { "span": 6 }, "mobile": { "hidden": true } }"""),
