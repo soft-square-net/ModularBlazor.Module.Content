@@ -90,6 +90,10 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
             served, post.PublishedTranslations.Select(t => t.Language).ToList(), read.Value, anonymous: false, working: true, ct, drafts);
     }
 
+    /// <summary>Whether a list rendered for <paramref name="device"/> is AMP markup: the AMP device with the tenant's AMP on.</summary>
+    public async Task<bool> ListAmpAsync(RenderDevice device, CancellationToken ct) =>
+        device == RenderDevice.Amp && await ampSetting.OnAsync(tenant.TenantId ?? "", ct);
+
     private async Task<Result<RenderedPost>> RenderAsync(Post post, PostDocument document, string plainBody, IReadOnlyList<string> served,
         IReadOnlyList<string> liveLanguages, (string Display, Device Device) ask, bool anonymous, bool working, CancellationToken ct,
         bool drafts = false)
@@ -104,7 +108,7 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
         var culture = served.Count > 0 ? served[0] : original;
         var tenantId = tenant.TenantId ?? "";
 
-        var content = Tree(document);
+        var content = WithoutPostLists(Tree(document));
         var amp = await ampSetting.OnAsync(tenantId, ct);
         // The page's place in the cache but for the display revision, which only DynamicFields knows.
         var key = new PostRenderKey(tenantId, content.Field, content.FieldVersion, ask.Display, -1, ask.Device.ToString(), culture,
@@ -155,10 +159,12 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
     /// (a subfolder segment: the snapshot in that language, its parents, else its own): its title, summary, lead image and
     /// <c>noindex</c> and <c>canonical</c> values by its kind's roles (the field from DynamicFields; without it, the post's
     /// title alone), its dates and addresses, and with <paramref name="display"/> its HTML in that list display, the title
-    /// a heading at <paramref name="headingLevel"/> (a starter display, else the starter layout, when the kind has none).
+    /// a heading at <paramref name="headingLevel"/> (a starter display, else the starter layout, when the kind has none),
+    /// through the display's tree for <paramref name="device"/>.
     /// The HTML is cached as public pages are (<see cref="PostRenderCache"/>). Null when the post is not live under a prefix.
     /// </summary>
-    public async Task<Lists.PublicListItem?> ListItemAsync(Post post, string language, string? display, int headingLevel, CancellationToken ct)
+    public async Task<Lists.PublicListItem?> ListItemAsync(Post post, string language, string? display, int headingLevel, CancellationToken ct,
+        RenderDevice device = RenderDevice.Default)
     {
         if (post.PublishedAt is not { } publishedAt) return null;
         var snapshot = GetPublished.PublishedSnapshot.Of(post, language)!;
@@ -205,7 +211,7 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
 
         string? html = null;
         if (display is not null && snapshot.Document.SchemaId != PostDocument.LegacySchemaId)
-            html = await ListHtmlAsync(post, snapshot, content, culture, display, headingLevel, site.Length == 0 ? null : own, ct);
+            html = await ListHtmlAsync(post, snapshot, content, culture, display, device, headingLevel, site.Length == 0 ? null : own, ct);
 
         return new Lists.PublicListItem(post.StablePublicId, post.PostKind, title, summary, lead, post.FirstPublishedAt ?? publishedAt,
             publishedAt, post.PublishedUpdatedAt ?? publishedAt, path, snapshot.Addresses, noindex, canonical, elsewhere, html);
@@ -213,16 +219,18 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
 
     /// <summary>The post in a list display (only the body: a list item has no head of its own); null when DynamicFields cannot render it.</summary>
     private async Task<string?> ListHtmlAsync(Post post, GetPublished.PublishedPost snapshot, RenderContent content, string culture,
-        string display, int headingLevel, string? url, CancellationToken ct)
+        string display, RenderDevice device, int headingLevel, string? url, CancellationToken ct)
     {
         var tenantId = tenant.TenantId ?? "";
         // The list's heading level is part of the key: the same display at another level is another fragment.
         var cacheDisplay = $"{display}@list-h{headingLevel.ToString(CultureInfo.InvariantCulture)}";
-        var key = new PostRenderKey(tenantId, content.Field, content.FieldVersion, cacheDisplay, -1, nameof(RenderDevice.Default), culture,
-            post.Id, ContentVersion(post, working: false), Amp: false);
+        // The device is part of the key too: each has its own tree, and AMP its own elements.
+        var amp = await ListAmpAsync(device, ct);
+        var key = new PostRenderKey(tenantId, content.Field, content.FieldVersion, cacheDisplay, -1, device.ToString(), culture,
+            post.Id, ContentVersion(post, working: false), amp);
 
         RenderCatalog catalog;
-        try { catalog = await new RenderCatalogLoader(catalogs).LoadAsync(content, display, RenderDevice.Default, ct); }
+        try { catalog = await new RenderCatalogLoader(catalogs).LoadAsync(content, display, device, ct); }
         catch (Exception e) when (e is HttpRequestException or JsonException or InvalidOperationException
                                       || (e is TaskCanceledException && !ct.IsCancellationRequested))
         {
@@ -237,10 +245,10 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
 
         var sources = await lookups.SourcesAsync(Needs(content, catalog), culture, anonymous: true, ct);
         var indexing = services.GetService(typeof(IEnvironmentIndexing)) as IEnvironmentIndexing;
-        var page = new PageInfo { Url = url, OriginalLanguage = snapshot.OriginalLanguage, Indexable = indexing?.Indexable ?? true, Now = clock.GetUtcNow() };
-        var rendered = await renderer.RenderAsync(new DisplayRenderRequest(content, catalog, display, RenderDevice.Default, culture,
+        var page = new PageInfo { Url = url, OriginalLanguage = snapshot.OriginalLanguage, AmpEnabled = amp, Indexable = indexing?.Indexable ?? true, Now = clock.GetUtcNow() };
+        var rendered = await renderer.RenderAsync(new DisplayRenderRequest(content, catalog, display, device, culture,
             RenderMode.List, sources, page, HeadingLevel: headingLevel, UseStarterDisplays: true));
-        cache.Set(key, new RenderedPost(rendered.Html, culture, nameof(RenderDevice.Default), Amp: false), Fields(content));
+        cache.Set(key, new RenderedPost(rendered.Html, culture, device.ToString(), rendered.Amp), Fields(content));
         return rendered.Html;
     }
 
@@ -277,6 +285,18 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
     private static string ContentVersion(Post post, bool working) =>
         (working ? "w" : "p") + post.Version.ToString(CultureInfo.InvariantCulture)
         + (post.PublishedUpdatedAt is { } at ? "-" + at.UtcTicks.ToString(CultureInfo.InvariantCulture) : "");
+
+    /// <summary>The starter block that lists other posts; ContentDesigner draws it, from the public lists.</summary>
+    public const string PostListField = "block.posts";
+
+    /// <summary>
+    /// The tree without its post list blocks: their values only name other posts (a source, a count), which a display
+    /// render would show as text. ContentDesigner's pages show the posts themselves.
+    /// </summary>
+    public static RenderContent WithoutPostLists(RenderContent content) =>
+        content.Children is not { Count: > 0 } children
+            ? content
+            : content with { Children = [.. children.Where(c => c.Field != PostListField).Select(WithoutPostLists)] };
 
     /// <summary>A post's document as the renderer's tree: each node's field (its schema id) and version, values, style and children.</summary>
     public static RenderContent Tree(PostDocument document) =>

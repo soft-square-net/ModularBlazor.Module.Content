@@ -1,6 +1,7 @@
 using System.Globalization;
 using soft.square.net.WebApi.Modules.Content.Core.CategoryAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
+using soft.square.net.WebApi.Modules.Content.Core.PostAggregate.Specifications;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.GetPublished;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.ListPublished;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render;
@@ -13,10 +14,14 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.Lists;
 /// time; with <paramref name="Term"/> only those filed under that section term (a Taxonomies term id or slug), with
 /// <paramref name="Concept"/> only those naming that Keywords concept (id or slug). With <paramref name="Display"/>
 /// (<c>card</c>, <c>teaser</c>, <c>list-item</c>, or a tenant's own key) each item carries its HTML in that list display,
-/// its title a heading at <paramref name="HeadingLevel"/>. Anonymous: only published data.
+/// its title a heading at <paramref name="HeadingLevel"/>, through the display's tree for <paramref name="Device"/>
+/// (<c>mobile</c>, <c>tablet</c>, <c>desktop</c>, <c>amp</c>; empty: the default tree; <c>amp</c> writes AMP elements
+/// when the tenant has AMP on). With <paramref name="Post"/> (a public id) the list is that one post, when it is live in
+/// the language, and else empty: a page that shows one post as a card. Anonymous: only published data.
 /// </summary>
 public sealed record ListPublicPostsQuery(string Language, int Page = 1, int PageSize = ListPublicPostsQuery.DefaultPageSize,
-    string? Term = null, string? Concept = null, string? Display = null, int HeadingLevel = ListPublicPostsQuery.DefaultHeadingLevel)
+    string? Term = null, string? Concept = null, string? Display = null, int HeadingLevel = ListPublicPostsQuery.DefaultHeadingLevel,
+    string? Device = null, string? Post = null)
     : IQuery<Result<PublicList>>
 {
     public const int DefaultPageSize = 20;
@@ -30,9 +35,11 @@ public sealed record ListPublicPostsQuery(string Language, int Page = 1, int Pag
 /// <summary>
 /// A page of a public list: the language, the page, how many posts in all, the display asked for, the section term or
 /// concept it is narrowed to (<see cref="ListSubject"/>, in the list's language), and the items.
+/// <see cref="Device"/> is the device the items' HTML was rendered for, and <see cref="Amp"/> whether it is AMP markup
+/// (false for <c>amp</c> when the tenant has AMP off: the Mobile tree as normal HTML).
 /// </summary>
 public sealed record PublicList(string Language, int Page, int PageSize, int Total, string? Display, ListSubject? Term,
-    ListSubject? Concept, IReadOnlyList<PublicListItem> Items);
+    ListSubject? Concept, IReadOnlyList<PublicListItem> Items, string Device = "default", bool Amp = false);
 
 /// <summary>
 /// The section term or concept a list is about, in the list's language: its id, name, slug and description.
@@ -99,14 +106,14 @@ public sealed class ListPublicPostsHandler(IPostListings listings, IReadReposito
                 $"The page starts at 1 and has 1 to {ListPublicPostsQuery.MaxPageSize} posts."));
         if (query.HeadingLevel is < 2 or > 6)
             return Result<PublicList>.Invalid(new ValidationError(nameof(query.HeadingLevel), "The heading level is 2 to 6."));
-        string? display = null;
-        if (!string.IsNullOrWhiteSpace(query.Display))
-        {
-            var read = new PostRenderAsk(query.Display, null, null).Read();
-            if (!read.IsSuccess) return read.As<PublicList>();
-            display = read.Value.Display;
-        }
+        var read = new PostRenderAsk(query.Display, query.Device, null).Read();
+        if (!read.IsSuccess) return read.As<PublicList>();
+        var display = string.IsNullOrWhiteSpace(query.Display) ? null : read.Value.Display;
+        var device = read.Value.Device;
+        if (!string.IsNullOrWhiteSpace(query.Post) && (!string.IsNullOrWhiteSpace(query.Term) || !string.IsNullOrWhiteSpace(query.Concept)))
+            return Result<PublicList>.Invalid(new ValidationError(nameof(query.Post), "Ask for one post, or for a term's or concept's list."));
         language = SitePaths.Segment(language);
+        var amp = await rendering.ListAmpAsync(device, ct);
 
         ListSubject? term = null, concept = null;
         try
@@ -131,17 +138,32 @@ public sealed class ListPublicPostsHandler(IPostListings listings, IReadReposito
             return Result<PublicList>.Unavailable(e.Message);
         }
 
-        if (concept is not null) await concepts.IndexAsync(ct);
-        var filter = new ListingFilter(language, term is null ? null : int.Parse(term.Id, CultureInfo.InvariantCulture), concept?.Id);
-        var skip = (long)(query.Page - 1) * query.PageSize;
-        var page = await listings.PageAsync(filter, (int)Math.Min(skip, int.MaxValue), query.PageSize, ct);
+        ListingPage page;
+        Dictionary<int, Post> posts;
+        if (!string.IsNullOrWhiteSpace(query.Post))
+        {
+            // One post, as the lists would hold it: live under a prefix, and in this language.
+            var one = (await reader.ListAsync(new PublishedPostByPublicIdSpec(query.Post.Trim()), ct)).FirstOrDefault();
+            var listed = one is { PublishedUrlPrefix: not null } && PostListingWriter.Languages(one).Contains(language, StringComparer.Ordinal);
+            posts = listed ? new() { [one!.Id] = one } : [];
+            page = new ListingPage(posts.Count, query.Page == 1 ? [.. posts.Keys] : []);
+        }
+        else
+        {
+            if (concept is not null) await concepts.IndexAsync(ct);
+            var filter = new ListingFilter(language, term is null ? null : int.Parse(term.Id, CultureInfo.InvariantCulture), concept?.Id);
+            var skip = (long)(query.Page - 1) * query.PageSize;
+            page = await listings.PageAsync(filter, (int)Math.Min(skip, int.MaxValue), query.PageSize, ct);
+            posts = page.PostIds.Count == 0 ? [] : (await reader.ListAsync(new ListedPostsSpec(page.PostIds), ct)).ToDictionary(p => p.Id);
+        }
 
-        var posts = page.PostIds.Count == 0 ? [] : (await reader.ListAsync(new ListedPostsSpec(page.PostIds), ct)).ToDictionary(p => p.Id);
         var items = new List<PublicListItem>();
         foreach (var id in page.PostIds)
-            if (posts.TryGetValue(id, out var post) && await rendering.ListItemAsync(post, language, display, query.HeadingLevel, ct) is { } item)
+            if (posts.TryGetValue(id, out var post)
+                && await rendering.ListItemAsync(post, language, display, query.HeadingLevel, ct, device) is { } item)
                 items.Add(item);
-        return new PublicList(language, query.Page, query.PageSize, page.Total, display, term, concept, items);
+        return new PublicList(language, query.Page, query.PageSize, page.Total, display, term, concept, items,
+            device.ToString().ToLowerInvariant(), amp);
     }
 
     /// <summary>

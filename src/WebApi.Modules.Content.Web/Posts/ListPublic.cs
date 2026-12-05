@@ -6,7 +6,9 @@ namespace soft.square.net.WebApi.Modules.Content.Web.Posts;
 /// The public lists, anonymous (the tenant from the host name or <c>X-Tenant</c>), for the site's home, section and tag pages,
 /// sitemaps and feeds: the posts live in a language, newest first, <c>?page=</c> (from 1) and <c>?pageSize=</c> (at most
 /// 100, 20 by default). <c>?display=card</c> (<c>teaser</c>, <c>list-item</c>, or a tenant's own list display) adds each
-/// item's HTML, its title a heading at <c>?heading=</c> (2 to 6, 2 by default). See <see cref="ListPublicPostsQuery"/>.
+/// item's HTML, its title a heading at <c>?heading=</c> (2 to 6, 2 by default), through the display's tree for
+/// <c>?device=</c> (<c>mobile</c>, <c>tablet</c>, <c>desktop</c>, <c>amp</c>). <c>?post={publicId}</c> lists that one post.
+/// See <see cref="ListPublicPostsQuery"/>.
 /// <list type="bullet">
 /// <item><c>GET /public/lists/{language}</c>: every post.</item>
 /// <item><c>GET /public/lists/{language}/terms/{term}</c>: those filed under a section term (a Taxonomies id or slug), with
@@ -35,18 +37,18 @@ public sealed class ListPublic : IEndpoint
     }
 
     private static async Task<Results<Ok<PublicList>, ProblemHttpResult>> AllAsync(string language, int? page, int? pageSize,
-        string? display, int? heading, ISender sender, CancellationToken ct) =>
-        (await sender.Send(Query(language, page, pageSize, display, heading), ct)).ToOkResult();
+        string? display, int? heading, string? device, string? post, ISender sender, CancellationToken ct) =>
+        (await sender.Send(Query(language, page, pageSize, display, heading, device) with { Post = post }, ct)).ToOkResult();
 
     private static async Task<Results<Ok<PublicList>, ProblemHttpResult>> TermAsync(string language, string term, int? page, int? pageSize,
-        string? display, int? heading, ISender sender, CancellationToken ct) =>
-        (await sender.Send(Query(language, page, pageSize, display, heading) with { Term = term }, ct)).ToOkResult();
+        string? display, int? heading, string? device, ISender sender, CancellationToken ct) =>
+        (await sender.Send(Query(language, page, pageSize, display, heading, device) with { Term = term }, ct)).ToOkResult();
 
     private static async Task<Results<Ok<PublicList>, ProblemHttpResult>> ConceptAsync(string language, string concept, int? page, int? pageSize,
-        string? display, int? heading, ISender sender, CancellationToken ct) =>
-        (await sender.Send(Query(language, page, pageSize, display, heading) with { Concept = concept }, ct)).ToOkResult();
+        string? display, int? heading, string? device, ISender sender, CancellationToken ct) =>
+        (await sender.Send(Query(language, page, pageSize, display, heading, device) with { Concept = concept }, ct)).ToOkResult();
 
-    private static ListPublicPostsQuery Query(string language, int? page, int? pageSize, string? display, int? heading) =>
+    private static ListPublicPostsQuery Query(string language, int? page, int? pageSize, string? display, int? heading, string? device) =>
         new(language, page ?? 1, pageSize ?? ListPublicPostsQuery.DefaultPageSize, Display: display,
-            HeadingLevel: heading ?? ListPublicPostsQuery.DefaultHeadingLevel);
+            HeadingLevel: heading ?? ListPublicPostsQuery.DefaultHeadingLevel, Device: device);
 }

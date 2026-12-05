@@ -52,7 +52,7 @@ public class PublicListTests
     {
         var rendering = new PostRendering(new DisplayPageRenderer(new ServiceCollection().BuildServiceProvider(), NullLoggerFactory.Instance),
             _catalog, _lookups, _cache, new ChildPages(_fixture.ContentReader, _fixture.Reader),
-            new TenantAmp(NoSeo(), new TenantAmpCache(), _fixture.Clock, NullLogger<TenantAmp>.Instance), _tenant, _fixture.Options, _fixture.Clock,
+            new TenantAmp(Seo(), new TenantAmpCache(), _fixture.Clock, NullLogger<TenantAmp>.Instance), _tenant, _fixture.Options, _fixture.Clock,
             Substitute.For<IServiceProvider>(), NullLogger<PostRendering>.Instance);
         var linking = new PublicPostLinking(_catalog, Substitute.For<IPostConceptSource>(), Substitute.For<IKeywordLinkingSource>(),
             NullLogger<PublicPostLinking>.Instance);
@@ -60,12 +60,15 @@ public class PublicListTests
             new ListingConcepts(_listings, _fixture.Reader, linking, NullLogger<ListingConcepts>.Instance), rendering);
     }
 
-    private static ISeoSiteSettingsSource NoSeo()
+    private ISeoSiteSettingsSource Seo()
     {
         var seo = Substitute.For<ISeoSiteSettingsSource>();
-        seo.SettingsAsync(Arg.Any<CancellationToken>()).Returns(SeoSiteSettings.Absent);
+        seo.SettingsAsync(Arg.Any<CancellationToken>()).Returns(_ => _seo);
         return seo;
     }
+
+    /// <summary>The tenant's AMP setting (Module.Seo); off, as without Module.Seo.</summary>
+    private SeoSiteSettings _seo = SeoSiteSettings.Absent;
 
     private Task<Result<PublicList>> ListAsync(ListPublicPostsQuery query) => Handler().Handle(query, Ct).AsTask();
 
@@ -261,6 +264,124 @@ public class PublicListTests
         Assert.Equal(ResultStatus.Invalid,
             (await ListAsync(new ListPublicPostsQuery(language, page, pageSize, Display: display, HeadingLevel: heading))).Status);
 
+    /// <summary>A card display whose trees differ by device, so each view's output can be told apart.</summary>
+    private static DisplayResolution CardPerDevice(DisplayRequest request)
+    {
+        static object Tree(string mark) => new
+        {
+            kind = "stack", id = "root",
+            children = new object[]
+            {
+                new { kind = "text", id = "mark", text = new { en = mark } },
+                new { kind = "value", id = "image", property = "image", @as = "image" },
+                new { kind = "value", id = "title", property = "headline", @as = "heading" }
+            }
+        };
+        var trees = JsonSerializer.SerializeToElement(new
+        {
+            @default = Tree("default tree"), mobile = Tree("mobile tree"), tablet = Tree("tablet tree"),
+            desktop = Tree("desktop tree"), amp = Tree("amp tree")
+        }).Deserialize<DisplayTrees>(RenderJson.Options)!;
+        return new DisplayResolution(request.Field, request.Version, request.Display, true,
+            [new ResolvedDisplay("card", 4, null, null, trees)]);
+    }
+
+    [Theory]
+    [InlineData(null, "default", "default tree", false)]
+    [InlineData("mobile", "mobile", "mobile tree", false)]
+    [InlineData("tablet", "tablet", "tablet tree", false)]
+    [InlineData("desktop", "desktop", "desktop tree", false)]
+    [InlineData("amp", "amp", "amp tree", true)]
+    public async Task Each_device_gets_the_displays_tree_for_it_and_its_own_cache_entry(string? device, string named, string tree, bool amp)
+    {
+        _seo = new(SeoSiteState.Answered, 1, Amp: true);
+        _catalog.Displays = CardPerDevice;
+        var post = Live(new { headline = "Museum", inLanguage = "en", image = "file-1" });
+        _listings.Page = new ListingPage(1, [post.Id]);
+        await ListAsync(new ListPublicPostsQuery("en", Display: "card")); // the default view is cached already
+
+        var list = (await ListAsync(new ListPublicPostsQuery("en", Display: "card", Device: device))).Value;
+
+        Assert.Equal((named, amp), (list.Device, list.Amp));
+        var html = Assert.Single(list.Items).Html!;
+        Assert.Contains(tree, html, StringComparison.Ordinal);
+        Assert.Contains(amp ? "<amp-img" : "<img", html, StringComparison.Ordinal);
+        if (!amp) Assert.DoesNotContain("<amp-", html, StringComparison.Ordinal);
+        Assert.Contains("<h2", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task With_AMP_off_the_amp_view_is_the_mobile_tree_as_normal_html()
+    {
+        _catalog.Displays = CardPerDevice;
+        var post = Live(new { headline = "Museum", inLanguage = "en", image = "file-1" });
+        _listings.Page = new ListingPage(1, [post.Id]);
+
+        var list = (await ListAsync(new ListPublicPostsQuery("en", Display: "card", Device: "amp"))).Value;
+
+        Assert.False(list.Amp);
+        var html = Assert.Single(list.Items).Html!;
+        Assert.Contains("mobile tree", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<amp-", html, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("amp")]
+    public async Task A_withdrawn_lead_image_is_a_placeholder_in_the_list(string? device)
+    {
+        _seo = new(SeoSiteState.Answered, 1, Amp: true);
+        var post = Live(new
+        {
+            headline = "Museum", inLanguage = "en",
+            image = new { withdrawn = new { reason = "legal", at = "2026-12-05T00:00:00Z" }, itemId = "file-1", width = 1200, height = 675 }
+        });
+        _listings.Page = new ListingPage(1, [post.Id]);
+
+        var item = Assert.Single((await ListAsync(new ListPublicPostsQuery("en", Display: "card", Device: device))).Value.Items);
+
+        Assert.Null(item.LeadImage);
+        Assert.Contains("Image withdrawn", item.Html!, StringComparison.Ordinal);
+        Assert.DoesNotContain("<img", item.Html!, StringComparison.Ordinal);
+        Assert.DoesNotContain("<amp-img", item.Html!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task One_post_is_a_list_of_one_when_it_is_live_in_the_language()
+    {
+        var post = Live(new { headline = "Museum", inLanguage = "en" });
+
+        var one = (await ListAsync(new ListPublicPostsQuery("en", Display: "teaser", Post: post.StablePublicId))).Value;
+        var other = (await ListAsync(new ListPublicPostsQuery("ar", Display: "teaser", Post: post.StablePublicId))).Value;
+        var none = (await ListAsync(new ListPublicPostsQuery("en", Post: "nothing"))).Value;
+
+        Assert.Equal(1, one.Total);
+        Assert.Contains("Museum", Assert.Single(one.Items).Html!, StringComparison.Ordinal);
+        Assert.Empty(other.Items); // not translated: not listed in Arabic
+        Assert.Empty(none.Items);
+        Assert.Equal(0, none.Total);
+        Assert.Null(_listings.Filter); // the index is not read
+    }
+
+    [Fact]
+    public async Task One_post_and_a_term_or_an_unknown_device_are_refused()
+    {
+        Assert.Equal(ResultStatus.Invalid, (await ListAsync(new ListPublicPostsQuery("en", Term: "politics", Post: "p1"))).Status);
+        Assert.Equal(ResultStatus.Invalid, (await ListAsync(new ListPublicPostsQuery("en", Device: "watch"))).Status);
+    }
+
+    [Fact]
+    public void A_posts_own_display_render_leaves_post_list_blocks_out()
+    {
+        static RenderContent Node(string field, params RenderContent[] children) => new(field, 1, Json(new { }), Json(new { }), children);
+        var tree = Node("post.news", Node("block.body", Node("block.posts"), Node("block.section", Node("block.posts"), Node("block.text"))));
+
+        var body = Assert.Single(PostRendering.WithoutPostLists(tree).Children!);
+
+        var section = Assert.Single(body.Children!);
+        Assert.Equal("block.text", Assert.Single(section.Children!).Field);
+    }
+
     /// <summary>The index in memory: answers <see cref="Page"/> and records what it was asked.</summary>
     private sealed class FakeListings : IPostListings
     {
@@ -298,6 +419,9 @@ public class PublicListTests
         public List<DisplayRequest> Requests { get; } = [];
         public bool Fails { get; set; }
 
+        /// <summary>The tenant's display for a request; null: it has none.</summary>
+        public Func<DisplayRequest, DisplayResolution>? Displays { get; set; }
+
         public Dictionary<(string, int), RenderField> Fields { get; } = new()
         {
             [(Kind, 1)] = new RenderField(Kind, 1, "News", "NewsArticle",
@@ -319,7 +443,7 @@ public class PublicListTests
         {
             if (Fails) throw new HttpRequestException("DynamicFields is down");
             Requests.AddRange(requests);
-            return Task.FromResult<IReadOnlyList<DisplayResolution>>([]);
+            return Task.FromResult<IReadOnlyList<DisplayResolution>>(Displays is null ? [] : [.. requests.Where(r => r.Display == "card").Select(Displays)]);
         }
     }
 
