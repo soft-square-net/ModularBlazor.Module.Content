@@ -163,7 +163,7 @@ public sealed class LiveNudges : IDisposable
 
         await using var acme = _database.For("acme");
         (await new PostLiveScopeResolver(new ContentStore(acme)).ScopesAsync("post", postId.ToString(), Ct))
-            .ShouldBe(["press:daily", "category:politics"]);
+            .ShouldBe(["press:daily", "category:politics", $"post:{postId}"]);
         await using var other = _database.For("globex");
         (await new PostLiveScopeResolver(new ContentStore(other)).ScopesAsync("post", postId.ToString(), Ct)).ShouldBeEmpty();
     }
