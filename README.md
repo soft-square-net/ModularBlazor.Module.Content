@@ -509,8 +509,8 @@ The checks are on as soon as the module is upgraded. Before or right after:
   administrators (a standing grant, or add it to the platform role that already lists the other `content.*` rights), and
   service clients or importers that edit existing posts or contents.
 - Shifts adds `content.richtext.full` to the default Manager, Desk and Editor roles that were never changed. Roles you
-  edited, and your own roles, need it added by hand. Published shifts get it when their role is saved or the shift is
-  published again.
+  edited, and your own roles, need it added by hand. Published shifts pick it up when Shifts starts after its
+  upgrade (the shift clock rewrites their grants).
 - Demo seeds and scripts that only create posts and contents keep working: what one creates is one's own work.
 
 ## Workflow runs
