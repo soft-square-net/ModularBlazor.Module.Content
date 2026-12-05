@@ -30,6 +30,7 @@ and the posts whose live version shows a revision.
 | `POST /contents/{id}/restore` `{version, revision, nodeId?, key?}` | The stage's editors (like an edit) | The revision, one node of it, or one value of that node, as a new revision |
 | `GET /posts/{id}/revisions` | Whoever sees the post | Newest first: kind (`working` or `published`), action, who, when, state, title, `live`, `latest`; `canRestore` |
 | `GET /posts/{id}/diff?from=&to=` | Whoever sees the post | `from`/`to`: a post revision number, `working` (now, contents at their current revisions) or `published` (live). Defaults: published (else the previous revision) → working |
+| `GET /posts/{id}/tree?side=` | Whoever sees the post | One side (a revision number, `working` or `published`; default `working`) as the tree the diff compares: `{ side, root }`, the root and every content with its values and style. For raw JSON views (the diff window's "Raw" tab) |
 | `POST /posts/{id}/restore` `{version, revision, nodeId?, key?}` | See below | A post revision as new revisions |
 
 A post restore:
@@ -98,5 +99,9 @@ tab there shows the same two sides as JSON.
 
 "Revisions and changes" on the post page (Contents Management) lists the revisions, compares any two sides (now, published,
 a revision), shows each changed value with its label, struck-out and underlined words, images by file, version and caption,
-and style changes folded apart, and restores a value, a part, or the whole older revision (with a confirmation). The full
-diff window, with Monaco's diff as a "Raw" tab and design revisions, is ContentDesigner's (R2, R3).
+and style changes folded apart, and restores a value, a part, or the whole older revision (with a confirmation).
+
+When ContentDesigner is in the user's catalog, "Open in the diff window" opens its revision diff window (R3,
+`Module.ContentDesigner/revision-diff`) on the two sides chosen here: a movable, non-modal window with the post's content
+and its design side by side, Monaco's diff of the JSON as a "Raw" tab, and restore of the content, the design or both. When
+the window closes after a content restore, the page reads the post again.

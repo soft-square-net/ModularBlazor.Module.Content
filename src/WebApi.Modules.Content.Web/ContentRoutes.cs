@@ -102,6 +102,7 @@ public sealed class ContentRoutes : ICarterModule
         Post<Posts.SetRoot>(posts, segment, documented);
         Post<Posts.ListRevisions>(posts, segment, documented);
         Post<Posts.DiffRevisions>(posts, segment, documented);
+        Post<Posts.RevisionTreeEndpoint>(posts, segment, documented);
         Post<Posts.RestoreRevision>(posts, segment, documented);
         Post<Posts.Events>(posts, segment, documented);
     }

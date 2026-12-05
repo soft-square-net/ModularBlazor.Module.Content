@@ -39,6 +39,11 @@
       <label class="ct-check-label">
         <input type="checkbox" @bind="_showUnchanged" /> @L["Show unchanged parts"]
       </label>
+      @if (ModuleDialogs.IsAvailable(DiffWindow))
+      {
+        <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" disabled="@Busy"
+                @onclick="OpenWindowAsync">@L["Open in the diff window"]</button>
+      }
     </form>
 
     @if (_list.Revisions.Count == 0)
@@ -182,6 +187,39 @@
       await LoadNamesAsync(_list.Revisions.Select(r => r.By));
     }, CompareAsync);
   }
+
+  /// <summary>ContentDesigner's revision diff window (R3): content and design, Monaco's "Raw" tab, restore of either.</summary>
+  private const string DiffWindow = "Module.ContentDesigner/revision-diff";
+
+  /// <summary>
+  /// Opens the diff window on the two sides chosen here, as a non-modal window (the page stays usable). When it closes
+  /// after a content restore (or with its ✕, which says nothing) the post is read again.
+  /// </summary>
+  private async Task OpenWindowAsync()
+  {
+    try
+    {
+      var result = await ModuleDialogs.ShowAsync(DiffWindow, new { postId = PostId, contentFrom = _from, contentTo = _to },
+        new DialogOptions { Title = L["Compare revisions"], Window = new WindowOptions { Width = "1100px", Height = "80vh" } });
+      // Closed with its ✕ the window reports nothing, yet it may have restored: read the post again unless it said it did not.
+      if (result.Canceled || result.As<DiffWindowResult>() is { ContentRestored: true })
+      {
+        await Restored.InvokeAsync(null!);
+        await RunAsync(async () =>
+        {
+          _list = await Content.ListPostRevisionsAsync(PostId);
+          _diff = await Content.DiffPostRevisionsAsync(PostId, _from, _to);
+        }, toast: false);
+      }
+    }
+    catch (ModuleDialogException ex)
+    {
+      await MudTail.ToastAsync(ex.Message, "error");
+    }
+  }
+
+  /// <summary>What the diff window says when it closes.</summary>
+  private sealed record DiffWindowResult(bool ContentRestored, bool DesignRestored);
 
   private async Task CompareWithNowAsync(int revision)
   {

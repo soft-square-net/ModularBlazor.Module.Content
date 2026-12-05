@@ -106,6 +106,34 @@ public class RevisionHandlers
     }
 
     [Fact]
+    public async Task ATreeGivesOneSideWithItsContentsValuesForTheRawView()
+    {
+        var post = await CreateAsync(Paragraph("p1", "One"), Paragraph("p2", "Two"));
+        await EditAsync(post, Paragraph("p1", "Uno"));
+        var handler = new PostRevisionTreeHandler(_fixture.Reader, _fixture.Store, _fixture.Details);
+
+        var first = await handler.Handle(new PostRevisionTreeQuery(post.Id, "1"), Ct);
+        var now = await handler.Handle(new PostRevisionTreeQuery(post.Id, null), Ct);
+
+        first.IsSuccess.ShouldBeTrue();
+        first.Value.Side.Revision.ShouldBe(1);
+        first.Value.Root.NodeId.ShouldBe("$root");
+        first.Value.Root.Children.Select(c => c.NodeId).ShouldBe(["p1", "p2"]);
+        now.Value.Side.Label.ShouldBe(RevisionNames.Working);
+        now.Value.Root.Children.Single().Content.GetRawText().ShouldContain("Uno");
+    }
+
+    [Fact]
+    public async Task ATreeOfAnUnknownSideIsRefused()
+    {
+        var post = await CreateAsync(Paragraph("p1", "One"));
+        var handler = new PostRevisionTreeHandler(_fixture.Reader, _fixture.Store, _fixture.Details);
+
+        (await handler.Handle(new PostRevisionTreeQuery(post.Id, "published"), Ct)).Status.ShouldBe(ResultStatus.Invalid);
+        (await handler.Handle(new PostRevisionTreeQuery(post.Id, "9"), Ct)).Status.ShouldBe(ResultStatus.NotFound);
+    }
+
+    [Fact]
     public async Task AnUnknownSideIsInvalid()
     {
         var post = await CreateAsync(Paragraph("p1", "One"));
