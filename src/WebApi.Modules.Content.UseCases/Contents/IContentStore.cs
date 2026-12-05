@@ -30,6 +30,12 @@ public interface IContentStore
     /// <summary>The values of one revision of a content.</summary>
     Task<PostNode?> RevisionAsync(Guid contentId, int revision, CancellationToken ct);
 
+    /// <summary>A post's revisions, oldest first, without their documents (untracked).</summary>
+    Task<IReadOnlyList<PostRevisionInfo>> PostRevisionsAsync(int postId, CancellationToken ct);
+
+    /// <summary>One revision of a post with its document (untracked); null when it has none of that number.</summary>
+    Task<PostRevision?> PostRevisionAsync(int postId, int revision, CancellationToken ct);
+
     /// <summary>The posts that use this content, tracked with their contents.</summary>
     Task<IReadOnlyList<Post>> PostsUsingAsync(Guid contentId, CancellationToken ct);
 
@@ -141,3 +147,7 @@ public interface IContentStore
     /// </summary>
     Task InTransactionAsync(Func<Task> work, CancellationToken ct);
 }
+
+/// <summary>A post revision without its document (<see cref="PostRevision"/>).</summary>
+public sealed record PostRevisionInfo(int Revision, string Kind, string By, string Action, PostState State, DateTimeOffset At, string Title,
+    string SchemaId, int SchemaVersion);

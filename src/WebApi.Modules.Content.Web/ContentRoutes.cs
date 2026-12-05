@@ -43,6 +43,9 @@ public sealed class ContentRoutes : ICarterModule
         Contents.List.Map(content);
         Contents.Get.Map(content);
         Contents.GetRevision.Map(content);
+        Contents.ListRevisions.Map(content);
+        Contents.DiffRevisions.Map(content);
+        Contents.RestoreRevision.Map(content);
         Contents.Create.Map(content);
         Contents.Edit.Map(content);
         Contents.Act.Map(content);
@@ -97,6 +100,9 @@ public sealed class ContentRoutes : ICarterModule
         Post<Posts.SetCategories>(posts, segment, documented);
         Post<Posts.SetUnit>(posts, segment, documented);
         Post<Posts.SetRoot>(posts, segment, documented);
+        Post<Posts.ListRevisions>(posts, segment, documented);
+        Post<Posts.DiffRevisions>(posts, segment, documented);
+        Post<Posts.RestoreRevision>(posts, segment, documented);
         Post<Posts.Events>(posts, segment, documented);
     }
 

@@ -80,7 +80,9 @@ public static class ContentNames
         "handed over", "scheduled", "unscheduled", "published", "published (scheduled)", "publish checks overridden",
         "taken down", "unpublished",
         // Contents (ContentItem)
-        "migrated", "locked", "unlocked", "deadline set", "archived"
+        "migrated", "locked", "unlocked", "deadline set", "archived",
+        // Revisions (a restore, and the first revision of a post kept before revisions existed)
+        "restored", "baseline"
     };
 
     /// <summary>The history action <c>publish checks overridden</c> (Content's <c>Post.ChecksOverriddenAction</c>).</summary>

@@ -9,6 +9,8 @@ Content: newsroom posts (article, news, video, reportage and other post kinds), 
 
 A post is a document composed of **shared contents** that sections work on and the Desk reviews, through a pipeline
 stored as data; see [docs/shared-contents.md](docs/shared-contents.md).
+Every change of a content's values and of a post's root is kept as a revision; any two can be compared by node and value,
+and restored as a new revision: see [docs/revisions.md](docs/revisions.md).
 
 ## Layout
 

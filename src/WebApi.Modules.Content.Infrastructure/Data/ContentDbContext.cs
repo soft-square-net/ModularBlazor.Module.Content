@@ -73,6 +73,7 @@ public sealed class ContentDbContext : TenantDbContext
     public DbSet<ContentItem> Contents => Set<ContentItem>();
     public DbSet<ContentRevision> ContentRevisions => Set<ContentRevision>();
     public DbSet<PostContent> PostContents => Set<PostContent>();
+    public DbSet<PostRevision> PostRevisions => Set<PostRevision>();
     public DbSet<PostBodyBackup> PostBodyBackups => Set<PostBodyBackup>();
     public DbSet<PostSlug> PostSlugs => Set<PostSlug>();
     public DbSet<PostCategory> PostCategories => Set<PostCategory>();
@@ -103,6 +104,9 @@ public sealed class ContentDbContext : TenantDbContext
             modelBuilder.Entity<Post>().Property(a => a.TranslationsJson).HasColumnType("NCLOB");
             modelBuilder.Entity<Post>().Property(a => a.PublishedTranslationsJson).HasColumnType("NCLOB");
             modelBuilder.Entity<Post>().Property(a => a.PublishedPinsJson).HasColumnType("NCLOB");
+            modelBuilder.Entity<PostRevision>().Property(r => r.DocumentJson).HasColumnType("NCLOB");
+            modelBuilder.Entity<PostRevision>().Property(r => r.ContentsJson).HasColumnType("NCLOB");
+            modelBuilder.Entity<PostRevision>().Property(r => r.PinsJson).HasColumnType("NCLOB");
             modelBuilder.Entity<ContentItem>().Property(c => c.ValuesJson).HasColumnType("NCLOB");
             modelBuilder.Entity<ContentRevision>().Property(r => r.ValuesJson).HasColumnType("NCLOB");
             modelBuilder.Entity<Pipeline>().Property(p => p.DefinitionJson).HasColumnType("NCLOB");

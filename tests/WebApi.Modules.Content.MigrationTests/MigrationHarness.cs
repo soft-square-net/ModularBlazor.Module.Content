@@ -258,6 +258,7 @@ public abstract class MigrationHarness
 
         // 5g. The body migration: wrap, again (nothing), revert.
         await BodyTreeAsync(connection);
+        await PostRevisionsAsync(connection);
 
         // 6. Every Down, then every Up again.
         await using (var context = Context(connection))
@@ -266,6 +267,49 @@ public abstract class MigrationHarness
             (await context.Database.GetAppliedMigrationsAsync(Ct)).ShouldBeEmpty();
             await context.Database.MigrateAsync(Ct);
             (await context.Database.GetPendingMigrationsAsync(Ct)).ShouldBeEmpty();
+        }
+    }
+
+    /// <summary>
+    /// Post revisions (R1): a working revision per change of the title, the root or the contents' shape, and one per
+    /// publication; a large document (an NCLOB on Oracle) reads back whole, and the revision rows are never loaded with a post.
+    /// </summary>
+    private async Task PostRevisionsAsync(string connection)
+    {
+        const string tenant = "revisions";
+        var window = TimeSpan.FromMinutes(10);
+        int postId;
+        var text = string.Concat(Enumerable.Repeat("كلمة word ", 900)); // well past 4000 characters
+        await using (var context = Context(connection, tenant))
+        {
+            var politics = await context.Categories.IgnoreQueryFilters().AsNoTracking().FirstAsync(c => c.Id == "politics", Ct);
+            var a = ContentItem.Create("owner-1", politics.PressId, politics.Id, null, new PostNode("p1", PostKinds.News, "block.paragraph", 1,
+                JsonSerializer.SerializeToElement(new { text }), JsonSerializer.SerializeToElement(new { }), []), "assigned", Now);
+            context.Contents.Add(a);
+            var root = PostDocument.NewRoot(PostKinds.News, 3, hasHeadline: true, "First");
+            var post = Post.Create("owner-1", politics, "First", "", Now, PostKinds.News,
+                PostComposition.Working(root, [a.Id], new Dictionary<Guid, ContentItem> { [a.Id] = a }), [new ContentRef(a.Id)]);
+            context.Add(post);
+            await context.SaveChangesAsync(Ct);
+            postId = post.Id;
+        }
+        await using (var context = Context(connection, tenant))
+        {
+            var post = await context.Posts.Include(p => p.ContentLinks).SingleAsync(p => p.Id == postId, Ct);
+            post.Revisions.ShouldBeEmpty(); // not loaded with the post
+            post.EditByOwner("owner-1", "Second", "", Now.AddMinutes(1), window);
+            post.Submit("owner-1", Now.AddMinutes(2)); // a step: no revision
+            await context.SaveChangesAsync(Ct);
+        }
+        await using (var context = Context(connection, tenant))
+        {
+            var rows = await context.PostRevisions.AsNoTracking().Where(r => r.PostId == postId).OrderBy(r => r.Revision).ToListAsync(Ct);
+            rows.Select(r => (r.Revision, r.Action, r.Title, r.State)).ShouldBe([(1, "created", "First", PostState.Draft), (2, "edited", "Second", PostState.Draft)]);
+            rows[0].Document.Children.Single().Content.GetProperty("text").GetString().ShouldBe(text);
+            rows[0].Contents!.Single().ContentId.ShouldNotBe(Guid.Empty);
+            var post = await context.Posts.AsNoTracking().SingleAsync(p => p.Id == postId, Ct);
+            post.Revision.ShouldBe(2);
+            post.RevisionKey.ShouldBe(PostRevision.KeyOf(rows[1].Title, rows[1].Document));
         }
     }
 

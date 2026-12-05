@@ -508,6 +508,8 @@
       }
     </section>
 
+    <RevisionHistory PostId="@Id" PostVersion="@_post.Version" Restored="@(_ => LoadAsync())" />
+
     <section class="mud-paper mud-elevation-1 ct-card">
       <h2 class="mud-typography mud-typography-h6">@L["History"]</h2>
       @if (_post.History.Count == 0)

@@ -55,6 +55,7 @@ public static partial class ServiceConfigs
         services.AddScoped<ContentDetails>();
         services.AddScoped<ContentChanges>();
         services.AddScoped<PostContents>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Revisions.RevisionFields>();
         services.AddScoped<PostDocumentSplit>();
         services.AddScoped<FeedReader>();
         services.AddScoped<IDomainEventHandler<FeedEvent>, FeedWriter>(); // first: the outbox row, then the effects

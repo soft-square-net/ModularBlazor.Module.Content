@@ -72,7 +72,30 @@ public sealed class PostConfiguration : IEntityTypeConfiguration<Post>
         post.Navigation(a => a.CategoryLinks).UsePropertyAccessMode(PropertyAccessMode.Field).HasField("_categories").AutoInclude();
         post.Ignore(a => a.Contents);
         post.Ignore(a => a.Root);
+        // Revisions are read only by the revision routes: never included with the post, but a change adds its new ones.
+        post.Property(a => a.RevisionKey).HasMaxLength(64);
+        post.HasMany(a => a.Revisions).WithOne().HasForeignKey(r => r.PostId).OnDelete(DeleteBehavior.Cascade);
+        post.Navigation(a => a.Revisions).UsePropertyAccessMode(PropertyAccessMode.Field).HasField("_revisions");
         // Rows that predate the split get false from the migration (the backfill then splits them); new rows are written true.
+    }
+}
+
+/// <summary>A post's revisions (append-only): one row per working revision or publication, unique by number per post.</summary>
+public sealed class PostRevisionConfiguration : IEntityTypeConfiguration<PostRevision>
+{
+    public void Configure(EntityTypeBuilder<PostRevision> r)
+    {
+        r.ToTable("post_revisions");
+        r.Property(x => x.Kind).HasMaxLength(16);
+        r.Property(x => x.By).HasMaxLength(DataSchemaConstants.UserIdLength);
+        r.Property(x => x.Action).HasMaxLength(PostRevision.ActionLength);
+        r.Property(x => x.State).HasConversion<string>().HasMaxLength(32);
+        r.Property(x => x.Title).HasMaxLength(300);
+        r.Property(x => x.SchemaId).HasMaxLength(128);
+        r.Ignore(x => x.Document);
+        r.Ignore(x => x.Contents);
+        r.Ignore(x => x.Pins);
+        r.HasIndex(x => new { x.PostId, x.Revision }).IsUnique();
     }
 }
 
