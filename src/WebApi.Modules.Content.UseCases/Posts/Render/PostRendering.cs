@@ -141,6 +141,8 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
         var sources = await lookups.SourcesAsync(Needs(content, catalog), culture, anonymous, ct);
         if (await children.LinksAsync(post, content, PublishedSnapshotChain(culture), o.SiteBaseUrl, working, ct) is { } links)
             sources = sources with { Links = links };
+        if (await ReferencedPostsAsync(content, catalog, culture, ct) is { } referenced)
+            sources = sources with { Posts = referenced };
         var page = Page(post, culture, original, liveLanguages, amp, working);
         foreach (var extras in services.GetService<IEnumerable<IPostRenderExtras>>() ?? [])
         {
@@ -220,6 +222,53 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
 
         return new Lists.PublicListItem(post.StablePublicId, post.PostKind, title, summary, lead, post.FirstPublishedAt ?? publishedAt,
             publishedAt, post.PublishedUpdatedAt ?? publishedAt, path, snapshot.Addresses, noindex, canonical, elsewhere, html);
+    }
+
+    /// <summary>The most posts a page's Reference values are looked up for; the rest show the headline they were picked with.</summary>
+    public const int MaxReferencedPosts = 24;
+
+    /// <summary>
+    /// The posts the tree's Reference values name (<c>RenderSources.Posts</c>, by post id, the key of the
+    /// <c>content.posts</c> lookup), as readers get them now: a live post as it is listed (<see cref="ListItemAsync"/>:
+    /// its headline, summary, lead image and address in the page's language, else its own) with its kind's schema.org
+    /// type; a post that is not live any more by its last published headline, without an address. A post never
+    /// published, or one that cannot be read, is left out: the card shows the headline it was picked with. Null when
+    /// there are none (or no posts repository, as in a host without Content's database).
+    /// </summary>
+    private async Task<IReadOnlyDictionary<string, RenderPost>?> ReferencedPostsAsync(RenderContent content, IRenderCatalog catalog,
+        string culture, CancellationToken ct)
+    {
+        var ids = RenderNeeds.Collect(content, catalog).Posts
+            .Select(k => int.TryParse(k, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : (int?)null)
+            .OfType<int>().Distinct().Take(MaxReferencedPosts).ToList();
+        if (ids.Count == 0 || services.GetService(typeof(IReadRepository<Post>)) is not IReadRepository<Post> posts) return null;
+
+        var site = options.Value.Render.SiteBaseUrl.TrimEnd('/');
+        var found = new Dictionary<string, RenderPost>(StringComparer.Ordinal);
+        foreach (var post in await posts.ListAsync(new Core.PostAggregate.Specifications.EverPublishedPostsByIdsSpec(ids), ct) ?? [])
+        {
+            var id = post.Id.ToString(CultureInfo.InvariantCulture);
+            if (post.PublishedAt is null)
+            {
+                if (post.PublishedTitle?.Trim() is { Length: > 0 } last) found[id] = new RenderPost(last, PublishedAt: post.FirstPublishedAt, Live: false);
+                continue;
+            }
+            try
+            {
+                if (await ListItemAsync(post, culture, display: null, headingLevel: 2, ct) is not { } item) continue;
+                var document = GetPublished.PublishedSnapshot.Of(post, culture)!.Document;
+                var type = document.SchemaId == PostDocument.LegacySchemaId ? null
+                    : (await catalogs.FieldAsync(document.SchemaId, document.SchemaVersion, ct))?.SchemaType;
+                found[id] = new RenderPost(item.Title, site.Length == 0 ? null : site + item.Path, item.Summary, item.LeadImage?.Image,
+                    string.IsNullOrWhiteSpace(type) ? null : type, item.FirstPublishedAt);
+            }
+            catch (Exception e) when (e is HttpRequestException or JsonException or InvalidOperationException
+                                          || (e is TaskCanceledException && !ct.IsCancellationRequested))
+            {
+                log.LogDebug(e, "Referenced post {Post} could not be read; it shows the headline it was picked with", post.Id);
+            }
+        }
+        return found.Count == 0 ? null : found;
     }
 
     /// <summary>The post in a list display (only the body: a list item has no head of its own); null when DynamicFields cannot render it.</summary>
