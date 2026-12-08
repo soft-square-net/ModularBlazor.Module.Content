@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
@@ -98,7 +99,7 @@ public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<Co
     public async Task<bool> SeesAsync(Post post, CancellationToken ct) =>
         post.OwnerId == access.Me || post.AssigneeId == access.Me || await access.SeesAsync(post.Scopes, ct);
 
-    public static Result<PostDetail> NotFound(int id) => Result<PostDetail>.NotFound($"Post {id} was not found.");
+    public static Result<PostDetail> NotFound(int id) => Result<PostDetail>.NotFound(Texts.T("Post {0} was not found.", id));
 
     public static string Permalink(string publicId) => $"/api/content/public/{Uri.EscapeDataString(publicId)}";
 

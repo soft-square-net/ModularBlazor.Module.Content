@@ -89,15 +89,14 @@ public partial class ContentArabicTests
     /// against the source that sends it, so a reworded message shows up here.
     /// </summary>
     [Theory]
-    [InlineData("The publish checks stopped it.", "src/WebApi.Modules.Content.Web/Extensions/ResultExtensions.cs")]
-    [InlineData("The check did not answer.", "src/WebApi.Modules.Content.UseCases/Publishing/PublishGate.cs")]
-    [InlineData("The reason is at most {MaxReason} characters.", "src/WebApi.Modules.Content.UseCases/Publishing/PublishGate.cs")]
-    [InlineData("Publishing despite the publish checks needs {ContentPermissions.PublishOverride} on this post.", "src/WebApi.Modules.Content.UseCases/Publishing/PublishGate.cs")]
-    public void ThePublishGatesMessagesHaveArabicNames(string source, string file)
+    [InlineData("The publish checks stopped it.", "src/WebApi.Modules.Content.Web/Extensions/ResultExtensions.cs", null)]
+    [InlineData("The check did not answer.", "src/WebApi.Modules.Content.UseCases/Publishing/PublishGate.cs", null)]
+    [InlineData("The reason is at most {0} characters.", "src/WebApi.Modules.Content.UseCases/Publishing/PublishGate.cs", "300")]
+    [InlineData("Publishing despite the publish checks needs {0} on this post.", "src/WebApi.Modules.Content.UseCases/Publishing/PublishGate.cs", "content.publish-override")]
+    public void ThePublishGatesMessagesHaveArabicNames(string source, string file, string? arg)
     {
         File.ReadAllText(Path.Combine(Root(), file)).ShouldContain(source);
-        var sent = source.Replace("{MaxReason}", "300", StringComparison.Ordinal)
-            .Replace("{ContentPermissions.PublishOverride}", "content.publish-override", StringComparison.Ordinal);
+        var sent = arg is null ? source : source.Replace("{0}", arg, StringComparison.Ordinal);
 
         Strings.Value.ShouldContainKey(sent);
         ArabicLetter().IsMatch(Strings.Value[sent]).ShouldBeTrue(sent);

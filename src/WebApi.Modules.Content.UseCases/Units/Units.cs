@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using Microsoft.Extensions.Logging;
 using soft.square.net.Organization.Contracts;
 using soft.square.net.WebApi.Modules.Content.Core.Common;
@@ -68,8 +69,8 @@ public sealed class UnitRules(IUnitLookup units, ILoggerFactory loggers)
         var unit = found.Value;
         if (!UnitCategoryRules.CoversAny(unit.Categories, categories))
             return Result<UnitInfo>.Conflict(
-                $"Unit {UnitPathRules.Id(unitId)} ({unit.NameEn}) does not serve {what}: its categories are " +
-                $"[{string.Join(", ", unit.Categories)}], and none of them is {string.Join(" or ", categories)} (or '*').");
+                Texts.T("Unit {0} ({1}) does not serve {2}: its categories are ", UnitPathRules.Id(unitId), unit.NameEn, what) +
+                Texts.T("[{0}], and none of them is {1} (or '*').", string.Join(", ", unit.Categories), string.Join(" or ", categories)));
         return unit;
     }
 
@@ -87,12 +88,12 @@ public sealed class UnitRules(IUnitLookup units, ILoggerFactory loggers)
         {
             return await units.FindAsync(unitId, ct) is { } unit
                 ? unit
-                : Result<UnitInfo>.Invalid(new ValidationError("unitId", $"The tenant has no Organization unit {UnitPathRules.Id(unitId)}."));
+                : Result<UnitInfo>.Invalid(new ValidationError("unitId", Texts.T("The tenant has no Organization unit {0}.", UnitPathRules.Id(unitId))));
         }
         catch (UnitLookupUnavailableException e)
         {
             _log.LogWarning(e, "Unit {Unit} could not be read from Organization: {Reason}", unitId, e.Message);
-            return Result<UnitInfo>.Unavailable($"The Organization unit could not be read ({e.Message}); try again later.");
+            return Result<UnitInfo>.Unavailable(Texts.T("The Organization unit could not be read ({0}); try again later.", e.Message));
         }
     }
 }

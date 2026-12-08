@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using Microsoft.Extensions.Options;
 using soft.square.net.WebApi.Modules.Content.Core.CategoryAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
@@ -32,25 +33,25 @@ public sealed class ChangePostCategoriesHandler(PostChanges changes, PostAccess 
             foreach (var id in new[] { command.PrimaryCategoryId }.Concat(command.CategoryIds ?? []).Where(i => !string.IsNullOrWhiteSpace(i)).Distinct())
             {
                 var category = await categories.GetByIdAsync(id, ct);
-                if (category is null) return Result.Invalid(new ValidationError("categoryIds", $"Unknown category '{id}'."));
+                if (category is null) return Result.Invalid(new ValidationError("categoryIds", Texts.T("Unknown category '{0}'.", id)));
                 if (category.PressId != post.PressId)
                     return Result.Invalid(new ValidationError("categoryIds",
-                        $"Category '{id}' is of press '{category.PressId}': a post's categories are all of its press ('{post.PressId}')."));
+                        Texts.T("Category '{0}' is of press '{1}': a post's categories are all of its press ('{2}').", id, category.PressId, post.PressId)));
                 if (!post.Categories.Contains(id))
                 {
                     var scopes = category.Scopes;
                     if (!await access.HasAsync(ContentPermissions.Author, scopes, ct) && !await access.SeesAsync(scopes, ct)
                         && !await access.HasAsync(ContentPermissions.UnitAssign, scopes, ct))
-                        return Result.Forbidden($"You may not file posts in category '{id}' ({ContentPermissions.Author}).");
+                        return Result.Forbidden(Texts.T("You may not file posts in category '{0}' ({1}).", id, ContentPermissions.Author));
                 }
                 wanted.Add(category);
             }
-            if (wanted.Count == 0) return Result.Invalid(new ValidationError("primaryCategoryId", "A post needs a primary category."));
+            if (wanted.Count == 0) return Result.Invalid(new ValidationError("primaryCategoryId", Texts.T("A post needs a primary category.")));
 
             if (post.UnitId is { } unitId)
             {
                 var serving = await units.ServingAsync(unitId, wanted.Select(c => c.Id).ToArray(), "any of the new categories", ct);
-                if (!serving.IsSuccess) return serving.Status == ResultStatus.Invalid ? Result.Conflict($"The post's unit is no longer known; {string.Join(" ", serving.ValidationErrors.Select(e => e.ErrorMessage))}") : serving.AsResult();
+                if (!serving.IsSuccess) return serving.Status == ResultStatus.Invalid ? Result.Conflict(Texts.T("The post's unit is no longer known; {0}", string.Join(" ", serving.ValidationErrors.Select(e => e.ErrorMessage)))) : serving.AsResult();
             }
 
             var previous = post.Categories.ToList();

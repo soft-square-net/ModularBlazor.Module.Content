@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate.Specifications;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
@@ -18,7 +19,7 @@ public sealed class PublishDuePostsHandler(IRepository<Post> posts, PostAccess a
     public async ValueTask<Result<IReadOnlyList<int>>> Handle(PublishDuePostsCommand command, CancellationToken ct)
     {
         var allowed = await access.RequireTenantWideAsync(ContentPermissions.Publish,
-            "Publishing due posts needs the publish right for the whole tenant.", ct);
+            Texts.T("Publishing due posts needs the publish right for the whole tenant."), ct);
         if (!allowed.IsSuccess) return allowed.As<IReadOnlyList<int>>();
 
         var published = new List<int>();

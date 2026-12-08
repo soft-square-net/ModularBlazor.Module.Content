@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using Microsoft.Extensions.Options;
 using soft.square.net.WebApi.Modules.Content.Core.CategoryAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
@@ -22,7 +23,7 @@ public sealed class ContentChanges(IContentStore store, ContentAccess access, Co
         var content = (await store.ContentsAsync([id], ct)).FirstOrDefault();
         if (content is null || !await access.SeesAsync(content, ct)) return ContentDetails.NotFound(id);
         if (content.Version != version)
-            return Result<ContentDetail>.Conflict($"Content {id} is at version {content.Version}, not {version}; reload it and try again.");
+            return Result<ContentDetail>.Conflict(Texts.T("Content {0} is at version {1}, not {2}; reload it and try again.", id, content.Version, version));
         var changed = await change(content);
         if (!changed.IsSuccess) return changed.As<ContentDetail>();
         await store.SaveChangesAsync(ct); // the version is a concurrency token: a racing change loses with 409
@@ -51,13 +52,13 @@ public sealed class CreateContentHandler(IReadRepository<Category> categories, I
         if (command.PostId is { } postId)
         {
             post = await posts.FirstOrDefaultAsync(new PostByIdSpec(postId), ct);
-            if (post is null) return Result<ContentDetail>.NotFound($"Post {postId} was not found.");
+            if (post is null) return Result<ContentDetail>.NotFound(Texts.T("Post {0} was not found.", postId));
             if (post.Version != command.PostVersion)
-                return Result<ContentDetail>.Conflict($"Post {postId} is at version {post.Version}, not {command.PostVersion}; reload it and try again.");
+                return Result<ContentDetail>.Conflict(Texts.T("Post {0} is at version {1}, not {2}; reload it and try again.", postId, post.Version, command.PostVersion));
         }
         var categoryId = command.CategoryId ?? post?.PrimaryCategoryId;
         var category = categoryId is null ? null : await categories.GetByIdAsync(categoryId, ct);
-        if (category is null) return Result<ContentDetail>.Conflict($"Unknown category '{categoryId}'.");
+        if (category is null) return Result<ContentDetail>.Conflict(Texts.T("Unknown category '{0}'.", categoryId));
         var author = await access.Posts.RequireAsync(ContentPermissions.Author, category.Scopes,
             "write in this category", ct);
         if (!author.IsSuccess) return author.As<ContentDetail>();
@@ -131,11 +132,11 @@ public sealed class ActOnContentHandler(ContentChanges changes, ContentAccess ac
         {
             var pipeline = await pipelines.CurrentAsync(ct);
             var action = pipeline.FindAction(command.Action ?? "");
-            if (action is null) return Result.Invalid(new ValidationError($"The pipeline has no action '{command.Action}'."));
+            if (action is null) return Result.Invalid(new ValidationError(Texts.T("The pipeline has no action '{0}'.", command.Action)));
             var allowed = await access.RequireAsync(content, action.Who, $"{action.Key} this content", ct);
             if (!allowed.IsSuccess) return allowed;
             if (!action.From.Contains(content.Stage)) // the aggregate's refusal, before DynamicFields is asked
-                return Result.Conflict($"Cannot {action.Key} a content in stage '{content.Stage}'.");
+                return Result.Conflict(Texts.T("Cannot {0} a content in stage '{1}'.", action.Key, content.Stage));
             var valid = await validation.CheckContentAsync(content, pipeline, action, ct);
             if (!valid.IsSuccess) return valid;
             content.Act(access.Me, action, command.Note, access.Now);
@@ -159,7 +160,7 @@ public sealed class ContentAssignmentRights(ContentAccess access, AssignmentRigh
         IContentStore store, ContentOptions options, CancellationToken ct) =>
         access.Me == options.Workflow.ServiceSubject && await workflow.OnAsync(ct)
         && await store.IsRunContentAsync(content.Id, content.OriginPostId, ct)
-            ? Result.Conflict("This content belongs to a post of a workflow run: file and assign it with the post's workflow commands.")
+            ? Result.Conflict(Texts.T("This content belongs to a post of a workflow run: file and assign it with the post's workflow commands."))
             : Result.Success();
 
     public async Task<Result> RequireAsync(ContentItem content, CancellationToken ct)
@@ -217,13 +218,13 @@ public sealed class DeleteContentHandler(IContentStore store, ContentAccess acce
     public async ValueTask<Result> Handle(DeleteContentCommand command, CancellationToken ct)
     {
         var content = (await store.ContentsAsync([command.Id], ct)).FirstOrDefault();
-        if (content is null || !await access.SeesAsync(content, ct)) return Result.NotFound($"Content {command.Id} was not found.");
+        if (content is null || !await access.SeesAsync(content, ct)) return Result.NotFound(Texts.T("Content {0} was not found.", command.Id));
         if (content.Version != command.Version)
-            return Result.Conflict($"Content {command.Id} is at version {content.Version}, not {command.Version}; reload it and try again.");
+            return Result.Conflict(Texts.T("Content {0} is at version {1}, not {2}; reload it and try again.", command.Id, content.Version, command.Version));
         var allowed = await access.RequireAsync(content, [ArchiveContentHandler.PipelineCreator, ContentPermissions.Publish], "delete this content", ct);
         if (!allowed.IsSuccess) return allowed;
         if (await store.IsUsedAsync(content.Id, ct))
-            return Result.Conflict("A post uses this content: it cannot be deleted while it is referenced (archive it instead).");
+            return Result.Conflict(Texts.T("A post uses this content: it cannot be deleted while it is referenced (archive it instead)."));
         content.Delete(access.Me, access.Now);
         store.Remove(content);
         await store.SaveChangesAsync(ct);

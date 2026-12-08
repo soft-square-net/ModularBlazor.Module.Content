@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 
 namespace soft.square.net.WebApi.Modules.Content.Core.WithdrawalAggregate;
@@ -109,8 +110,8 @@ public sealed class AssetWithdrawal : AggregateRoot<Guid>, ITenantOwned
 
     public void Close(string state, string by, DateTimeOffset at)
     {
-        if (!AssetWithdrawalStates.Closed.Contains(state)) throw new DomainException($"'{state}' does not close a withdrawal.");
-        if (IsClosed) throw new DomainException("This withdrawal is already closed.");
+        if (!AssetWithdrawalStates.Closed.Contains(state)) throw new DomainException(Texts.T("'{0}' does not close a withdrawal.", state));
+        if (IsClosed) throw new DomainException(Texts.T("This withdrawal is already closed."));
         ClosedBy = by;
         ClosedAt = at;
         Move(state);

@@ -212,8 +212,14 @@ public static class PostRemovalReason
     public const string Deleted = "deleted";
 }
 
-/// <summary>One problem DynamicFields found: a JSON Pointer into what was checked, its message, and the node it is in.</summary>
-public sealed record ContentProblem(string Path, string Message, string? NodeId);
+/// <summary>
+/// One problem DynamicFields found: a JSON Pointer into what was checked, its message (in the language of the request that
+/// was refused), and the node it is in. <see cref="Code"/> and <see cref="Args"/> are DynamicFields' stable issue code
+/// (<c>required</c>, <c>max-length</c>, …) and the values its text names, so a reader can show its own text; null when the
+/// problem has none (an older DynamicFields).
+/// </summary>
+public sealed record ContentProblem(string Path, string Message, string? NodeId, string? Code = null,
+    IReadOnlyDictionary<string, string>? Args = null);
 
 /// <summary>
 /// Data of <c>content.validation-failed.v1</c>. <see cref="Check"/> is <c>node</c> (a content's action into a review or

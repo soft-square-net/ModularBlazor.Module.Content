@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using Microsoft.Extensions.Options;
 using soft.square.net.WebApi.Modules.Content.Core.Common;
 using soft.square.net.WebApi.Modules.Content.Core.PressAggregate;
@@ -27,7 +28,7 @@ public sealed class GetProcessingTimesHandler(IReadRepository<Press> presses, IC
     public async ValueTask<Result<ProcessingTimesDto>> Handle(GetProcessingTimesQuery query, CancellationToken ct)
     {
         if (await presses.GetByIdAsync(query.PressId, ct) is not { } press)
-            return Result<ProcessingTimesDto>.NotFound($"Press '{query.PressId}' was not found.");
+            return Result<ProcessingTimesDto>.NotFound(Texts.T("Press '{0}' was not found.", query.PressId));
         var sections = await store.SectionTimesAsync(press.Id, ct);
         return new ProcessingTimesDto(press.Id, press.ProcessingMinutes,
             [.. sections.OrderBy(s => s.UnitId).Select(s => new SectionProcessingTimeDto(s.UnitId, s.Minutes))]);
@@ -45,7 +46,7 @@ public sealed class SetPressProcessingTimeHandler(IRepository<Press> presses, Po
         var may = await access.RequireAsync(ContentPermissions.Manage, [AccessScope.Press(command.PressId)], "set this press's processing time", ct);
         if (!may.IsSuccess) return may;
         if (command.Minutes is < 1 or > ProcessingTimeRules.MaxMinutes) return Result.Invalid(new ValidationError(ProcessingTimeMessages.Range));
-        if (await presses.GetByIdAsync(command.PressId, ct) is not { } press) return Result.NotFound($"Press '{command.PressId}' was not found.");
+        if (await presses.GetByIdAsync(command.PressId, ct) is not { } press) return Result.NotFound(Texts.T("Press '{0}' was not found.", command.PressId));
         press.SetProcessingMinutes(command.Minutes);
         await presses.UpdateAsync(press, ct);
         return Result.Success();
@@ -65,10 +66,10 @@ public sealed class SetSectionProcessingTimeHandler(IReadRepository<Press> press
     {
         if (command.Minutes is < 1 or > ProcessingTimeRules.MaxMinutes) return Result.Invalid(new ValidationError(ProcessingTimeMessages.Range));
         var unit = await units.FindAsync(command.UnitId, ct);
-        if (unit is null) return Result.NotFound($"Unit {command.UnitId} was not found.");
+        if (unit is null) return Result.NotFound(Texts.T("Unit {0} was not found.", command.UnitId));
         var may = await access.RequireAsync(UnitManagers.Permission, [.. UnitPathRules.Scopes(unit.Path)], "set this section's processing time", ct);
         if (!may.IsSuccess) return may;
-        if (await presses.GetByIdAsync(command.PressId, ct) is not { } press) return Result.NotFound($"Press '{command.PressId}' was not found.");
+        if (await presses.GetByIdAsync(command.PressId, ct) is not { } press) return Result.NotFound(Texts.T("Press '{0}' was not found.", command.PressId));
         var current = (await store.SectionTimesAsync(press.Id, ct)).FirstOrDefault(s => s.UnitId == command.UnitId);
         if (command.Minutes is not { } minutes)
         {
@@ -83,7 +84,7 @@ public sealed class SetSectionProcessingTimeHandler(IReadRepository<Press> press
 
 internal static class ProcessingTimeMessages
 {
-    public static readonly string Range = $"A processing time is between 1 and {ProcessingTimeRules.MaxMinutes} minutes.";
+    public static string Range => Core.Texts.T("A processing time is between 1 and {0} minutes.", ProcessingTimeRules.MaxMinutes);
 }
 
 /// <summary>
@@ -98,7 +99,7 @@ public sealed class ResolveProcessingTimeHandler(IReadRepository<Press> presses,
     public async ValueTask<Result<ResolvedProcessingTime>> Handle(ResolveProcessingTimeQuery query, CancellationToken ct)
     {
         if (await presses.GetByIdAsync(query.PressId, ct) is not { } press)
-            return Result<ResolvedProcessingTime>.NotFound($"Press '{query.PressId}' was not found.");
+            return Result<ResolvedProcessingTime>.NotFound(Texts.T("Press '{0}' was not found.", query.PressId));
         if (query.UnitId is { } unit
             && (await store.SectionTimesAsync(press.Id, ct)).FirstOrDefault(s => s.UnitId == unit) is { } own)
             return new ResolvedProcessingTime(press.Id, unit, own.Minutes, "section");

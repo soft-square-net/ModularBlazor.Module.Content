@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate.Specifications;
 
@@ -17,7 +18,7 @@ public sealed class PostChanges(IRepository<Post> posts, PostDetails details)
         var post = await posts.FirstOrDefaultAsync(new PostByIdSpec(id), ct);
         if (post is null) return PostDetails.NotFound(id);
         if (post.Version != version)
-            return Result<PostDetail>.Conflict($"Post {id} is at version {post.Version}, not {version}; reload it and try again.");
+            return Result<PostDetail>.Conflict(Texts.T("Post {0} is at version {1}, not {2}; reload it and try again.", id, post.Version, version));
         var changed = await change(post);
         if (!changed.IsSuccess) return changed.As<PostDetail>();
         await posts.UpdateAsync(post, ct); // the version is a concurrency token: a racing change loses with 409

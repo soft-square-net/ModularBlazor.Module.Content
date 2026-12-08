@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -55,7 +56,7 @@ public sealed class PostRevision : EntityBase<int>
     public string? PinsJson { get; private set; }
 
     public PostDocument Document =>
-        JsonSerializer.Deserialize<PostDocument>(DocumentJson, PostJson.Options) ?? throw new DomainException("A post revision has an invalid document.");
+        JsonSerializer.Deserialize<PostDocument>(DocumentJson, PostJson.Options) ?? throw new DomainException(Texts.T("A post revision has an invalid document."));
 
     public IReadOnlyList<ContentRef>? Contents =>
         string.IsNullOrWhiteSpace(ContentsJson) ? null : JsonSerializer.Deserialize<List<ContentRef>>(ContentsJson, PostJson.Options);

@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using System.Text.RegularExpressions;
 
 namespace soft.square.net.WebApi.Modules.Content.Core.Common;
@@ -30,10 +31,10 @@ public static partial class UnitPathRules
     public static string? Require(Guid? unitId, string? path)
     {
         if (unitId is null) return null;
-        if (unitId == Guid.Empty) throw new DomainException("A unit id cannot be empty.");
+        if (unitId == Guid.Empty) throw new DomainException(Texts.T("A unit id cannot be empty."));
         var text = path?.Trim() ?? "";
         if (text.Length > MaxLength || !Pattern().IsMatch(text) || !text.EndsWith("/" + Id(unitId.Value), StringComparison.Ordinal))
-            throw new DomainException($"'{path}' is not the path of unit {Id(unitId.Value)} (/{{root}}/.../{{unit}}, 32-digit ids).");
+            throw new DomainException(Texts.T("'{0}' is not the path of unit {1} (/{{root}}/.../{{unit}}, 32-digit ids).", path, Id(unitId.Value)));
         return text;
     }
 

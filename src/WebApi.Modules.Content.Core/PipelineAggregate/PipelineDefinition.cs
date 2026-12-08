@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -94,12 +95,12 @@ public sealed record PipelineDefinition(string Key, string StartStage, IReadOnly
         ?? (PipelineStageKeys.LegacyActions.TryGetValue(key, out var renamed) ? Actions.FirstOrDefault(a => a.Key == renamed) : null);
 
     public PipelineStage Stage(string key) =>
-        Stages.FirstOrDefault(s => s.Key == key) ?? throw new DomainException($"The pipeline has no stage '{key}'.");
+        Stages.FirstOrDefault(s => s.Key == key) ?? throw new DomainException(Texts.T("The pipeline has no stage '{0}'.", key));
 
     public PipelineStage? FindStage(string key) => Stages.FirstOrDefault(s => s.Key == key);
 
     public PipelineAction Action(string key) =>
-        FindAction(key) ?? throw new DomainException($"The pipeline has no action '{key}'.");
+        FindAction(key) ?? throw new DomainException(Texts.T("The pipeline has no action '{0}'.", key));
 
     /// <summary>The stages of a kind (the first is used where Content picks one itself: the migration, the Desk's publish).</summary>
     public IEnumerable<PipelineStage> OfKind(StageKind kind) => Stages.Where(s => s.Kind == kind);
@@ -118,31 +119,31 @@ public sealed record PipelineDefinition(string Key, string StartStage, IReadOnly
     public void Validate()
     {
         RequireKey(Key, "pipeline");
-        if (Stages is not { Count: > 0 and <= MaxStages }) throw new DomainException($"A pipeline has 1 to {MaxStages} stages.");
-        if (Actions is not { Count: > 0 and <= MaxActions }) throw new DomainException($"A pipeline has 1 to {MaxActions} actions.");
+        if (Stages is not { Count: > 0 and <= MaxStages }) throw new DomainException(Texts.T("A pipeline has 1 to {0} stages.", MaxStages));
+        if (Actions is not { Count: > 0 and <= MaxActions }) throw new DomainException(Texts.T("A pipeline has 1 to {0} actions.", MaxActions));
         var stages = new HashSet<string>(StringComparer.Ordinal);
         foreach (var stage in Stages)
         {
             RequireKey(stage?.Key, "stage");
-            if (!stages.Add(stage!.Key)) throw new DomainException($"Stage '{stage.Key}' is defined twice.");
-            if (!Enum.IsDefined(stage.Kind)) throw new DomainException($"Stage '{stage.Key}' has an unknown kind.");
+            if (!stages.Add(stage!.Key)) throw new DomainException(Texts.T("Stage '{0}' is defined twice.", stage.Key));
+            if (!Enum.IsDefined(stage.Kind)) throw new DomainException(Texts.T("Stage '{0}' has an unknown kind.", stage.Key));
             RequireWho(stage.Editors, $"stage '{stage.Key}' (editors)");
         }
         foreach (var stage in Stages.Where(s => s.OnEdit is not null))
-            if (!stages.Contains(stage.OnEdit!)) throw new DomainException($"Stage '{stage.Key}' moves edits to unknown stage '{stage.OnEdit}'.");
-        if (FindStage(StartStage)?.Kind != StageKind.Work) throw new DomainException("The start stage must be a work stage.");
-        if (!Stages.Any(s => s.Kind == StageKind.Accepted)) throw new DomainException("A pipeline needs an accepted stage.");
+            if (!stages.Contains(stage.OnEdit!)) throw new DomainException(Texts.T("Stage '{0}' moves edits to unknown stage '{1}'.", stage.Key, stage.OnEdit));
+        if (FindStage(StartStage)?.Kind != StageKind.Work) throw new DomainException(Texts.T("The start stage must be a work stage."));
+        if (!Stages.Any(s => s.Kind == StageKind.Accepted)) throw new DomainException(Texts.T("A pipeline needs an accepted stage."));
 
         var actions = new HashSet<string>(StringComparer.Ordinal);
         foreach (var action in Actions)
         {
             RequireKey(action?.Key, "action");
-            if (!actions.Add(action!.Key)) throw new DomainException($"Action '{action.Key}' is defined twice.");
+            if (!actions.Add(action!.Key)) throw new DomainException(Texts.T("Action '{0}' is defined twice.", action.Key));
             if (action.From is not { Count: > 0 } || action.From.Any(f => !stages.Contains(f)))
-                throw new DomainException($"Action '{action.Key}' starts from an unknown stage.");
-            if (!stages.Contains(action.To)) throw new DomainException($"Action '{action.Key}' leads to unknown stage '{action.To}'.");
+                throw new DomainException(Texts.T("Action '{0}' starts from an unknown stage.", action.Key));
+            if (!stages.Contains(action.To)) throw new DomainException(Texts.T("Action '{0}' leads to unknown stage '{1}'.", action.Key, action.To));
             if (action.Pins != (Stage(action.To).Kind == StageKind.Accepted))
-                throw new DomainException($"Action '{action.Key}': exactly the actions that lead to an accepted stage pin the revision.");
+                throw new DomainException(Texts.T("Action '{0}': exactly the actions that lead to an accepted stage pin the revision.", action.Key));
             RequireWho(action.Who, $"action '{action.Key}'");
         }
     }
@@ -150,12 +151,12 @@ public sealed record PipelineDefinition(string Key, string StartStage, IReadOnly
     private static void RequireKey(string? key, string what)
     {
         if (string.IsNullOrWhiteSpace(key) || key.Length > MaxKeyLength || key.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.')))
-            throw new DomainException($"A {what} key is letters, digits, '-', '_' or '.' (at most {MaxKeyLength}).");
+            throw new DomainException(Texts.T("A {0} key is letters, digits, '-', '_' or '.' (at most {1}).", what, MaxKeyLength));
     }
 
     private static void RequireWho(IReadOnlyList<string>? who, string what)
     {
         if (who is not { Count: > 0 } || who.Any(string.IsNullOrWhiteSpace))
-            throw new DomainException($"The pipeline must say who may act in {what}.");
+            throw new DomainException(Texts.T("The pipeline must say who may act in {0}.", what));
     }
 }

@@ -589,10 +589,13 @@ them; once the run is over the post is operated by hand again. Each press (and s
   each nested node.
 - A post's approve, schedule and publish first run `validate` on the whole post (its working document). A legacy
   title-and-body root has its contents checked one by one.
-- Problems: **422**, problem details with `problems: [{ path, message, nodeId }]`. Nothing changes, but the refusal is
-  recorded: the feed row `content.validation-failed` and the event `content.validation-failed.v1`.
+- Problems: **422**, problem details with `problems: [{ path, message, nodeId, code, args }]`. Nothing changes, but the
+  refusal is recorded: the feed row `content.validation-failed` and the event `content.validation-failed.v1`.
+  `code` and `args` are DynamicFields' issue code and its values (its `docs/issue-codes.md`), null from an older
+  DynamicFields; `message` is in the caller's language.
 - DynamicFields can't be reached, or refuses the call: **503**, and the step waits (it never passes unchecked).
-- The calls go through the gateway (`Content:ApiBaseUrl`) with the caller's token and tenant, so the caller needs
+- The calls go through the gateway (`Content:ApiBaseUrl`) with the caller's token, tenant and language
+  (`Accept-Language`, so DynamicFields answers in it), so the caller needs
   `dynamicfields.read`. An unpublished field version (`validate-node` answers 404) is a problem at `/field`.
 
 **Integration events** (source `content`; records in `Content.Contracts`, `ContentEventTypes`). All are written to the
@@ -885,6 +888,18 @@ The page speaks the panel's page-context contract (Module.Seo `docs/panel.md`, "
 | `seo.saved` | panel → page | The page reads the post again |
 
 The keys are cleared when the page goes. Without Module.Seo nobody reads them, and the page works as before.
+
+## Messages in the caller's language
+
+Refusals (problem details' `detail`, the 409 of a domain rule, the messages of a 400 or 422) are written in the request's
+language, as the platform sets it from `Accept-Language` (Arabic by default, else English). The English text is the key
+and the Arabic is in `src/WebApi.Modules.Content.Core/i18n/ar.json`; `Texts.T` picks it. A unit test (`TextsTests`) finds
+every `Texts.T("…")` in the code and fails when one has no Arabic, or other placeholders than the English.
+
+- DynamicFields' problems keep their `code` and `args`, and Content asks DynamicFields in the caller's language.
+- The feed row and the `content.validation-failed.v1` event keep the text in the language of the request that was refused.
+- Words put into a sentence as values (a state, a step such as `approve`) stay as the code names them.
+- The workflow engine's own command checks (`WorkflowCommands.Shape`) are for the engine, not people, and stay English.
 
 ## Branches
 

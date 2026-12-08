@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using soft.square.net.WebApi.Modules.Content.Core.Common;
 
 namespace soft.square.net.WebApi.Modules.Content.Core.WorkflowAggregate;
@@ -22,7 +23,7 @@ public sealed class SectionProcessingTime : AggregateRoot<int>, ITenantOwned
         var time = new SectionProcessingTime
         {
             PressId = Slugs.Require(pressId, "press"),
-            UnitId = unitId != Guid.Empty ? unitId : throw new DomainException("A section's processing time needs a unit.")
+            UnitId = unitId != Guid.Empty ? unitId : throw new DomainException(Texts.T("A section's processing time needs a unit."))
         };
         time.Set(minutes, by, now);
         return time;

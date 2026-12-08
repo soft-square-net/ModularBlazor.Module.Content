@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using System.Linq.Expressions;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 
@@ -14,12 +15,12 @@ public sealed class PostAccess(IAccessScopes access, TimeProvider clock)
     public DateTimeOffset Now => clock.GetUtcNow();
 
     /// <summary>The caller's user id. Every Post endpoint but the public permalink requires a signed-in caller.</summary>
-    public string Me => access.UserId ?? throw new ContentAccessDeniedException("Sign in first.");
+    public string Me => access.UserId ?? throw new ContentAccessDeniedException(Texts.T("Sign in first."));
 
     public async Task<Result> RequireAsync(string permission, IReadOnlyCollection<string> scopes, string what, CancellationToken ct) =>
         await access.HasPermissionAsync(permission, scopes, ct)
             ? Result.Success()
-            : Result.Forbidden($"You may not {what} ({permission}).");
+            : Result.Forbidden(Texts.T("You may not {0} ({1}).", what, permission));
 
     /// <summary>Whether the caller holds the permission on these scopes now.</summary>
     public Task<bool> HasAsync(string permission, IReadOnlyCollection<string> scopes, CancellationToken ct) =>
@@ -63,7 +64,7 @@ public sealed class PostAccess(IAccessScopes access, TimeProvider clock)
         if (!desk.IsSuccess) return desk;
         if ((post.OwnerId == Me || post.ReviewerId == Me)
             && !await access.HasPermissionAsync(ContentPermissions.Editor, [.. post.CategoryKeys.Select(AccessScope.Category)], ct))
-            return Result.Forbidden("You wrote or reviewed this Post: publishing it yourself needs the standing editor right on its category.");
+            return Result.Forbidden(Texts.T("You wrote or reviewed this Post: publishing it yourself needs the standing editor right on its category."));
         return Result.Success();
     }
 

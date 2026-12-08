@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using System.Globalization;
 using Microsoft.Extensions.Logging;
 using soft.square.net.DynamicFields.Rendering.Catalog;
@@ -91,7 +92,7 @@ public static class RevisionNames
             Published or "live" => ((int?)null, Published),
             Accepted => ((int?)null, Accepted),
             _ => Result<(int?, string)>.Invalid(new ValidationError("revision",
-                $"'{side}' is no revision: a revision number, '{Working}', '{Published}' or '{Accepted}'."))
+                Texts.T("'{0}' is no revision: a revision number, '{1}', '{2}' or '{3}'.", side, Working, Published, Accepted)))
         };
     }
 }
@@ -105,7 +106,7 @@ public sealed class ListContentRevisionsHandler(IReadRepository<ContentItem> rea
     public async ValueTask<Result<ContentRevisionList>> Handle(ListContentRevisionsQuery query, CancellationToken ct)
     {
         var content = await reader.FirstOrDefaultAsync(new ContentDetailSpec(query.Id), ct);
-        if (content is null || !await access.SeesAsync(content, ct)) return Result<ContentRevisionList>.NotFound($"Content {query.Id} was not found.");
+        if (content is null || !await access.SeesAsync(content, ct)) return Result<ContentRevisionList>.NotFound(Texts.T("Content {0} was not found.", query.Id));
         var posts = await store.PostsUsingAsync(content.Id, ct);
         var history = content.History.OrderBy(h => h.At).ThenBy(h => h.Id).ToList();
         var entries = content.Revisions.OrderByDescending(r => r.Revision).Select(r => new ContentRevisionEntry(
@@ -134,7 +135,7 @@ public sealed class DiffContentRevisionsHandler(IReadRepository<ContentItem> rea
     public async ValueTask<Result<RevisionDiff>> Handle(DiffContentRevisionsQuery query, CancellationToken ct)
     {
         var content = await reader.FirstOrDefaultAsync(new ContentDetailSpec(query.Id), ct);
-        if (content is null || !await access.SeesAsync(content, ct)) return Result<RevisionDiff>.NotFound($"Content {query.Id} was not found.");
+        if (content is null || !await access.SeesAsync(content, ct)) return Result<RevisionDiff>.NotFound(Texts.T("Content {0} was not found.", query.Id));
         var fallback = content.AcceptedRevision is { } accepted && accepted != content.Revision
             ? RevisionNames.Accepted
             : Math.Max(1, content.Revision - 1).ToString(CultureInfo.InvariantCulture);
@@ -160,10 +161,10 @@ public sealed class DiffContentRevisionsHandler(IReadRepository<ContentItem> rea
         };
         if (number is null)
             return Result<(RevisionSide, PostNode)>.Invalid(new ValidationError("revision", parsed.Value.Label == RevisionNames.Accepted
-                ? "This content has no accepted revision yet." : "A content has no published side: name a revision of it."));
+                ? Texts.T("This content has no accepted revision yet.") : Texts.T("A content has no published side: name a revision of it.")));
         var revision = content.Revisions.FirstOrDefault(r => r.Revision == number);
         var node = revision?.Node ?? await store.RevisionAsync(content.Id, number.Value, ct);
-        if (node is null) return Result<(RevisionSide, PostNode)>.NotFound($"Content {content.Id} has no revision {number}.");
+        if (node is null) return Result<(RevisionSide, PostNode)>.NotFound(Texts.T("Content {0} has no revision {1}.", content.Id, number));
         var stage = revision is null ? null : content.History.OrderBy(h => h.At).ThenBy(h => h.Id).LastOrDefault(h => h.At <= revision.At)?.Stage;
         return (new RevisionSide(number, parsed.Value.Label, revision?.By, revision?.At, stage, node.SchemaId, node.SchemaVersion), node);
     }
@@ -178,7 +179,7 @@ public sealed class ListPostRevisionsHandler(IReadRepository<Post> reader, ICont
     public async ValueTask<Result<PostRevisionList>> Handle(ListPostRevisionsQuery query, CancellationToken ct)
     {
         var post = await reader.FirstOrDefaultAsync(new PostByIdReadSpec(query.Id), ct);
-        if (post is null || !await details.SeesAsync(post, ct)) return Result<PostRevisionList>.NotFound($"Post {query.Id} was not found.");
+        if (post is null || !await details.SeesAsync(post, ct)) return Result<PostRevisionList>.NotFound(Texts.T("Post {0} was not found.", query.Id));
         var revisions = await store.PostRevisionsAsync(post.Id, ct);
         var latest = revisions.Where(r => r.Kind == PostRevision.Working).Select(r => (int?)r.Revision).Max();
         var live = post.State == PostState.Published ? post.PublishedRevision : null;
@@ -202,7 +203,7 @@ public sealed class DiffPostRevisionsHandler(IReadRepository<Post> reader, ICont
     public async ValueTask<Result<RevisionDiff>> Handle(DiffPostRevisionsQuery query, CancellationToken ct)
     {
         var post = await reader.FirstOrDefaultAsync(new PostWithContentsReadSpec(query.Id), ct);
-        if (post is null || !await details.SeesAsync(post, ct)) return Result<RevisionDiff>.NotFound($"Post {query.Id} was not found.");
+        if (post is null || !await details.SeesAsync(post, ct)) return Result<RevisionDiff>.NotFound(Texts.T("Post {0} was not found.", query.Id));
         var fallback = post.PublishedDocumentJson is not null ? RevisionNames.Published
             : post.Revision > 1 ? (post.Revision - 1).ToString(CultureInfo.InvariantCulture) : RevisionNames.Working;
         var from = await SideAsync(store, post, query.From, fallback, ct);
@@ -233,17 +234,17 @@ public sealed class DiffPostRevisionsHandler(IReadRepository<Post> reader, ICont
                     working, []);
             case RevisionNames.Published:
                 if (post.PublishedDocumentJson is null)
-                    return Result<(RevisionSide, PostDocument, IReadOnlyList<Guid>)>.Invalid(new ValidationError("revision", "This post was never published."));
+                    return Result<(RevisionSide, PostDocument, IReadOnlyList<Guid>)>.Invalid(new ValidationError("revision", Texts.T("This post was never published.")));
                 var live = PostDetails.ReadDocument(post.PublishedDocumentJson, post.PublishedTitle ?? post.Title, post.PublishedBody ?? "",
                     "The published document is not valid.");
                 return (new RevisionSide(post.PublishedRevision, RevisionNames.Published, post.PublishedBy, post.PublishedAt, post.State.ToString(),
                     live.SchemaId, live.SchemaVersion), live, [.. post.PublishedPins.Select(p => p.ContentId)]);
             case RevisionNames.Accepted:
                 return Result<(RevisionSide, PostDocument, IReadOnlyList<Guid>)>.Invalid(new ValidationError("revision",
-                    "A post has no accepted side: name a revision, 'working' or 'published'."));
+                    Texts.T("A post has no accepted side: name a revision, 'working' or 'published'.")));
         }
         var revision = await store.PostRevisionAsync(post.Id, parsed.Value.Number!.Value, ct);
-        if (revision is null) return Result<(RevisionSide, PostDocument, IReadOnlyList<Guid>)>.NotFound($"Post {post.Id} has no revision {parsed.Value.Number}.");
+        if (revision is null) return Result<(RevisionSide, PostDocument, IReadOnlyList<Guid>)>.NotFound(Texts.T("Post {0} has no revision {1}.", post.Id, parsed.Value.Number));
         var document = revision.Document;
         return (new RevisionSide(revision.Revision, "revision", revision.By, revision.At, revision.State.ToString(), document.SchemaId, document.SchemaVersion),
             document, [.. (revision.Contents ?? []).Select(c => c.ContentId)]);
@@ -265,7 +266,7 @@ public sealed class PostRevisionTreeHandler(IReadRepository<Post> reader, IConte
     public async ValueTask<Result<RevisionTree>> Handle(PostRevisionTreeQuery query, CancellationToken ct)
     {
         var post = await reader.FirstOrDefaultAsync(new PostWithContentsReadSpec(query.Id), ct);
-        if (post is null || !await details.SeesAsync(post, ct)) return Result<RevisionTree>.NotFound($"Post {query.Id} was not found.");
+        if (post is null || !await details.SeesAsync(post, ct)) return Result<RevisionTree>.NotFound(Texts.T("Post {0} was not found.", query.Id));
         var side = await DiffPostRevisionsHandler.SideAsync(store, post, query.Side, RevisionNames.Working, ct);
         if (!side.IsSuccess) return side.As<RevisionTree>();
         return new RevisionTree(side.Value.Side, RevisionDiffer.RootOf(side.Value.Document, post.PostKind));

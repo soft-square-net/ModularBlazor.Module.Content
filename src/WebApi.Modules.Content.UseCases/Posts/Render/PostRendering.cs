@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using Microsoft.Extensions.DependencyInjection;
 using System.Globalization;
 using System.Text.Json;
@@ -33,12 +34,12 @@ public sealed record PostRenderAsk(string? Display, string? Device, string? Cult
     {
         var display = string.IsNullOrWhiteSpace(Display) ? DefaultDisplay : Display.Trim();
         if (display.Length > MaxDisplayLength || !display.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '-' or '.' or '_'))
-            return Result.Invalid(new ValidationError(nameof(Display), "A display key is lowercase letters, digits, '-', '_' and '.'."));
+            return Result.Invalid(new ValidationError(nameof(Display), Texts.T("A display key is lowercase letters, digits, '-', '_' and '.'.")));
         var device = RenderDevice.Default;
         if (!string.IsNullOrWhiteSpace(Device) && !Enum.TryParse(Device.Trim(), ignoreCase: true, out device))
-            return Result.Invalid(new ValidationError(nameof(Device), "The device is default, mobile, tablet, desktop or amp."));
+            return Result.Invalid(new ValidationError(nameof(Device), Texts.T("The device is default, mobile, tablet, desktop or amp.")));
         if (!string.IsNullOrWhiteSpace(Culture) && !PostTranslationRules.IsLanguage(Culture.Trim()))
-            return Result.Invalid(new ValidationError(nameof(Culture), "The culture is a language tag such as ar, en or en-GB."));
+            return Result.Invalid(new ValidationError(nameof(Culture), Texts.T("The culture is a language tag such as ar, en or en-GB.")));
         return (display, device);
     }
 }
@@ -101,7 +102,7 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
         // Drafts only ever for a working copy, which is never cached.
         var draftDisplays = drafts && working ? new DraftDisplays(catalogs) : null;
         if (document.SchemaId == PostDocument.LegacySchemaId)
-            return Result.Invalid(new ValidationError("PostKind", "This post has no kind of DynamicFields to render it with; give it one first."));
+            return Result.Invalid(new ValidationError("PostKind", Texts.T("This post has no kind of DynamicFields to render it with; give it one first.")));
 
         var o = options.Value.Render;
         var original = SitePaths.Original(post, document);
@@ -120,16 +121,16 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
                                       || (e is TaskCanceledException && !ct.IsCancellationRequested))
         {
             log.LogWarning(e, "DynamicFields did not answer for the render of post {Post}", post.Id);
-            return Cached(key, working, post.Id) is { } cached ? cached : Result<RenderedPost>.Unavailable("DynamicFields could not be reached to render the post.");
+            return Cached(key, working, post.Id) is { } cached ? cached : Result<RenderedPost>.Unavailable(Texts.T("DynamicFields could not be reached to render the post."));
         }
         if (catalog.Field(content.Field, content.FieldVersion) is not { } rootField)
             return Cached(key, working, post.Id) is { } cached ? cached
-                : Result<RenderedPost>.Unavailable($"DynamicFields gave no field {content.Field} version {content.FieldVersion} to render the post with"
-                    + (anonymous ? " (a public render needs Content's service client, Content:Render:Service*)." : "."));
+                : Result<RenderedPost>.Unavailable(Texts.T("DynamicFields gave no field {0} version {1} to render the post with", content.Field, content.FieldVersion)
+                    + (anonymous ? Texts.T(" (a public render needs Content's service client, Content:Render:Service*).") : "."));
         // A display the post's kind does not have (the tenant's, a draft when asked, or a starter that fits) is not found:
         // the starter layout stands in only for the default page, so a format a reader asks for is never a generic page.
         if (!HasDisplay(catalog, rootField, content.FieldVersion, ask.Display))
-            return Result<RenderedPost>.NotFound($"{content.Field} has no display '{ask.Display}'.");
+            return Result<RenderedPost>.NotFound(Texts.T("{0} has no display '{1}'.", content.Field, ask.Display));
         content = WithPlainBody(content, rootField, plainBody);
         // A live post's empty caption, alt or credit is Media's, pinned at publish (MD2); a working copy has no pins.
         content = PublishedAssetTexts.Resolve(content, catalog, culture);
