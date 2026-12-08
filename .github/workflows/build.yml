@@ -30,6 +30,8 @@ jobs:
       - name: Build
         run: dotnet build ModularBlazor.Module.Content.slnx -c Release
 
+      # Every test project in the solution: unit, integration, migration, and the client module's bUnit component tests
+      # (tests/Module.Content.ComponentTests: the post page, the root values dialog, refusals in English and Arabic).
       - name: Test
         run: dotnet test ModularBlazor.Module.Content.slnx -c Release --no-build
 
