@@ -117,7 +117,10 @@ public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<Co
             null, null)
         : new(link.ContentId, link.Order, link.Required, link.PinnedRevision, c.NodeId, c.FieldKey, c.FieldVersion, c.Stage, c.SectionId,
             c.AssigneeId, c.Revision, c.AcceptedRevision, c.ReviewNote, c.Version, c.IsArchived,
-            link.PinnedRevision is { } pinned && c.AcceptedRevision is { } accepted && accepted > pinned, c.UnitId, c.Title, c.DueAt, held);
+            link.PinnedRevision is { } pinned && c.AcceptedRevision is { } accepted && accepted > pinned, c.UnitId, c.Title, c.DueAt, held)
+        {
+            Summary = BlockSummaries.Of(c.FieldKey, c.Node)
+        };
 
     private PostDetail ToDetail(Post a, IReadOnlyDictionary<Guid, ContentItem> items, IReadOnlyDictionary<Guid, ContentLockDto> held,
         string? urlPrefix, PostActions actions) => new(a.Id, a.PostKind, a.PressId, a.PrimaryCategoryId, a.Title, a.Body, a.OwnerId, a.State, a.Version,

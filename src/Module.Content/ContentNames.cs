@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace soft.square.net.Module.Content;
 
 /// <summary>
@@ -20,8 +22,52 @@ public static class ContentNames
     [
         ("block.heading", "Heading"), ("block.text", "Text"), ("block.paragraph", "Paragraph"), ("block.quote", "Quote"),
         ("block.image", "Image"), ("block.video", "Video"), ("block.audio", "Audio"), ("block.gallery", "Gallery"),
-        ("block.embed", "Embed")
+        ("block.embed", "Embed"), ("block.factbox", "Factbox"), ("block.correction", "Correction")
     ];
+
+    /// <summary>The English label of each kind a correction note can be of (DynamicFields' Choice options).</summary>
+    public static readonly IReadOnlyList<(string Key, string Label)> CorrectionKinds =
+        [("correction", "Correction"), ("update", "Update"), ("clarification", "Clarification")];
+
+    /// <summary>
+    /// What a list shows of a factbox or a correction beside its title, from the API's summary of it (proposal #20):
+    /// a factbox's count of facts (<c>Facts: 3</c>), a correction's kind and date (<c>Update · 8 December 2026</c>), in the
+    /// UI language (<paramref name="format"/>: an English template with <c>{0}</c> to the UI language, filled). Null for
+    /// any other block, and when nothing is known yet (a correction without kind or date).
+    /// </summary>
+    public static string? Summary(string? block, string? kind, string? date, int? count, Func<string, string> translate,
+        Func<string, object, string> format, CultureInfo culture)
+    {
+        switch (block)
+        {
+            case "factbox":
+                return format("Facts: {0}", (count ?? 0).ToString(culture));
+            case "correction":
+                var label = CorrectionKinds.FirstOrDefault(k => k.Key == kind).Label is { } english ? translate(english) : null;
+                var day = Day(date, culture);
+                return label is null && day is null ? null : string.Join(" · ", new[] { label, day }.Where(p => p is not null));
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// A <c>yyyy-MM-dd</c> date as the UI language writes a day (<c>8 December 2026</c>, <c>8 ديسمبر 2026</c>), on the
+    /// Gregorian calendar whatever the culture's own; as stored when it is not such a date.
+    /// </summary>
+    public static string? Day(string? date, CultureInfo culture)
+    {
+        if (string.IsNullOrWhiteSpace(date)) return null;
+        if (!DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)) return date;
+        var writing = culture;
+        if (culture.DateTimeFormat.Calendar is not GregorianCalendar)
+        {
+            writing = (CultureInfo)culture.Clone();
+            try { writing.DateTimeFormat.Calendar = new GregorianCalendar(); }
+            catch (ArgumentOutOfRangeException) { return date; }
+        }
+        return day.ToString("d MMMM yyyy", writing);
+    }
 
     /// <summary>A block's label, by the same rule as <see cref="Kind"/>.</summary>
     public static string Block(string key, string? title, Func<string, string> translate) =>

@@ -575,6 +575,7 @@
   {
     <a href="contents/items/@item.ContentId"><strong dir="auto">@ItemTitle(item)</strong></a>
     <span class="ct-chip">@StageName(item.Stage)</span>
+    @if (BlockSummaryText(item.Summary) is { } summary) { <span class="ct-muted ct-block-summary" dir="auto">@summary</span> }
     <span class="ct-muted">@BlockName(item.FieldKey, null) · @(item.AssigneeId is { } who ? L["Assignee: {0}", Person(who)] : L["not assigned"])</span>
     @if (item.Archived) { <span class="ct-chip">@L["Archived"]</span> }
   };
