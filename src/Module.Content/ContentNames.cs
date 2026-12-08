@@ -83,7 +83,9 @@ public static class ContentNames
         // Contents (ContentItem)
         "migrated", "locked", "unlocked", "deadline set", "archived",
         // Revisions (a restore, and the first revision of a post kept before revisions existed)
-        "restored", "baseline"
+        "restored", "baseline",
+        // Field-version migrations (proposal #22): a post's revision of before, and the change of a post or a content
+        "before migration", "values migrated"
     };
 
     /// <summary>The history action <c>publish checks overridden</c> (Content's <c>Post.ChecksOverriddenAction</c>).</summary>

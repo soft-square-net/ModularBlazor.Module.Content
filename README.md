@@ -11,6 +11,8 @@ A post is a document composed of **shared contents** that sections work on and t
 stored as data; see [docs/shared-contents.md](docs/shared-contents.md).
 Every change of a content's values and of a post's root is kept as a revision; any two can be compared by node and value,
 and restored as a new revision: see [docs/revisions.md](docs/revisions.md).
+When a field gets a new version with a migration spec in DynamicFields, the tenant's stored values move to it with a
+dry run first and a revision per change: see [docs/field-migrations.md](docs/field-migrations.md).
 
 ## Layout
 

@@ -89,6 +89,9 @@ public static class InfrastructureServiceExtensions
         services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Lists.IListSubjects, GatewayListSubjects>();
         // The body migration (POST /body-migration), on the tenant's database.
         services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Body.IBodyMigration, Data.TenantBodyMigration>();
+        // Field-version migrations (proposal #22): the specs from DynamicFields, the runs on the tenant's database.
+        services.AddHttpClient<IFieldVersionSource, DynamicFieldsFieldVersions>(client => client.Timeout = TimeSpan.FromSeconds(30));
+        services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Fields.IFieldMigrations, Data.TenantFieldMigrations>();
         return services;
     }
 }

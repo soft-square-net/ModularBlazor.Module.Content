@@ -254,5 +254,10 @@
   "{0} required contents of this Post are not accepted yet.": "{0} من المحتويات المطلوبة لهذا المنشور لم تُقبل بعد.",
   "DynamicFields found the content invalid.": "وجد DynamicFields المحتوى غير صالح.",
   "Field '{0}' version {1} is not published.": "الإصدار {1} من الحقل «{0}» غير منشور.",
-  "Invalid.": "غير صالح."
+  "Invalid.": "غير صالح.",
+  "Field migrations need content.manage for the whole tenant.": "ترحيل الحقول يحتاج إلى صلاحية content.manage على المستأجر كله.",
+  "No post or content of this tenant is made with field '{0}'.": "لا يوجد منشور ولا محتوى لدى هذا المستأجر مصنوع بالحقل «{0}».",
+  "The field's versions could not be read from DynamicFields: {0}": "تعذّرت قراءة إصدارات الحقل من DynamicFields: {0}",
+  "This version wraps children in a new node: the body migration moves these values.": "هذا الإصدار يضمّ العناصر الأبناء في عقدة جديدة: ترحيل المتن هو الذي ينقل هذه القيم.",
+  "DynamicFields found the migration spec invalid.": "وجدت DynamicFields مواصفة الترحيل غير صالحة."
 }

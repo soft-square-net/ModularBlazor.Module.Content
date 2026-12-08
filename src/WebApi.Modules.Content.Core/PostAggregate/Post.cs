@@ -494,6 +494,37 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         }
     }
 
+    /// <summary>The history action and revision action of a field-version migration (<see cref="MigrateFields"/>).</summary>
+    public const string FieldsMigratedAction = "values migrated";
+
+    /// <summary>
+    /// A field-version migration (proposal #22) moved values of the working document to newer versions of their fields:
+    /// <paramref name="working"/> is the migrated document and <paramref name="translations"/> the working translations
+    /// with their keys moved the same way. Two working revisions are stored: the state before (<see cref="BeforeMigrationAction"/>,
+    /// so it can be restored; a revision key covers the root and the shape only, and a migration may change a content's
+    /// values alone) and the migrated one. The version counts up, so an editor still holding the old values cannot save
+    /// them over the migrated ones. The live version, the state, the schedule and the feed do not change: readers get the
+    /// migrated values with the next publication.
+    /// </summary>
+    public void MigrateFields(PostDocument working, IReadOnlyList<PostTranslation> translations, string detail, DateTimeOffset now)
+    {
+        const string actor = "system";
+        var before = ReadDocument();
+        _revisions.Add(new PostRevision(++Revision, PostRevision.Working, actor, BeforeMigrationAction, State, UpdatedAt, Title, before,
+            ContentsSnapshot(), null));
+        TranslationsJson = JsonSerializer.Serialize(translations, PostJson.Options);
+        SetDocument(working);
+        Version++;
+        UpdatedAt = now;
+        Record(actor, FieldsMigratedAction, now, detail.Length > MaxHistoryDetail ? detail[..MaxHistoryDetail] : detail);
+        RevisionKey = PostRevision.KeyOf(Title, working);
+        _revisions.Add(new PostRevision(++Revision, PostRevision.Working, actor, FieldsMigratedAction, State, now, Title, ReadDocument(),
+            ContentsSnapshot(), null));
+    }
+
+    /// <summary>The action of the revision a field-version migration keeps of the state before it.</summary>
+    public const string BeforeMigrationAction = "before migration";
+
     /// <summary>For the migration's tests and fixtures: marks a post as stored before the split.</summary>
     public void MarkUnsplit() => ContentsSplit = false;
 

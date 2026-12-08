@@ -188,6 +188,25 @@ public sealed class ContentItem : AggregateRoot<Guid>, ITenantOwned
     }
 
     /// <summary>
+    /// A field-version migration (proposal #22) moved its values to newer versions of their fields: a new revision, which
+    /// is also the accepted one when the revision before was (the values mean the same; a pinned post keeps its pin). The
+    /// stage, the lock and the feed do not change. False when the values are already these.
+    /// </summary>
+    public bool MigrateFields(PostNode values, string detail, DateTimeOffset now)
+    {
+        var node = values with { NodeId = NodeId };
+        if (JsonSerializer.Serialize(node, PostJson.Options) == ValuesJson) return false;
+        var accepted = AcceptedRevision == Revision;
+        SetValues("system", node, now);
+        if (accepted) AcceptedRevision = Revision;
+        UpdatedAt = now;
+        Version++;
+        Record("system", "values migrated", now, $"revision {Revision}: {detail}");
+        TakeEvents();
+        return true;
+    }
+
+    /// <summary>
     /// New values (a new revision), unless they are the same as now (false). In a stage with an <c>OnEdit</c> stage the content
     /// moves there (an accepted content goes back to the Desk; the accepted revision stays pinned until accepted again).
     /// Who may edit in the current stage is the caller's check (<see cref="PipelineStage.Editors"/>).
