@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 using soft.square.net.Content.Contracts;
+using soft.square.net.DynamicFields.Contracts;
 using soft.square.net.WebApi.Contracts.Tenancy;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases;
@@ -15,7 +16,8 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Http;
 /// <see cref="IContentValidator"/> over DynamicFields' API, through the gateway (<c>Content:ApiBaseUrl</c>):
 /// <c>POST /api/dynamicfields/content/validate-node</c> (<c>DynamicFields_ValidateNode</c>) and
 /// <c>POST /api/dynamicfields/content/validate</c> (<c>DynamicFields_ValidateContent</c>), both <c>dynamicfields.read</c>.
-/// The call carries the caller's access token and tenant. Nothing is cached: the answer depends on the values.
+/// The call carries the caller's access token and tenant. Nothing is cached: the answer depends on the values. The
+/// request and the report are DynamicFields' own wire types (soft.square.net.DynamicFields.Contracts).
 /// </summary>
 public sealed class DynamicFieldsContentValidator(HttpClient http, IHttpContextAccessor accessor, ITenantContext tenant,
     IOptions<ContentOptions> options) : IContentValidator
@@ -25,29 +27,20 @@ public sealed class DynamicFieldsContentValidator(HttpClient http, IHttpContextA
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    /// <summary>DynamicFields' <c>ContentNode</c>.</summary>
-    private sealed record NodeWire(string Field, int FieldVersion, JsonElement Content, JsonElement Style, IReadOnlyList<NodeWire>? Children,
-        string? NodeId);
-
-    /// <summary>DynamicFields' <c>ContentReport</c>.</summary>
-    private sealed record ReportWire(bool Valid, List<IssueWire>? Issues);
-
-    private sealed record IssueWire(string? Path, string? Message);
-
     public async Task<IReadOnlyList<ContentProblem>> ValidateNodeAsync(PostNode node, CancellationToken ct)
     {
-        var body = new { field = node.SchemaId, fieldVersion = node.SchemaVersion, content = node.Content, style = node.Style };
+        var body = new NodeValues(node.SchemaId, node.SchemaVersion, node.Content, node.Style);
         return await SendAsync(NodePath, body, notFound: $"Field '{node.SchemaId}' version {node.SchemaVersion} is not published.", ct);
     }
 
     public async Task<IReadOnlyList<ContentProblem>> ValidateTreeAsync(PostDocument document, CancellationToken ct)
     {
-        var root = new NodeWire(document.SchemaId, document.SchemaVersion, document.Content, document.Style,
+        var root = new ContentNode(document.SchemaId, document.SchemaVersion, document.Content, document.Style,
             [.. (document.Children ?? []).Select(Wire)], null);
-        return await SendAsync(TreePath + "?publish=true", new { root }, notFound: null, ct);
+        return await SendAsync(TreePath + "?publish=true", new ContentTree(root), notFound: null, ct);
     }
 
-    private static NodeWire Wire(PostNode node) =>
+    private static ContentNode Wire(PostNode node) =>
         new(node.SchemaId, node.SchemaVersion, node.Content, node.Style, [.. (node.Children ?? []).Select(Wire)], node.NodeId);
 
     private async Task<IReadOnlyList<ContentProblem>> SendAsync(string path, object body, string? notFound, CancellationToken ct)
@@ -68,8 +61,9 @@ public sealed class DynamicFieldsContentValidator(HttpClient http, IHttpContextA
             if (response.StatusCode == HttpStatusCode.NotFound && notFound is not null) return [new ContentProblem("/field", notFound, null)];
             if (!response.IsSuccessStatusCode)
                 throw new ContentValidatorUnavailableException($"DynamicFields answered {(int)response.StatusCode} {response.ReasonPhrase}");
-            var report = await response.Content.ReadFromJsonAsync<ReportWire>(Json, ct)
+            var report = await response.Content.ReadFromJsonAsync<ContentReport>(Json, ct)
                          ?? throw new ContentValidatorUnavailableException("DynamicFields sent no report");
+            // A report from an older server may leave the lists out.
             var issues = report.Issues ?? [];
             if (!report.Valid && issues.Count == 0) return [new ContentProblem("", "DynamicFields found the content invalid.", null)];
             return [.. issues.Select(i => new ContentProblem(i.Path ?? "", i.Message ?? "Invalid.", null))];

@@ -15,4 +15,9 @@
     <ProjectReference Include="..\WebApi.Modules.Content.UseCases\WebApi.Modules.Content.UseCases.csproj" />
   </ItemGroup>
 
+  <!-- DynamicFields' validate request and report types (Http/DynamicFieldsContentValidator), a private package. -->
+  <ItemGroup>
+    <PackageReference Include="soft.square.net.DynamicFields.Contracts" Version="$(DynamicFieldsContractsVersion)" />
+  </ItemGroup>
+
 </Project>
