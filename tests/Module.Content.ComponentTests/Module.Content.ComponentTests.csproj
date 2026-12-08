@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    bUnit tests of the Blazor client module (Module.Content): its pages rendered without a browser or a server. The
+    Content API, DynamicFields' edit-content dialog and the host's services are faked (ContentPageHost); the texts come
+    from the module's own i18n/{culture}.json, so the Arabic UI is the one users get.
+  -->
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <!-- The client SDK the host provides to client modules (the module's pages compile against it, never ship it). -->
+  <ItemGroup>
+    <PackageReference Include="soft.square.net.ModularBlazor.Abstractions" Version="$(ModularBlazorPlatformVersion)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="bunit" Version="2.15.2" />
+    <!-- What the host provides to the module at run time: IHttpClientFactory, IStringLocalizer<T>, and the
+         AccessTokenNotAvailableException the pages' base class catches. -->
+    <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Localization" Version="10.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Authentication" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Module.Content\Module.Content.csproj" />
+    <!-- The module references its API client without copying it (the host loads it as its own client module). -->
+    <ProjectReference Include="..\..\src\WebApi.Modules.Content.Client\WebApi.Modules.Content.Client.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Bunit" />
+  </ItemGroup>
+
+</Project>
