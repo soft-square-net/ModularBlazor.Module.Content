@@ -233,9 +233,21 @@ public abstract class ContentPageBase : ComponentBase
     /// <summary>
     /// What the edit-content dialog is opened with. <paramref name="PostId"/> and <paramref name="Culture"/> name the post
     /// the values belong to and the language edited, so the Keyword and Term pickers show that post's suggested concepts.
+    /// <paramref name="RichTextLevel"/> is what the rich text editor offers ("basic" or "full", the caller's right as the API
+    /// reports it); <paramref name="RichTextReadOnly"/> shows the rich text values without letting them change (no right).
     /// </summary>
     protected sealed record ValuesParameters(string Field, int Version, object Content, object Style, string? NodeId = null,
-        int? PostId = null, string? Culture = null);
+        int? PostId = null, string? Culture = null, string? RichTextLevel = null, bool? RichTextReadOnly = null)
+    {
+        /// <summary>The parameters with the caller's rich text right ("none", "basic" or "full"; anything else is none).</summary>
+        public ValuesParameters WithRichText(string? right) =>
+            (right ?? "").Trim().ToLowerInvariant() switch
+            {
+                "full" => this with { RichTextLevel = "full", RichTextReadOnly = null },
+                "basic" => this with { RichTextLevel = "basic", RichTextReadOnly = null },
+                _ => this with { RichTextLevel = null, RichTextReadOnly = true },
+            };
+    }
 
     /// <summary>What the edit-content dialog returns (the parts Content keeps).</summary>
     protected sealed record EditedValues(int Version, JsonElement Content, JsonElement Style);
