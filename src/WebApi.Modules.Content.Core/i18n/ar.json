@@ -267,5 +267,13 @@
   "it refused the caller.": "رفض الطالب.",
   "no server runs it.": "لا يشغّله أي خادم.",
   "it gave an answer that cannot be read.": "أعاد إجابة تتعذّر قراءتها.",
-  "there is no tenant to ask for.": "لا يوجد مستأجر يُسأل له."
+  "there is no tenant to ask for.": "لا يوجد مستأجر يُسأل له.",
+  "The publish checks stopped it.": "أوقفته فحوص النشر.",
+  "The content is not valid.": "المحتوى غير صالح.",
+  "The request is not valid.": "الطلب غير صالح.",
+  "You may not do this.": "لا يحق لك فعل هذا.",
+  "It was not found.": "لم يُعثر عليه.",
+  "It changed meanwhile.": "تغيّر في أثناء ذلك.",
+  "A service it needs is not available.": "خدمة يحتاجها غير متاحة.",
+  "Something went wrong on the server.": "حدث خطأ في الخادم."
 }

@@ -1,7 +1,11 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Ardalis.Result;
 using soft.square.net.WebApi.Modules.Content.Core;
+using soft.square.net.Content.Contracts;
+using soft.square.net.WebApi.Modules.Content.UseCases.Validation;
+using soft.square.net.WebApi.Modules.Content.Web.Extensions;
 
 namespace soft.square.net.WebApi.Modules.Content.UnitTests.Core;
 
@@ -35,6 +39,23 @@ public sealed partial class TextsTests
         In("ar", () => Texts.T("Post {0} was not found.", 7)).ShouldBe("لم يُعثر على المنشور 7.");
         In("en", () => Texts.T("Post {0} was not found.", 7)).ShouldBe("Post 7 was not found.");
         In("fr", () => Texts.T("Sign in first.")).ShouldBe("Sign in first.");
+    }
+
+    [Fact]
+    public void ProblemTitlesAreInTheRequestsLanguage()
+    {
+        In("ar", () => ProblemErrors.Invalid([new ContentProblem("/content/text", "Text is required.", "p1")]).ToProblem().ProblemDetails.Title)
+            .ShouldBe("المحتوى غير صالح.");
+        In("en", () => ProblemErrors.Invalid([new ContentProblem("/content/text", "Text is required.", "p1")]).ToProblem().ProblemDetails.Title)
+            .ShouldBe("The content is not valid.");
+        In("ar", () => Result.NotFound("Post 7 was not found.").ToProblem().ProblemDetails.Title).ShouldBe("لم يُعثر عليه.");
+        In("ar", () => Result.Forbidden().ToProblem().ProblemDetails.Title).ShouldBe("لا يحق لك فعل هذا.");
+        In("ar", () => Result.Conflict().ToProblem().ProblemDetails.Title).ShouldBe("تغيّر في أثناء ذلك.");
+        In("ar", () => Result.Invalid(new ValidationError("x", "y")).ToProblem().ProblemDetails.Title).ShouldBe("الطلب غير صالح.");
+        In("ar", () => Result.Unavailable().ToProblem().ProblemDetails.Title).ShouldBe("خدمة يحتاجها غير متاحة.");
+        In("ar", () => Result.Unauthorized().ToProblem().ProblemDetails.Title).ShouldBe("سجّل الدخول أولاً.");
+        In("ar", () => Result.Error().ToProblem().ProblemDetails.Title).ShouldBe("حدث خطأ في الخادم.");
+        In("en", () => Result.NotFound().ToProblem().ProblemDetails.Title).ShouldBe("It was not found.");
     }
 
     private static T In<T>(string culture, Func<T> run)

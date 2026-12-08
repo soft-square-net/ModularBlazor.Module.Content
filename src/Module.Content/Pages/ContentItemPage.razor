@@ -1,5 +1,6 @@
 @page "/contents/items/{Id:guid}"
 @inherits ContentPageBase
+@using System.Globalization
 @using System.Text.Json
 @using soft.square.net.ModularBlazor.Abstractions.Users
 
@@ -170,6 +171,10 @@
   private List<PressDto> _presses = [];
   private string? _note;
   private string? _assigneeId;
+  /// <summary>The values of the item's field version (labels, kinds, options); null until read, or when it cannot be.</summary>
+  private (string Key, int Version, IReadOnlyList<BlockKinds.Property>? Properties)? _field;
+  private IStringLocalizer? _fieldTexts;
+  private bool _fieldTextsTried;
 
   protected override async Task OnParametersSetAsync()
   {
@@ -192,6 +197,7 @@
       _presses = (await client.ListPressesAsync()).ToList();
       Show(await client.GetContentAsync(Id));
     });
+    await LoadFieldAsync();
     await LoadUnitNameAsync(_item?.UnitId);
   }
 
@@ -200,7 +206,16 @@
 
   /// <summary>Names for the item's user ids (assignee, creator, lock holder, history).</summary>
   private Task LoadPeopleAsync() => _item is not { } item ? Task.CompletedTask : LoadNamesAsync(
-    item.History.SelectMany(e => IdsIn(e.Detail).Prepend(e.ActedBy).Prepend(e.Actor)).Prepend(item.Lock?.HolderId).Prepend(item.CreatedBy).Prepend(item.AssigneeId));
+    item.History.SelectMany(e => IdsIn(e.Detail).Prepend(e.ActedBy).Prepend(e.Actor)).Prepend(item.Lock?.HolderId).Prepend(item.CreatedBy).Prepend(item.AssigneeId)
+      .Concat(UserIds(item)));
+
+  /// <summary>The member ids the item's User values hold, once its field is read.</summary>
+  private IEnumerable<string?> UserIds(ContentDetail item) =>
+    (FieldProperties(item) ?? []).Where(p => p.Kind == "User" && item.Values.Content.ValueKind == JsonValueKind.Object
+                                             && item.Values.Content.TryGetProperty(p.Key, out _))
+      .SelectMany(p => item.Values.Content.GetProperty(p.Key) is var v && v.ValueKind == JsonValueKind.Array
+        ? v.EnumerateArray().Select(i => i.ValueKind == JsonValueKind.String ? i.GetString() : null)
+        : [v.ValueKind == JsonValueKind.String ? v.GetString() : null]);
 
   private void Show(ContentDetail item)
   {
@@ -221,31 +236,63 @@
   private bool NeedsNote(string action) => _pipeline?.Actions.FirstOrDefault(a => a.Key == action)?.RequiresNote == true;
 
   /// <summary>
-  /// The node's values by name: texts as plain text (rich text's tags out), a list of texts (a factbox's facts) one after
-  /// the other, anything else as JSON.
+  /// The node's values under their field's labels, in the UI language, each as its kind reads (<see cref="NodeValues"/>);
+  /// under their keys when the field version could not be read.
   /// </summary>
   private List<(string Name, string Text)> ValueRows =>
-    _item is { Values.Content.ValueKind: JsonValueKind.Object } item
-      ? [.. item.Values.Content.EnumerateObject().Select(p => (p.Name, ValueText(p.Value)))]
+    _item is { } item
+      ? [.. NodeValues.Of(item.Values.Content, FieldProperties(item), FieldText, CultureInfo.CurrentUICulture, UserName)
+          .Select(r => (r.Name, r.Text))]
       : [];
 
-  private static string ValueText(JsonElement value) => value.ValueKind switch
-  {
-    JsonValueKind.String => PlainText(value.GetString()!),
-    JsonValueKind.Array when value.GetArrayLength() > 0 && value.EnumerateArray().All(i => i.ValueKind == JsonValueKind.String) =>
-      string.Join(" · ", value.EnumerateArray().Select(i => PlainText(i.GetString()!))),
-    _ => value.GetRawText()
-  };
+  private IReadOnlyList<BlockKinds.Property>? FieldProperties(ContentDetail item) =>
+    _field is { } field && field.Key == item.Values.SchemaId && field.Version == item.Values.SchemaVersion ? field.Properties : null;
 
-  /// <summary>Rich text as a reader sees it: block ends as spaces, tags out, entities decoded; plain text as it is.</summary>
-  public static string PlainText(string value)
+  /// <summary>
+  /// Reads the item's field version once per key and version, for its labels, kinds and options (the edit dialog reads it
+  /// too, with the same right). Not readable (no right, DynamicFields away): the values show under their keys.
+  /// </summary>
+  private async Task LoadFieldAsync()
   {
-    if (!System.Text.RegularExpressions.Regex.IsMatch(value, "<[A-Za-z/!][^>]*>")) return value;
-    var text = System.Text.RegularExpressions.Regex.Replace(value, @"<br\s*/?>|</(p|div|li|h[1-6]|blockquote)\s*>", " ",
-      System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-    text = System.Text.RegularExpressions.Regex.Replace(text, "<[A-Za-z/!][^>]*>", "");
-    return System.Text.RegularExpressions.Regex.Replace(System.Net.WebUtility.HtmlDecode(text), @"\s+", " ").Trim();
+    if (_item is not { Values: { SchemaId: { Length: > 0 } key, SchemaVersion: var version } }) return;
+    if (_field is { } known && known.Key == key && known.Version == version) return;
+    IReadOnlyList<BlockKinds.Property>? properties = null;
+    try { properties = (await ReadFieldAsync(key, version)).Properties; }
+    catch (AccessTokenNotAvailableException ex) { ex.Redirect(); }
+    catch (Exception ex) when (ex is HttpRequestException or JsonException or NotSupportedException or TaskCanceledException) { }
+    _field = (key, version, properties);
+    StateHasChanged();
   }
+
+  /// <summary>
+  /// A field's English text (a label, <c>option: {value}</c>) in the UI language: Content's own texts, else the ones
+  /// DynamicFields ships for its fields (the same words its edit dialog shows); null when neither has it.
+  /// </summary>
+  private string? FieldText(string english)
+  {
+    if (L[english] is { ResourceNotFound: false } own) return own.Value;
+    return FieldTexts?[english] is { ResourceNotFound: false } field ? field.Value : null;
+  }
+
+  /// <summary>DynamicFields' client texts, through the host's localizer factory; null when that module is not loaded.</summary>
+  private IStringLocalizer? FieldTexts
+  {
+    get
+    {
+      if (_fieldTextsTried) return _fieldTexts;
+      _fieldTextsTried = true;
+      try { _fieldTexts = Texts.Create("i18n", "soft.square.net.Module.DynamicFields"); }
+      catch (Exception ex) when (ex is System.IO.IOException or System.Reflection.ReflectionTypeLoadException or BadImageFormatException
+                                 or ArgumentException or InvalidOperationException) { _fieldTexts = null; }
+      return _fieldTexts;
+    }
+  }
+
+  /// <summary>A member's name for a User value, once the page has read it.</summary>
+  private string? UserName(string id) => PeopleIn(id) is var name && name != id ? name : null;
+
+  /// <summary>Rich text as a reader sees it (see <see cref="NodeValues.PlainText"/>).</summary>
+  public static string PlainText(string value) => NodeValues.PlainText(value);
 
   /// <summary>One step on the version on screen, then the item as the API returns it. A refusal keeps what was typed.</summary>
   private async Task<bool> StepAsync(Func<ContentClient, int, Task<ContentDetail>> step, string done)
