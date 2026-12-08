@@ -49,8 +49,11 @@ public sealed class FakeContentStore : IContentStore
     public Task<IReadOnlyList<Post>> PostsUsingAsync(Guid contentId, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<Post>>(Posts.Where(p => p.ContentLinks.Any(c => c.ContentId == contentId)).ToList());
 
+    /// <summary>When set, <see cref="PostIdsUsingAsync"/> throws it (a read that fails after the commit).</summary>
+    public Exception? PostIdsUsingFails { get; set; }
+
     public Task<IReadOnlyList<(Guid ContentId, int PostId)>> PostIdsUsingAsync(IReadOnlyCollection<Guid> contentIds, CancellationToken ct) =>
-        Task.FromResult<IReadOnlyList<(Guid ContentId, int PostId)>>(
+        PostIdsUsingFails is { } fails ? Task.FromException<IReadOnlyList<(Guid ContentId, int PostId)>>(fails) : Task.FromResult<IReadOnlyList<(Guid ContentId, int PostId)>>(
             Posts.SelectMany(p => p.ContentLinks.Where(c => contentIds.Contains(c.ContentId)).Select(c => (c.ContentId, p.Id))).Distinct().ToList());
 
     public Task<IReadOnlyCollection<string>?> PostScopesAsync(int postId, CancellationToken ct) =>

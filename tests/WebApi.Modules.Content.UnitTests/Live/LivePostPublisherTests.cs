@@ -137,6 +137,18 @@ public sealed class LivePostPublisherTests
     }
 
     [Fact]
+    public async Task WhenThePostsUsingAContentCannotBeReadThePostRowsAreStillSent()
+    {
+        StorePost(1, Guid.NewGuid());
+        _store.PostIdsUsingFails = new InvalidOperationException("Transaction is already completed.");
+
+        await Should.NotThrowAsync(() => Publisher(_live).CommittedAsync(
+            [Row(16, FeedEventTypes.ContentChanged, null, Guid.NewGuid()), Row(17, FeedEventTypes.PostChanged, 42)], Ct));
+
+        _live.Messages.ShouldHaveSingleItem().Topic.ShouldBe("content:post:42");
+    }
+
+    [Fact]
     public async Task TheResolverGivesThePostsPressAndCategory()
     {
         StorePost(5);

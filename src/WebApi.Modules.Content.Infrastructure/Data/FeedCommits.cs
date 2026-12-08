@@ -39,11 +39,26 @@ internal sealed class FeedCommits : DbTransactionInterceptor
         return _db.Database.CurrentTransaction is null ? FlushAsync(ct) : Task.CompletedTask;
     }
 
-    public override async Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData, CancellationToken ct = default) =>
+    // EF calls these from inside Commit, before it lets go of the transaction: the context's CurrentTransaction is still
+    // the committed one, so a query an observer makes (which posts use a content) would be enlisted in a finished
+    // transaction and fail ("Transaction is already completed"), losing the nudges. So the context is let go of it
+    // first (UseTransaction(null) only forgets it; EF's own clean-up after the commit then finds nothing to forget and
+    // still closes the connection it opened for the transaction).
+    public override async Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData, CancellationToken ct = default)
+    {
+        if (_written.Count == 0) return;
+        if (_db.Database.CurrentTransaction?.TransactionId == eventData.TransactionId)
+            await _db.Database.UseTransactionAsync(null, ct);
         await FlushAsync(ct);
+    }
 
-    public override void TransactionCommitted(DbTransaction transaction, TransactionEndEventData eventData) =>
+    public override void TransactionCommitted(DbTransaction transaction, TransactionEndEventData eventData)
+    {
+        if (_written.Count == 0) return;
+        if (_db.Database.CurrentTransaction?.TransactionId == eventData.TransactionId)
+            _db.Database.UseTransaction(null);
         FlushAsync(CancellationToken.None).GetAwaiter().GetResult();
+    }
 
     public override Task TransactionRolledBackAsync(DbTransaction transaction, TransactionEndEventData eventData, CancellationToken ct = default)
     {
