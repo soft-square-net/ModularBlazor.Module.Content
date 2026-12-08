@@ -3561,6 +3561,36 @@
           }
         }
       },
+      "BlockSummary": {
+        "required": [
+          "block"
+        ],
+        "type": "object",
+        "properties": {
+          "block": {
+            "type": "string"
+          },
+          "kind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "date": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "count": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "BodyMigrationReport": {
         "required": [
           "dryRun",
@@ -3883,6 +3913,16 @@
           "richText": {
             "type": "string",
             "default": "none"
+          },
+          "summary": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BlockSummary"
+              }
+            ]
           }
         }
       },
@@ -5658,6 +5698,16 @@
           },
           "richText": {
             "type": "string"
+          },
+          "summary": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BlockSummary"
+              }
+            ]
           }
         }
       },

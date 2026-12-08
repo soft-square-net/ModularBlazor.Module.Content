@@ -20,7 +20,7 @@
       @if (_item is not null)
       {
         <p class="mud-typography mud-typography-body1 ct-muted">
-          @Heading(_item) · @PressName(_item.PressId) / @CategoryLabel(_item.CategoryId) · @L["version {0}", _item.Version]
+          @Heading(_item)@if (BlockSummaryText(_item.Summary) is { } summary) {<text> · </text><span class="ct-block-summary" dir="auto">@summary</span>} · @PressName(_item.PressId) / @CategoryLabel(_item.CategoryId) · @L["version {0}", _item.Version]
         </p>
       }
     </div>
@@ -220,12 +220,22 @@
   /// <summary>Whether the pipeline wants a note with this action.</summary>
   private bool NeedsNote(string action) => _pipeline?.Actions.FirstOrDefault(a => a.Key == action)?.RequiresNote == true;
 
-  /// <summary>The node's values by name: texts as plain text (rich text's tags out), anything else as JSON.</summary>
+  /// <summary>
+  /// The node's values by name: texts as plain text (rich text's tags out), a list of texts (a factbox's facts) one after
+  /// the other, anything else as JSON.
+  /// </summary>
   private List<(string Name, string Text)> ValueRows =>
     _item is { Values.Content.ValueKind: JsonValueKind.Object } item
-      ? [.. item.Values.Content.EnumerateObject().Select(p =>
-          (p.Name, p.Value.ValueKind == JsonValueKind.String ? PlainText(p.Value.GetString()!) : p.Value.GetRawText()))]
+      ? [.. item.Values.Content.EnumerateObject().Select(p => (p.Name, ValueText(p.Value)))]
       : [];
+
+  private static string ValueText(JsonElement value) => value.ValueKind switch
+  {
+    JsonValueKind.String => PlainText(value.GetString()!),
+    JsonValueKind.Array when value.GetArrayLength() > 0 && value.EnumerateArray().All(i => i.ValueKind == JsonValueKind.String) =>
+      string.Join(" · ", value.EnumerateArray().Select(i => PlainText(i.GetString()!))),
+    _ => value.GetRawText()
+  };
 
   /// <summary>Rich text as a reader sees it: block ends as spaces, tags out, entities decoded; plain text as it is.</summary>
   public static string PlainText(string value)

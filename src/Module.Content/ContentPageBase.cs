@@ -224,6 +224,14 @@ public abstract class ContentPageBase : ComponentBase
 
     protected string BlockName(string key, string? title) => ContentNames.Block(key, title, text => L[text]);
 
+    /// <summary>
+    /// A factbox's count of facts, a correction's kind and date, in the UI language (<see cref="ContentNames.Summary"/>);
+    /// null for other blocks.
+    /// </summary>
+    protected string? BlockSummaryText(BlockSummary? summary) => summary is null ? null
+        : ContentNames.Summary(summary.Block, summary.Kind, summary.Date, summary.Count, text => L[text], (template, value) => L[template, value],
+            CultureInfo.CurrentUICulture);
+
     // ------------------------------------------------------------ DynamicFields' edit-content dialog
 
     private const string ValuesDialog = "Module.DynamicFields/edit-content";

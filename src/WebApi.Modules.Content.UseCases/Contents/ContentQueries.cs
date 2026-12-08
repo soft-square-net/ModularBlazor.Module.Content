@@ -29,7 +29,10 @@ public sealed class ContentDetails(IReadRepository<ContentItem> reader, ContentA
             content.Revisions.OrderBy(r => r.Revision).Select(r => new ContentRevisionInfo(r.Revision, r.FieldKey, r.FieldVersion, r.By, r.At)).ToList(),
             content.History.OrderBy(h => h.At).ThenBy(h => h.Id).Select(h => new ContentHistoryDto(h.At, h.Actor, h.Action, h.Stage, h.Detail) { ActedBy = h.ActedBy }).ToList(),
             actions, canEdit, content.UnitId, content.UnitPath, canAssign, content.Title, content.DueAt, held,
-            RichText.RichTextRights.Name(await richText.ForContentAsync(content, ct)));
+            RichText.RichTextRights.Name(await richText.ForContentAsync(content, ct)))
+        {
+            Summary = BlockSummaries.Of(content.FieldKey, content.Node)
+        };
     }
 
     public static Result<ContentDetail> NotFound(Guid id) => Result<ContentDetail>.NotFound(Texts.T("Content {0} was not found.", id));

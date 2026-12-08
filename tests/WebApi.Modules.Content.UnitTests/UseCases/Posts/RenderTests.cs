@@ -152,6 +152,69 @@ public class RenderTests
         }
     }
 
+    // ---- Factbox and correction (proposal #20): no render source of their own; corrections go in the JSON-LD ----
+
+    /// <summary>DynamicFields' starter <c>block.factbox</c> (1.0.0-preview.10).</summary>
+    private static RenderField StarterFactbox { get; } = new("block.factbox", 1, "Factbox", "WPSideBar",
+    [
+        new RenderProperty("title", "Title", PropertyKind.Text, SchemaProperty: "name"),
+        new RenderProperty("items", "Facts", PropertyKind.Text, Multiple: true),
+        new RenderProperty("source", "Source", PropertyKind.Text)
+    ]);
+
+    /// <summary>DynamicFields' starter <c>block.correction</c> (1.0.0-preview.10).</summary>
+    private static RenderField StarterCorrection { get; } = new("block.correction", 1, "Correction", "CorrectionComment",
+    [
+        new RenderProperty("kind", "Kind", PropertyKind.Choice),
+        new RenderProperty("text", "Text", PropertyKind.Text, SchemaProperty: "text"),
+        new RenderProperty("date", "Date", PropertyKind.Date, SchemaProperty: "datePublished")
+    ]);
+
+    [Fact]
+    public async Task A_factbox_and_corrections_render_as_asides_and_corrections_go_in_the_json_ld_without_new_sources()
+    {
+        _catalog.Fields[("block.factbox", 1)] = StarterFactbox;
+        _catalog.Fields[("block.correction", 1)] = StarterCorrection;
+        // The kind takes them (a starter body would hold them; here they sit at the top of the post).
+        _catalog.Fields[(Kind, 1)] = _catalog.Fields[(Kind, 1)] with
+        {
+            Children = [new RenderChildRule("block.factbox", 1, null!), new RenderChildRule("block.correction", 1, null!)]
+        };
+        PostNode Block(string id, string field, object values) => new(id, Kind, field, 1, Json(values), Json(new { }), []);
+        var document = Root("Cairo opens its new museum") with
+        {
+            Children =
+            [
+                Block("fb", "block.factbox", new { title = "Key facts", items = new[] { "Opened: 2026", "Halls: 12" }, source = "The museum" }),
+                Block("c1", "block.correction", new { kind = "correction", text = "An earlier version gave the wrong opening year.", date = "2026-12-07" }),
+                Block("c2", "block.correction", new { kind = "update", text = "Ticket prices were added.", date = "2026-12-08" })
+            ]
+        };
+        var post = WithId(Post.Create(PostBuilder.Owner, PostBuilder.Category(), "Cairo opens its new museum", "", _fixture.Clock.Now, Kind, document), 7);
+        _fixture.Stored(post);
+
+        var result = await RenderAsync(post.Id);
+
+        Assert.True(result.IsSuccess, string.Join("; ", result.Errors));
+        var html = result.Value.Html;
+        Assert.Contains("data-df-box=\"sidebar\"", html, StringComparison.Ordinal);
+        Assert.Contains("Halls: 12", html, StringComparison.Ordinal);
+        Assert.Contains("data-df-note=\"correction\"", html, StringComparison.Ordinal);
+        Assert.Contains("data-df-note=\"update\"", html, StringComparison.Ordinal);
+        // Nothing to look up for them: no asset, keyword, term, user or embed.
+        var needs = _lookups.Needs!;
+        Assert.DoesNotContain(needs.Assets, a => a != "file-1");
+        Assert.Empty(needs.Embeds);
+        Assert.Empty(needs.Users);
+        // The post's JSON-LD carries the correction (a CorrectionComment), never the update.
+        var ld = string.Concat(System.Text.RegularExpressions.Regex.Matches(html,
+            @"<script type=""application/ld\+json""[^>]*>(.*?)</script>", System.Text.RegularExpressions.RegexOptions.Singleline).Select(m => m.Groups[1].Value));
+        Assert.Contains("\"correction\"", ld, StringComparison.Ordinal);
+        Assert.Contains("CorrectionComment", ld, StringComparison.Ordinal);
+        Assert.Contains("wrong opening year", ld, StringComparison.Ordinal);
+        Assert.DoesNotContain("Ticket prices", ld, StringComparison.Ordinal);
+    }
+
     /// <summary>The news kind with every value the starter formats show (DynamicFields' starter <c>post.news</c>).</summary>
     private static RenderField StarterNews { get; } = new(Kind, 1, "News", "NewsArticle",
     [
