@@ -475,6 +475,9 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                         .IsRequired()
                         .HasColumnType("longtext");
 
+                    b.Property<string>("CheckedTreeJson")
+                        .HasColumnType("longtext");
+
                     b.Property<bool>("ContentsSplit")
                         .HasColumnType("tinyint(1)");
 

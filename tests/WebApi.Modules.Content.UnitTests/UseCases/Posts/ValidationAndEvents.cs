@@ -262,6 +262,55 @@ public class ValidationAndEvents
     }
 
     [Fact]
+    public async Task EachWholeTreeCheckIsGivenWhatTheLastOneChecked()
+    {
+        _fixture.Validator.KeepsCheckedTrees = true;
+        var post = await CreateAsync(Paragraph("p1", "One"));
+
+        (await ApproveAsync(post)).IsSuccess.ShouldBeTrue();
+        var approved = post.Version;
+        _fixture.SignIn(PostBuilder.Desk);
+        _fixture.Allow(ContentPermissions.Publish);
+        (await new PublishPostHandler(_fixture.Changes, _fixture.PostAccess, _fixture.Desk, _fixture.Kinds, _fixture.Validation, _fixture.Workflow, _fixture.Gate)
+            .Handle(new PublishPostCommand(post.Id, post.Version), Ct)).IsSuccess.ShouldBeTrue();
+
+        _fixture.Validator.Baselines[0].ShouldBeNull(); // nothing was checked before: a full check
+        _fixture.Validator.Baselines[1]!.Hashes.ShouldBe(["h1"]); // the approval's tree
+        _fixture.Store.CheckedTrees.Select(c => c.PostId).ShouldBe([post.Id, post.Id]);
+        CheckedTree.Parse(post.CheckedTreeJson)!.Hashes.ShouldBe(["h2"]);
+        post.Version.ShouldBe(approved + 1); // only the publication counted it up
+    }
+
+    [Fact]
+    public async Task ARefusedCheckStillKeepsWhatWasCheckedAndRefusesAsBefore()
+    {
+        _fixture.Validator.KeepsCheckedTrees = true;
+        var post = await CreateAsync(Paragraph("p1", "One"), Bad_("p2"));
+
+        var result = await ApproveAsync(post);
+        var version = post.Version;
+
+        result.Status.ShouldBe(ResultStatus.Invalid);
+        ProblemErrors.Of(result).ShouldBe([new ContentProblem("/children/1/content/text", "Text is required.", "p2")]);
+        post.State.ShouldBe(PostState.InReview);
+        post.Version.ShouldBe(version);
+        CheckedTree.Parse(post.CheckedTreeJson)!.Hashes.ShouldBe(["h1"]);
+
+        (await _fixture.Validation.CheckPostAsync(post, "approve", Ct)).Status.ShouldBe(ResultStatus.Invalid); // the retry
+        _fixture.Validator.Baselines[1]!.Hashes.ShouldBe(["h1"]);
+    }
+
+    [Fact]
+    public void AnUnreadableCheckedTreeIsNone()
+    {
+        CheckedTree.Parse(null).ShouldBeNull();
+        CheckedTree.Parse("not json").ShouldBeNull();
+        CheckedTree.Parse("{}").ShouldBeNull();
+        var tree = new CheckedTree(3, ["a", "b"]);
+        CheckedTree.Parse(tree.ToJson())!.ShouldSatisfyAllConditions(t => t.SchemaVersion.ShouldBe(3), t => t.Hashes.ShouldBe(["a", "b"]));
+    }
+
+    [Fact]
     public async Task PublishingWhileDynamicFieldsIsDownIs503()
     {
         var post = await CreateAsync(Paragraph("p1", "One"));

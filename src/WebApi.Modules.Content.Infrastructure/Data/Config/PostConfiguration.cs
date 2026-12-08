@@ -64,6 +64,8 @@ public sealed class PostConfiguration : IEntityTypeConfiguration<Post>
         post.HasMany(a => a.Addresses).WithOne().HasForeignKey(a => a.PostId).OnDelete(DeleteBehavior.Cascade);
         post.Navigation(a => a.Addresses).UsePropertyAccessMode(PropertyAccessMode.Field).HasField("_addresses").AutoInclude();
         post.Property(a => a.PublishedPinsJson);
+        // What DynamicFields last checked of the tree (partial validate's hashes): written on its own, never compared.
+        post.Property(a => a.CheckedTreeJson);
         post.Ignore(a => a.PublishedPins);
         post.Ignore(a => a.CanBeUnpublished);
         post.HasIndex(a => a.PublishedUrlPrefix);

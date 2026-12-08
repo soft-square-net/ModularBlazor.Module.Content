@@ -161,6 +161,13 @@ public interface IContentStore
     Task SaveChangesAsync(CancellationToken ct);
 
     /// <summary>
+    /// Records what DynamicFields last checked of a post's tree (<see cref="Post.CheckedTreeJson"/>) at once and on its own:
+    /// it neither saves the pending changes nor counts the post's version up, so a check's refusal and a step's save stay
+    /// as they were.
+    /// </summary>
+    Task NoteCheckedTreeAsync(int postId, string json, CancellationToken ct);
+
+    /// <summary>
     /// Runs <paramref name="work"/> (which saves, maybe several times) in one transaction: all of it commits or none
     /// (inside an open transaction it simply joins it). For a change whose event needs an id the first save gives.
     /// </summary>
