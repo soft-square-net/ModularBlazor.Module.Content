@@ -238,6 +238,92 @@
         }
       }
     },
+    "/api/content/field-migrations": {
+      "get": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "The fields the tenant's values are made with, which wait for a migration to a newer version, and their last run.",
+        "operationId": "Content_ListFieldMigrations",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FieldInUse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content/field-migrations/{field}/dry-run": {
+      "post": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Check and try a field's migration specs on the tenant's values; nothing is stored.",
+        "operationId": "Content_DryRunFieldMigration",
+        "parameters": [
+          {
+            "name": "field",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldMigrationDryRunReport"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content/field-migrations/{field}/run": {
+      "post": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Migrate the tenant's values of a field to its newest version (a dry run first; it stops on problems).",
+        "operationId": "Content_RunFieldMigration",
+        "parameters": [
+          {
+            "name": "field",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldMigrationRunReport"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/content/public": {
       "get": {
         "tags": [
@@ -4400,6 +4486,288 @@
           },
           "more": {
             "type": "boolean"
+          }
+        }
+      },
+      "FieldInUse": {
+        "required": [
+          "field",
+          "latestVersion",
+          "versions",
+          "pending",
+          "lastRun"
+        ],
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "latestVersion": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldVersionUse"
+            }
+          },
+          "pending": {
+            "type": "boolean"
+          },
+          "lastRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FieldMigrationRunReport"
+              }
+            ]
+          }
+        }
+      },
+      "FieldMigrationDryRunReport": {
+        "required": [
+          "field",
+          "toVersion",
+          "ok",
+          "steps",
+          "posts",
+          "contents",
+          "waitingForBody"
+        ],
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "toVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldMigrationStepReport"
+            }
+          },
+          "posts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "contents": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "waitingForBody": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "FieldMigrationProblem": {
+        "required": [
+          "path",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "args": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "subject": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "FieldMigrationRunReport": {
+        "required": [
+          "id",
+          "field",
+          "toVersion",
+          "state",
+          "startedBy",
+          "startedAt",
+          "finishedAt",
+          "reason",
+          "postsScanned",
+          "postsChanged",
+          "contentsScanned",
+          "contentsChanged",
+          "warningCount",
+          "warnings",
+          "dryRun"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "field": {
+            "type": "string"
+          },
+          "toVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "state": {
+            "type": "string"
+          },
+          "startedBy": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finishedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "postsScanned": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "postsChanged": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "contentsScanned": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "contentsChanged": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "warningCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldMigrationProblem"
+            }
+          },
+          "dryRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FieldMigrationDryRunReport"
+              }
+            ]
+          }
+        }
+      },
+      "FieldMigrationStepReport": {
+        "required": [
+          "version",
+          "fromVersion",
+          "ops",
+          "wrap",
+          "valid",
+          "samples",
+          "problems",
+          "warnings"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fromVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "ops": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "wrap": {
+            "type": "boolean"
+          },
+          "valid": {
+            "type": "boolean"
+          },
+          "samples": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldMigrationProblem"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldMigrationProblem"
+            }
+          }
+        }
+      },
+      "FieldVersionUse": {
+        "required": [
+          "version",
+          "posts",
+          "contents"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "posts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "contents": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

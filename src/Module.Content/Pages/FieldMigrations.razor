@@ -1,0 +1,271 @@
+@page "/contents/field-migrations"
+@inherits ContentPageBase
+
+@*
+  Field-version migrations (proposal #22): the fields the tenant's posts and contents are made with
+  (GET /api/content/field-migrations), a dry run of one field's published specs on the tenant's own values
+  (POST .../{field}/dry-run) and the run itself (POST .../{field}/run), which starts with a dry run and stops on any
+  problem. All of it needs content.manage for the whole tenant; the server checks it. The field is picked from the
+  list, never typed.
+*@
+
+<PageHeader Title="@L["Field migrations"]" />
+
+<div class="mud-container ct-page ct-migrations">
+  <a href="contents" class="mud-button-root mud-button-text mud-button-primary mud-button-small ct-back">@L["← Contents Management"]</a>
+
+  <header class="ct-header">
+    <div>
+      <p class="mud-typography mud-typography-body1 ct-muted">
+        @L["When a field gets a new version in Dynamic Fields with a description of how stored values move, the values this tenant keeps can be moved to it here. A dry run tries it on your own posts and contents first; the migration changes nothing when the dry run finds a problem. Every changed post keeps a revision of before and after, and every changed content a new revision. It needs the content.manage permission for the whole tenant."]
+      </p>
+    </div>
+    <div class="ct-actions">
+      <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="LoadAsync" disabled="@Busy">@L["Refresh"]</button>
+    </div>
+  </header>
+
+  @if (Error is not null)
+  {
+    <p class="mud-typography mud-typography-body2 ct-error" role="alert">@Error</p>
+  }
+
+  @if (_fields is { Count: 0 })
+  {
+    <p class="mud-typography mud-typography-body2 ct-muted" role="status">@L["No post or content of this tenant is made with a field yet."]</p>
+  }
+  else if (_fields is not null)
+  {
+    <section class="mud-paper mud-elevation-1 ct-card">
+      <div class="mud-input-control ct-inline ct-grow">
+        <label class="mud-input-label" for="ct-migration-field">@L["Field"]</label>
+        <div class="mud-input-wrapper mud-input-wrapper--select">
+          <select id="ct-migration-field" class="mud-input-slot" value="@_field" @onchange="e => Choose(e.Value?.ToString())" disabled="@Busy">
+            <option value="">@L["Pick a field"]</option>
+            @foreach (var field in _fields.OrderByDescending(f => f.Pending).ThenBy(f => f.Field, StringComparer.Ordinal))
+            {
+              <option value="@field.Field">@field.Field @(field.Pending ? "• " + L["waiting"].Value : "")</option>
+            }
+          </select>
+        </div>
+      </div>
+
+      @if (Selected is { } selected)
+      {
+        <div class="ct-facts" role="status">
+          <span class="ct-chip">@L["Newest version"] <strong>@(selected.LatestVersion?.ToString() ?? L["unknown"].Value)</strong></span>
+          @foreach (var version in selected.Versions ?? [])
+          {
+            <span class="ct-chip ct-migration-version">@L["Version {0}", version.Version] <strong>@L["{0} posts, {1} contents", version.Posts, version.Contents]</strong></span>
+          }
+          @if (selected.LatestVersion is null)
+          {
+            <span class="ct-chip ct-error">@L["Dynamic Fields did not answer for this field."]</span>
+          }
+          else if (!selected.Pending)
+          {
+            <span class="ct-chip">@L["Everything is at the newest version."]</span>
+          }
+        </div>
+        <div class="ct-actions">
+          <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="DryRunAsync" disabled="@Busy">@L["Dry run"]</button>
+          <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" @onclick="() => _confirming = true"
+                  disabled="@(Busy || _dryRun is not { Ok: true } || _dryRun.Field != _field || _confirming)">@L["Migrate"]</button>
+        </div>
+        @if (_confirming && _dryRun is { } ready)
+        {
+          <div class="ct-confirm" role="alertdialog" aria-labelledby="ct-migration-confirm">
+            <p id="ct-migration-confirm" class="mud-typography mud-typography-body2">
+              @L["Move {0} posts and {1} contents of {2} to version {3}? Each one changed keeps a revision of what it was.", ready.Posts, ready.Contents, ready.Field, ready.ToVersion]
+            </p>
+            <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" @onclick="RunAsync" disabled="@Busy">@L["Yes, migrate"]</button>
+            <button type="button" class="mud-button-root mud-button-text mud-button-primary mud-button-medium" @onclick="() => _confirming = false" disabled="@Busy">@L["Cancel"]</button>
+          </div>
+        }
+      }
+    </section>
+
+    @if (_dryRun is { } dry && dry.Field == _field)
+    {
+      <section class="mud-paper mud-elevation-1 ct-card ct-migration-dry-run" aria-label="@L["Dry run"]">
+        <div class="ct-card-head">
+          <h2 class="mud-typography mud-typography-h6">@L["Dry run"]</h2>
+          <span class="ct-chip @(dry.Ok ? "" : "ct-error")" role="status">@(dry.Ok ? L["No problems: the migration can start."] : L["Problems found: the migration would stop before changing anything."])</span>
+        </div>
+        <div class="ct-facts">
+          <span class="ct-chip">@L["To version"] <strong>@dry.ToVersion</strong></span>
+          <span class="ct-chip">@L["Posts to move"] <strong>@dry.Posts</strong></span>
+          <span class="ct-chip">@L["Contents to move"] <strong>@dry.Contents</strong></span>
+          @if (dry.WaitingForBody > 0)
+          {
+            <span class="ct-chip">@L["Waiting for the body migration"] <strong>@dry.WaitingForBody</strong></span>
+          }
+        </div>
+        @if ((dry.Steps ?? []).Count == 0)
+        {
+          <p class="mud-typography mud-typography-body2 ct-muted">@L["No published version of this field says how stored values move: there is nothing to migrate."]</p>
+        }
+        @foreach (var step in dry.Steps ?? [])
+        {
+          <div class="ct-migration-step">
+            <h3 class="mud-typography mud-typography-subtitle1">
+              @L["Version {0} → {1}", step.FromVersion, step.Version]
+              <span class="ct-muted">@L["{0} operations, tried on {1} values", step.Ops, step.Samples]</span>
+            </h3>
+            @if (step.Wrap)
+            {
+              <p class="mud-typography mud-typography-body2 ct-muted">@L["This version wraps blocks into a body: the body migration moves these values, not this one."]</p>
+            }
+            else if (step.Valid && (step.Problems ?? []).Count == 0)
+            {
+              <p class="mud-typography mud-typography-body2">@L["Checked: no problems."]</p>
+            }
+            @ProblemList(step.Problems, L["Problems"], "ct-error")
+            @if (!step.Wrap)
+            {
+              @ProblemList(step.Warnings, L["Warnings"], "ct-muted")
+            }
+          </div>
+        }
+      </section>
+    }
+
+    @if (Shown is { } run)
+    {
+      <section class="mud-paper mud-elevation-1 ct-card ct-migration-run" aria-label="@L["Last migration"]">
+        <div class="ct-card-head">
+          <h2 class="mud-typography mud-typography-h6">@L["Last migration"]</h2>
+          <span class="ct-chip ct-state @(run.State == "stopped" ? "ct-error" : "")" role="status">@StateName(run.State)</span>
+        </div>
+        <div class="ct-facts">
+          <span class="ct-chip">@L["To version"] <strong>@run.ToVersion</strong></span>
+          <span class="ct-chip">@L["Started"] <strong>@When(run.StartedAt)</strong></span>
+          @if (run.FinishedAt is { } finished)
+          {
+            <span class="ct-chip">@L["Finished"] <strong>@When(finished)</strong></span>
+          }
+          <span class="ct-chip">@L["Posts scanned"] <strong>@run.PostsScanned</strong></span>
+          <span class="ct-chip">@L["Posts changed"] <strong>@run.PostsChanged</strong></span>
+          <span class="ct-chip">@L["Contents scanned"] <strong>@run.ContentsScanned</strong></span>
+          <span class="ct-chip">@L["Contents changed"] <strong>@run.ContentsChanged</strong></span>
+          <span class="ct-chip">@L["Warnings"] <strong>@run.WarningCount</strong></span>
+        </div>
+        @if (run.State == "running")
+        {
+          <p class="mud-typography mud-typography-body2 ct-muted">@L["This migration stopped half way. Migrate again to go on from where it stopped."]</p>
+        }
+        else if (run.State == "stopped")
+        {
+          <p class="mud-typography mud-typography-body2 ct-error">@L["The dry run found problems, so nothing was changed. Fix the field's migration in Dynamic Fields, then try again."]</p>
+        }
+        @ProblemList(run.Warnings, L["Warnings"], "ct-muted")
+        @if (run.WarningCount > (run.Warnings ?? []).Count)
+        {
+          <p class="mud-typography mud-typography-body2 ct-muted">@L["Only the first {0} warnings are kept.", (run.Warnings ?? []).Count]</p>
+        }
+      </section>
+    }
+  }
+</div>
+
+@code {
+  private IReadOnlyList<FieldInUse>? _fields;
+  private string _field = "";
+  private FieldMigrationDryRunReport? _dryRun;
+  private FieldMigrationRunReport? _run;
+  private bool _confirming;
+
+  private FieldInUse? Selected => _fields?.FirstOrDefault(f => f.Field == _field);
+
+  /// <summary>The run just made, else the field's last one.</summary>
+  private FieldMigrationRunReport? Shown => _run is { } run && run.Field == _field ? run : Selected?.LastRun;
+
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (firstRender) await LoadAsync();
+  }
+
+  private async Task LoadAsync() =>
+    await RunAsync(async () =>
+    {
+      _fields = [.. await Content.ListFieldMigrationsAsync()];
+      if (_field.Length == 0) _field = _fields.FirstOrDefault(f => f.Pending)?.Field ?? "";
+    }, toast: false);
+
+  private void Choose(string? field)
+  {
+    _field = field ?? "";
+    _confirming = false;
+  }
+
+  private async Task DryRunAsync()
+  {
+    var field = _field;
+    _confirming = false;
+    await RunAsync(async () => _dryRun = await Content.DryRunFieldMigrationAsync(field));
+  }
+
+  private async Task RunAsync()
+  {
+    var field = _field;
+    _confirming = false;
+    await RunAsync(async () =>
+    {
+      _run = await Content.RunFieldMigrationAsync(field);
+      if (_run.DryRun is { } dry) _dryRun = dry;
+      await MudTail.ToastAsync(_run.State == "completed"
+        ? L["{0}: {1} posts and {2} contents moved to version {3}.", field, _run.PostsChanged, _run.ContentsChanged, _run.ToVersion]
+        : StateName(_run.State), _run.State == "completed" ? "success" : "warning");
+    }, then: LoadAsync);
+  }
+
+  private string StateName(string? state) => state switch
+  {
+    "completed" => L["Completed"],
+    "stopped" => L["Stopped by the dry run"],
+    "running" => L["Stopped half way"],
+    _ => state ?? ""
+  };
+
+  /// <summary>What a problem is about: the spec, a post or a content of this tenant (linked), or a sample.</summary>
+  private RenderFragment Subject(string? subject) => builder =>
+  {
+    var parts = (subject ?? "").Split(' ', 2);
+    if (parts is ["post", var id])
+    {
+      builder.OpenElement(0, "a");
+      builder.AddAttribute(1, "href", $"contents/posts/{id}");
+      builder.AddContent(2, L["post {0}", id]);
+      builder.CloseElement();
+    }
+    else if (parts is ["content", var cid])
+    {
+      builder.OpenElement(3, "a");
+      builder.AddAttribute(4, "href", $"contents/items/{cid}");
+      builder.AddContent(5, L["content {0}", cid[..Math.Min(8, cid.Length)]]);
+      builder.CloseElement();
+    }
+    else builder.AddContent(6, subject == "spec" ? L["the field's migration"] : L["a sample"]);
+  };
+
+  private RenderFragment ProblemList(IReadOnlyList<FieldMigrationProblem>? problems, string title, string css) => __builder =>
+  {
+    if (problems is not { Count: > 0 }) return;
+    <div class="ct-migration-problems">
+      <h4 class="mud-typography mud-typography-subtitle2">@title (@problems.Count)</h4>
+      <ul class="@css">
+        @foreach (var problem in problems)
+        {
+          <li>
+            @Subject(problem.Subject):
+            <span dir="auto">@Translate(problem.Message)</span>
+            @if (!string.IsNullOrEmpty(problem.Path))
+            {
+              <bdi dir="ltr"><code>@problem.Path</code></bdi>
+            }
+          </li>
+        }
+      </ul>
+    </div>
+  };
+}

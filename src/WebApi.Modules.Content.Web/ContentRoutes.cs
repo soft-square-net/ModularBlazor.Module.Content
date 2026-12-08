@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Routing;
 using soft.square.net.WebApi.Modules.Content.Web.Extensions;
 using Categories = soft.square.net.WebApi.Modules.Content.Web.Categories;
 using Contents = soft.square.net.WebApi.Modules.Content.Web.Contents;
+using Fields = soft.square.net.WebApi.Modules.Content.Web.Fields;
 using Posts = soft.square.net.WebApi.Modules.Content.Web.Posts;
 using Presses = soft.square.net.WebApi.Modules.Content.Web.Presses;
 using Workflow = soft.square.net.WebApi.Modules.Content.Web.Workflow;
@@ -29,6 +30,9 @@ public sealed class ContentRoutes : ICarterModule
         Posts.SetKindUrlPattern.Map(content);
         Posts.MigratePostBodies.Map(content);
         Posts.RevertPostBodies.Map(content);
+        Fields.ListFieldMigrations.Map(content);
+        Fields.DryRunFieldMigration.Map(content);
+        Fields.RunFieldMigration.Map(content);
 
         MapPosts(content.MapGroup("/posts"), "posts", documented: true);
         // Compatibility routes: the same handlers, left out of the OpenAPI document so generated clients only use /posts.

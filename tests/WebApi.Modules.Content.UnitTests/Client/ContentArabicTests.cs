@@ -40,6 +40,8 @@ public partial class ContentArabicTests
                 foreach (Match literal in Literal().Matches(m.Groups[1].Value)) yield return literal.Groups[1].Value;
         }
         yield return Post.ChecksOverriddenAction;
+        yield return Post.FieldsMigratedAction;
+        yield return Post.BeforeMigrationAction;
     }
 
     [Fact]

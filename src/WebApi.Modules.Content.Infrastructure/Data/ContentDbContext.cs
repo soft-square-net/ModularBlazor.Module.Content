@@ -7,6 +7,7 @@ using soft.square.net.WebApi.Data;
 using soft.square.net.WebApi.Modules.Content.Core.CategoryAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.FeedAggregate;
+using soft.square.net.WebApi.Modules.Content.Core.MigrationAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PipelineAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PressAggregate;
@@ -90,6 +91,7 @@ public sealed class ContentDbContext : TenantDbContext
     public DbSet<WorkflowCommandRecord> WorkflowCommands => Set<WorkflowCommandRecord>();
     public DbSet<SectionProcessingTime> SectionProcessingTimes => Set<SectionProcessingTime>();
     public DbSet<AssetWithdrawal> AssetWithdrawals => Set<AssetWithdrawal>();
+    public DbSet<FieldMigrationRun> FieldMigrationRuns => Set<FieldMigrationRun>();
 
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
@@ -114,6 +116,8 @@ public sealed class ContentDbContext : TenantDbContext
             modelBuilder.Entity<ContentRevision>().Property(r => r.ValuesJson).HasColumnType("NCLOB");
             modelBuilder.Entity<Pipeline>().Property(p => p.DefinitionJson).HasColumnType("NCLOB");
             modelBuilder.Entity<AssetWithdrawal>().Property(w => w.OriginalsJson).HasColumnType("NCLOB");
+            modelBuilder.Entity<FieldMigrationRun>().Property(r => r.WarningsJson).HasColumnType("NCLOB");
+            modelBuilder.Entity<FieldMigrationRun>().Property(r => r.DryRunJson).HasColumnType("NCLOB");
             foreach (var json in new[] { nameof(PostBodyBackup.ContentsJson), nameof(PostBodyBackup.DocumentJson), nameof(PostBodyBackup.PublishedDocumentJson),
                          nameof(PostBodyBackup.PublishedPinsJson), nameof(PostBodyBackup.Body), nameof(PostBodyBackup.PublishedBody),
                          nameof(PostBodyBackup.TranslationsJson), nameof(PostBodyBackup.PublishedTranslationsJson), nameof(PostBodyBackup.CreatedJson) })

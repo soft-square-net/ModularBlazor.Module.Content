@@ -103,3 +103,13 @@
 .ct-diff-assets { display: grid; gap: 6px; }
 .ct-diff-asset { display: grid; gap: 2px; }
 @media (max-width: 600px) { .ct-diff-values { grid-template-columns: 1fr; } }
+
+/* Field migrations (proposal #22): the confirmation, the dry run's steps and the problems. */
+.ct-migrations .ct-confirm { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; padding: 12px;
+  border: 1px solid var(--mud-palette-warning, #ff9800); border-radius: var(--mud-default-borderradius, 8px); }
+.ct-migrations .ct-confirm p { margin: 0; flex: 1 1 100%; }
+.ct-migration-step { padding: 12px 0; border-top: 1px solid var(--mud-palette-divider, rgba(0, 0, 0, .12)); }
+.ct-migration-step h3 { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; margin: 0 0 8px; }
+.ct-migration-problems h4 { margin: 8px 0 4px; }
+.ct-migration-problems ul { margin: 0; padding-inline-start: 20px; }
+.ct-migration-problems li { overflow-wrap: anywhere; }
