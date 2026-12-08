@@ -8,7 +8,8 @@ namespace soft.square.net.WebApi.Modules.Content.Web.Posts;
 /// copy and its translations, drafts included, for callers who may see the post (otherwise 404). Never cached, never
 /// indexed. <c>displays=draft</c> renders with the display drafts (the studio's check), for callers who may edit the post
 /// (otherwise 403); the <c>X-Content-Displays</c> header says what was used: <c>draft</c>, or <c>published</c> when
-/// DynamicFields did not give the drafts.
+/// DynamicFields did not give the drafts. A <c>display</c> other than <c>full</c> that the post's kind does not have (no
+/// tenant display, no fitting starter display) is 404, not a generic page.
 /// </summary>
 public sealed class RenderPost : IPostEndpoint
 {
@@ -36,7 +37,7 @@ public sealed class RenderPost : IPostEndpoint
 
 /// <summary>
 /// GET /public/{publicId}/render?display=&amp;device=&amp;culture=: a published post's page by its permanent id, for anyone:
-/// its live snapshot and published translations only.
+/// its live snapshot and published translations only. A <c>display</c> the kind does not have is 404, as above.
 /// </summary>
 public sealed class RenderPublishedPost : IEndpoint
 {

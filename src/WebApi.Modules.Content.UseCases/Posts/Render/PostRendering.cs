@@ -126,6 +126,10 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
             return Cached(key, working, post.Id) is { } cached ? cached
                 : Result<RenderedPost>.Unavailable($"DynamicFields gave no field {content.Field} version {content.FieldVersion} to render the post with"
                     + (anonymous ? " (a public render needs Content's service client, Content:Render:Service*)." : "."));
+        // A display the post's kind does not have (the tenant's, a draft when asked, or a starter that fits) is not found:
+        // the starter layout stands in only for the default page, so a format a reader asks for is never a generic page.
+        if (!HasDisplay(catalog, rootField, content.FieldVersion, ask.Display))
+            return Result<RenderedPost>.NotFound($"{content.Field} has no display '{ask.Display}'.");
         content = WithPlainBody(content, rootField, plainBody);
         // A live post's empty caption, alt or credit is Media's, pinned at publish (MD2); a working copy has no pins.
         content = PublishedAssetTexts.Resolve(content, catalog, culture);
@@ -269,6 +273,15 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
         }
         return new Lists.ListImage(image.FileId, url, image.Width, image.Height, alt ?? image.Alt, image);
     }
+
+    /// <summary>
+    /// Whether a page can be rendered in <paramref name="display"/>: the default display (<c>full</c>) always can (the
+    /// starter layout stands in when the kind has none); any other key only when the tenant has it (or its draft) or the
+    /// starter library has one that fits the field, as the renderer chooses (<see cref="DisplayView.Choose"/>).
+    /// </summary>
+    public static bool HasDisplay(IRenderCatalog catalog, RenderField field, int version, string display) =>
+        display == PostRenderAsk.DefaultDisplay
+        || DisplayView.Choose(catalog, field, version, [display], starters: true) is not null;
 
     /// <summary>
     /// Without DynamicFields' answer, a published page already rendered (by a signed-in caller, or with the service client)

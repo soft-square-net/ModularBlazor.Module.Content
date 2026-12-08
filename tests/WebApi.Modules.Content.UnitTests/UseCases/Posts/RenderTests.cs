@@ -6,6 +6,7 @@ using soft.square.net.DynamicFields.Rendering;
 using soft.square.net.DynamicFields.Rendering.Catalog;
 using soft.square.net.DynamicFields.Rendering.Host;
 using soft.square.net.DynamicFields.Rendering.Model;
+using soft.square.net.DynamicFields.Rendering.Starters;
 using soft.square.net.WebApi.Contracts.Messaging;
 using soft.square.net.WebApi.Contracts.Tenancy;
 using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
@@ -90,9 +91,79 @@ public class RenderTests
         new RenderPostHandler(_fixture.Reader, _fixture.Details, _fixture.Editors, Rendering)
             .Handle(new RenderPostQuery(id, display, device, culture, displays), Ct).AsTask();
 
-    private Task<Result<RenderedPost>> RenderPublicAsync(Post post, string? device = null, string? culture = null) =>
+    private Task<Result<RenderedPost>> RenderPublicAsync(Post post, string? device = null, string? culture = null, string? display = null) =>
         new RenderPublishedPostHandler(_fixture.Reader, _fixture.Access, Rendering)
-            .Handle(new RenderPublishedPostQuery(post.StablePublicId, null, device, culture), Ct).AsTask();
+            .Handle(new RenderPublishedPostQuery(post.StablePublicId, display, device, culture), Ct).AsTask();
+
+    // ---- Display keys: a format nobody has is not found (P4) ----
+
+    [Fact]
+    public async Task A_display_the_kind_does_not_have_is_not_found_not_a_generic_page()
+    {
+        var post = Published();
+
+        var working = await RenderAsync(post.Id, display: "full-nothing");
+        var live = await RenderPublicAsync(post, display: "full-nothing");
+
+        Assert.Equal(ResultStatus.NotFound, working.Status);
+        Assert.Equal(ResultStatus.NotFound, live.Status);
+        // Nothing was looked up for a page that is not rendered.
+        Assert.Null(_lookups.Needs);
+    }
+
+    [Fact]
+    public async Task The_default_display_falls_back_to_the_starter_layout_when_the_kind_has_none()
+    {
+        var post = Published();
+
+        var result = await RenderPublicAsync(post, display: "full");
+
+        Assert.True(result.IsSuccess);
+        Assert.Contains("data-df-display=\"starter\"", result.Value.Html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_display_the_tenant_has_renders_with_it()
+    {
+        var post = Published();
+        _catalog.Displays[(Kind, 1, "full-visual")] = new ResolvedDisplay("full-visual", 3, null, null,
+            new DisplayTrees(new DisplayNode { Kind = "value", Id = "title", Property = "headline", As = "heading" }));
+
+        var result = await RenderPublicAsync(post, display: "full-visual");
+
+        Assert.True(result.IsSuccess);
+        Assert.Contains("data-df-display=\"full-visual\"", result.Value.Html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_starter_format_that_fits_the_kind_renders_without_a_tenant_display()
+    {
+        _catalog.Fields[(Kind, 1)] = StarterNews;
+        var post = Published();
+
+        foreach (var format in StarterFormats.All)
+        {
+            var result = await RenderPublicAsync(post, display: format.Key);
+
+            Assert.True(result.IsSuccess, format.Key);
+            Assert.Contains($"data-df-display=\"{format.Key}\"", result.Value.Html, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>The news kind with every value the starter formats show (DynamicFields' starter <c>post.news</c>).</summary>
+    private static RenderField StarterNews { get; } = new(Kind, 1, "News", "NewsArticle",
+    [
+        new RenderProperty("headline", "Headline", PropertyKind.Text, SchemaProperty: "headline"),
+        new RenderProperty("description", "Summary", PropertyKind.Text, SchemaProperty: "description"),
+        new RenderProperty("inLanguage", "Language", PropertyKind.Text, SchemaProperty: "inLanguage"),
+        new RenderProperty("image", "Main image", PropertyKind.Asset, SchemaProperty: "image"),
+        new RenderProperty("author", "Author", PropertyKind.Text, SchemaProperty: "author"),
+        new RenderProperty("datePublished", "Published", PropertyKind.DateTime, SchemaProperty: "datePublished"),
+        new RenderProperty("dateModified", "Modified", PropertyKind.DateTime, SchemaProperty: "dateModified"),
+        new RenderProperty("section", "Section", PropertyKind.Term, SchemaProperty: "articleSection"),
+        new RenderProperty("keywords", "Keywords", PropertyKind.Keyword, Multiple: true, SchemaProperty: "keywords"),
+        new RenderProperty("dateline", "Dateline", PropertyKind.Text, SchemaProperty: "dateline")
+    ], CanBeRoot: true, UrlPrefix: "news");
 
     [Fact]
     public async Task The_owner_gets_the_whole_page_of_a_draft_never_indexed()
@@ -682,6 +753,9 @@ public class RenderTests
             ], CanBeRoot: true, UrlPrefix: "news")
         };
 
+        /// <summary>The tenant's published displays, by field, version and key.</summary>
+        public Dictionary<(string, int, string), ResolvedDisplay> Displays { get; } = [];
+
         /// <summary>DynamicFields cannot be reached.</summary>
         public bool Fails { get; set; }
 
@@ -693,7 +767,8 @@ public class RenderTests
             Requests.AddRange(requests);
             return Task.FromResult<IReadOnlyList<DisplayResolution>>(
                 [.. requests.Where(r => !(r.Draft && RefusesDrafts))
-                    .Select(r => new DisplayResolution(r.Field, r.Version, r.Display, Fields.ContainsKey((r.Field, r.Version)), []))]);
+                    .Select(r => new DisplayResolution(r.Field, r.Version, r.Display, Fields.ContainsKey((r.Field, r.Version)),
+                        !r.Draft && r.Display is { } key && Displays.GetValueOrDefault((r.Field, r.Version, key)) is { } own ? [own] : []))]);
         }
     }
 
