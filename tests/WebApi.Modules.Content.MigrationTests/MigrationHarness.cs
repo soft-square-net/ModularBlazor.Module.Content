@@ -51,7 +51,7 @@ namespace soft.square.net.WebApi.Modules.Content.MigrationTests;
 /// </list>
 /// Without Docker the database tests are skipped.
 /// </summary>
-public abstract class MigrationHarness
+public abstract partial class MigrationHarness
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 26, 9, 0, 0, TimeSpan.Zero);
 
