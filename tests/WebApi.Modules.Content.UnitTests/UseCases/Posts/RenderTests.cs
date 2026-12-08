@@ -48,8 +48,10 @@ public class RenderTests
 
     private PostRendering Rendering => new(
         new DisplayPageRenderer(new ServiceCollection().BuildServiceProvider(), NullLoggerFactory.Instance),
-        _catalog, _lookups, _cache, new ChildPages(_fixture.ContentReader, _fixture.Reader), Amp, _tenant, _fixture.Options, _fixture.Clock, Substitute.For<IServiceProvider>(),
+        _catalog, _lookups, _cache, new ChildPages(_fixture.ContentReader, _fixture.Reader), Amp, _tenant, _fixture.Options, _fixture.Clock, _services,
         NullLogger<PostRendering>.Instance);
+
+    private readonly IServiceProvider _services = Substitute.For<IServiceProvider>();
 
     private TenantAmp Amp => new(_seo, _ampCache, _fixture.Clock, NullLogger<TenantAmp>.Instance);
 
@@ -731,6 +733,43 @@ public class RenderTests
         // The one without a key is never a draft request (DynamicFields refuses those).
         Assert.Equal([true, false, false], source.Requests.Select(r => r.Draft));
         Assert.True(new DraftDisplays(new FakeCatalog()) is { FellBack: false });
+    }
+
+    // ---- Post references (research #18): the referenced posts as readers get them now ----
+
+    [Fact]
+    public async Task A_reference_is_a_card_of_the_live_post_and_its_relation_in_json_ld()
+    {
+        var news = _catalog.Fields[(Kind, 1)];
+        _catalog.Fields[(Kind, 1)] = news with
+        {
+            Properties = [.. news.Properties, new RenderProperty("related", "Related", PropertyKind.Reference, Multiple: true)
+                { Reference = new RenderReference(null, "Citation") }]
+        };
+        var referenced = GoLive(WithId(Post.Create(PostBuilder.Owner, PostBuilder.Category(), "Parliament passes the budget", "",
+            _fixture.Clock.Now, Kind, Root("Parliament passes the budget")), 9));
+        var document = new PostDocument(Kind, 1, Json(new
+        {
+            headline = "Budget day", inLanguage = "en",
+            related = new object[] { new { key = "9", text = "Picked headline" }, new { key = "12", text = "Never published" } }
+        }), Json(new { }), []);
+        var post = GoLive(WithId(Post.Create(PostBuilder.Owner, PostBuilder.Category(), "Budget day", "", _fixture.Clock.Now, Kind, document), 7));
+        _fixture.Stored(post);
+        _fixture.Reader.ListAsync(Arg.Is<ISpecification<Post>>(s => s is soft.square.net.WebApi.Modules.Content.Core.PostAggregate.Specifications.EverPublishedPostsByIdsSpec), Arg.Any<CancellationToken>())
+            .Returns(ci => ((ISpecification<Post>)ci[0]).Evaluate([referenced, post]).ToList());
+        _services.GetService(typeof(IReadRepository<Post>)).Returns(_fixture.Reader);
+
+        var result = await RenderPublicAsync(post);
+
+        Assert.True(result.IsSuccess);
+        var html = result.Value.Html;
+        // The live post: its headline now, linked to its page, with its summary.
+        Assert.Matches("""<a[^>]+href="https://news\.example\.com/[^"]+"[^>]*>Parliament passes the budget</a>""", html);
+        Assert.Contains("What happened today.", html, StringComparison.Ordinal);
+        // A post never published: the headline it was picked with, without a link.
+        Assert.Contains("Never published", html, StringComparison.Ordinal);
+        Assert.DoesNotContain(">Picked headline<", html, StringComparison.Ordinal);
+        Assert.Contains("\"citation\"", html, StringComparison.Ordinal);
     }
 
     /// <summary>DynamicFields: the news kind, version 1, and no display of the tenant's own (the library's starters serve).</summary>
