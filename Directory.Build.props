@@ -21,12 +21,12 @@
     <!-- The Organization service's contracts (IUnitDirectory / HttpUnitDirectory, UnitScopes, the org.* event records). -->
     <OrganizationPackagesVersion>1.0.0-preview.1</OrganizationPackagesVersion>
     <!-- DynamicFields' display renderer (web and AMP, the page's head and JSON-LD): the post render endpoints. -->
-    <DynamicFieldsRenderingVersion>1.0.0-preview.6</DynamicFieldsRenderingVersion>
+    <DynamicFieldsRenderingVersion>1.0.0-preview.7</DynamicFieldsRenderingVersion>
     <!--
       DynamicFields' wire types (validate, JSON-LD, displays): what Http/DynamicFieldsContentValidator sends and reads.
       First published in 1.0.0-preview.5 (DynamicFields PR #55).
     -->
-    <DynamicFieldsContractsVersion>1.0.0-preview.6</DynamicFieldsContractsVersion>
+    <DynamicFieldsContractsVersion>1.0.0-preview.7</DynamicFieldsContractsVersion>
     <!--
       Module.Seo's keyword links and related posts in rendered pages (Seo PR #10, first published in 1.0.0-preview.2).
       Building with -p:SeoLinkingRenderingVersion= (empty) leaves the Web project's wiring out.

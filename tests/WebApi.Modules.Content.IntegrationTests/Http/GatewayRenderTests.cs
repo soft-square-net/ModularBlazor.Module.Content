@@ -111,6 +111,22 @@ public sealed class GatewayRenderTests
     }
 
     [Fact]
+    public async Task EmbedsGetTheirOembedTextAndTheTenantsProvidersFromDynamicFields()
+    {
+        const string youtube = "https://youtu.be/dQw4w9WgXcQ", tweet = "https://x.com/a/status/1234567890";
+        var needs = new RenderLookupNeeds(new HashSet<string>(), new HashSet<string>(), new HashSet<string>(), new HashSet<string>())
+            { Embeds = new HashSet<string> { youtube, tweet } };
+
+        var sources = await Lookups(Gateway("Bearer editor")).SourcesAsync(needs, "en", anonymous: false, Ct);
+
+        _gateway.Requests.ShouldContain(r => r.Path == "/api/dynamicfields/embeds/settings");
+        _gateway.Requests.ShouldContain(r => r.Path == "/api/dynamicfields/embeds/preview?url=" + Uri.EscapeDataString(youtube));
+        sources.EmbedProviders.ShouldBe(["youtube"]);
+        sources.Embed(youtube).ShouldBe(new DynamicFields.Rendering.Host.RenderEmbed("Budget explained", "Newsroom TV", null));
+        sources.Embed(tweet).ShouldBeNull(); // DynamicFields gave no text: the placeholder names the provider
+    }
+
+    [Fact]
     public async Task NothingToLookUpCallsNobody()
     {
         var sources = await Lookups(Gateway("Bearer editor")).SourcesAsync(
@@ -198,6 +214,12 @@ public sealed class GatewayRenderTests
                     """[{ "id": 5, "schemeKey": "sections", "name": "Politics", "slug": "politics" }, { "id": 9, "schemeKey": "sections", "name": "Culture", "slug": "culture" }]""",
                 "/api/dynamicfields/fields/post.render-test/versions/3" =>
                     """{ "field": { "key": "post.render-test", "version": 3, "title": "News", "schemaType": "NewsArticle", "properties": [] } }""",
+                "/api/dynamicfields/embeds/settings" =>
+                    """{ "providers": [{ "key": "x", "name": "X", "allowed": false }, { "key": "youtube", "name": "YouTube", "allowed": true }], "iframeHosts": [] }""",
+                _ when path.StartsWith("/api/dynamicfields/embeds/preview?url=https%3A%2F%2Fyoutu.be", StringComparison.Ordinal) =>
+                    """{ "url": "https://youtu.be/dQw4w9WgXcQ", "allowed": true, "provider": "youtube", "title": "Budget explained", "authorName": "Newsroom TV", "html": "<script>x</script>" }""",
+                _ when path.StartsWith("/api/dynamicfields/embeds/preview", StringComparison.Ordinal) =>
+                    """{ "url": "https://x.com/a/status/1234567890", "allowed": false, "provider": "x" }""",
                 "/api/dynamicfields/displays/resolve" =>
                     """[{ "field": "post.render-test", "version": 3, "display": "full", "fieldFound": true, "displays": [] }]""",
                 _ => null

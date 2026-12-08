@@ -68,8 +68,51 @@ public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider
             concepts.TryAdd(id, term);
         var users = anonymous ? null : await UsersAsync(needs.Users, culture, ct);
         var authors = AuthorPages(needs.Authors, culture);
-        return new RenderSources { Images = images, Files = files, Concepts = concepts, Users = users, Authors = authors, AssetOrigin = origin };
+        var (embeds, providers) = await EmbedsAsync(http, needs.Embeds, ct);
+        return new RenderSources { Images = images, Files = files, Concepts = concepts, Users = users, Authors = authors, AssetOrigin = origin,
+            Embeds = embeds, EmbedProviders = providers };
     }
+
+    /// <summary>The most embeds whose oEmbed text one page asks DynamicFields for; the rest show the provider's name.</summary>
+    public const int MaxEmbeds = 12;
+
+    /// <summary>
+    /// The page's embeds (DF research #19): the providers the tenant allows now (<c>GET /api/dynamicfields/embeds/settings</c>;
+    /// a provider turned off since shows as a link) and each address's oEmbed title and author
+    /// (<c>GET /api/dynamicfields/embeds/preview</c>, which DynamicFields fetches with a timeout and caches; plain text, never
+    /// the provider's HTML). Whatever fails is left out: the placeholder then names the provider only, and every provider
+    /// the content was saved with stays shown.
+    /// </summary>
+    private async Task<(Dictionary<string, RenderEmbed>?, IReadOnlySet<string>?)> EmbedsAsync(HttpClient http, IReadOnlySet<string> urls, CancellationToken ct)
+    {
+        if (urls.Count == 0) return (null, null);
+        HashSet<string>? allowed = null;
+        var embeds = new Dictionary<string, RenderEmbed>(StringComparer.Ordinal);
+        try
+        {
+            using (var response = await http.GetAsync("api/dynamicfields/embeds/settings", ct))
+                if (response.IsSuccessStatusCode && await response.Content.ReadFromJsonAsync<EmbedSettingsWire>(Json, ct) is { Providers: { } list })
+                    allowed = [.. list.Where(p => p.Allowed && p.Key is { Length: > 0 }).Select(p => p.Key!)];
+            foreach (var url in urls.Take(MaxEmbeds))
+            {
+                using var response = await http.GetAsync("api/dynamicfields/embeds/preview?url=" + Uri.EscapeDataString(url), ct);
+                if (!response.IsSuccessStatusCode) continue;
+                if (await response.Content.ReadFromJsonAsync<EmbedPreviewWire>(Json, ct) is { } preview
+                    && (preview.Title is { Length: > 0 } || preview.AuthorName is { Length: > 0 }))
+                    embeds[url] = new RenderEmbed(preview.Title, preview.AuthorName, preview.ThumbnailUrl);
+            }
+        }
+        catch (Exception e) when (e is HttpRequestException or JsonException or NotSupportedException
+                                      || (e is TaskCanceledException && !ct.IsCancellationRequested))
+        {
+            log.LogDebug(e, "DynamicFields did not answer for the page's embeds; their placeholders name the provider only");
+        }
+        return (embeds.Count == 0 ? null : embeds, allowed);
+    }
+
+    private sealed record EmbedSettingsWire(List<EmbedProviderWire>? Providers);
+    private sealed record EmbedProviderWire(string? Key, bool Allowed);
+    private sealed record EmbedPreviewWire(string? Title, string? AuthorName, string? ThumbnailUrl);
 
     /// <summary>
     /// Each file: an image's information (signed in: <c>items/{id}/image</c>; anonymous: the public
