@@ -390,7 +390,7 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
     /// </summary>
     public static RenderLookupNeeds Needs(RenderContent root, IRenderCatalog catalog)
     {
-        HashSet<string> assets = [], keywords = [], terms = [], users = [];
+        HashSet<string> assets = [], keywords = [], terms = [], users = [], embeds = [];
         var authors = new HashSet<string>(StringComparer.Ordinal);
         void Walk(RenderContent c, int depth)
         {
@@ -404,6 +404,8 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
                         PropertyKind.Keyword => keywords,
                         PropertyKind.Term => terms,
                         PropertyKind.User => users,
+                        // An embed's address: its oEmbed text is asked of DynamicFields.
+                        PropertyKind.Embed => embeds,
                         // A byline written as text: its author page is looked up by the name as written.
                         PropertyKind.Text when p.SchemaProperty == "author" => authors,
                         _ => null
@@ -415,7 +417,7 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
             foreach (var child in c.Children ?? []) Walk(child, depth + 1);
         }
         Walk(root, 1);
-        return new(assets, keywords, terms, users) { Authors = authors, Versions = PublishedAssetTexts.Versions(root) };
+        return new(assets, keywords, terms, users) { Authors = authors, Versions = PublishedAssetTexts.Versions(root), Embeds = embeds };
     }
 
     /// <summary>Every field the tree uses: a display published for any of them changes the page.</summary>

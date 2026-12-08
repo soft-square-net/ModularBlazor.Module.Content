@@ -19,7 +19,8 @@ public static class ContentNames
     public static readonly IReadOnlyList<(string Key, string Title)> StarterBlocks =
     [
         ("block.heading", "Heading"), ("block.text", "Text"), ("block.paragraph", "Paragraph"), ("block.quote", "Quote"),
-        ("block.image", "Image"), ("block.video", "Video"), ("block.audio", "Audio"), ("block.gallery", "Gallery")
+        ("block.image", "Image"), ("block.video", "Video"), ("block.audio", "Audio"), ("block.gallery", "Gallery"),
+        ("block.embed", "Embed")
     ];
 
     /// <summary>A block's label, by the same rule as <see cref="Kind"/>.</summary>

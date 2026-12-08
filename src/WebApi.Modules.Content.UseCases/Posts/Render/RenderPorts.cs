@@ -21,7 +21,14 @@ public sealed record RenderLookupNeeds(
     /// </summary>
     public IReadOnlyDictionary<string, int> Versions { get; init; } = new Dictionary<string, int>();
 
-    public bool IsEmpty => Assets.Count == 0 && Keywords.Count == 0 && Terms.Count == 0 && Users.Count == 0 && Authors.Count == 0;
+    /// <summary>
+    /// The addresses Embed values hold (DF research #19), as stored: DynamicFields' <c>GET /embeds/preview</c> gives each
+    /// one's oEmbed text for the consent placeholder, and <c>GET /embeds/settings</c> the providers the tenant allows.
+    /// </summary>
+    public IReadOnlySet<string> Embeds { get; init; } = new HashSet<string>();
+
+    public bool IsEmpty => Assets.Count == 0 && Keywords.Count == 0 && Terms.Count == 0 && Users.Count == 0 && Authors.Count == 0
+        && Embeds.Count == 0;
 }
 
 /// <summary>
