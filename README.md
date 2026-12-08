@@ -679,18 +679,34 @@ show (`system`, a former member). Email addresses appear only in the user field,
 
 ## Migrations
 
-There is one migration set per engine (`Infrastructure/Data/Migrations/<Provider>`). `tests/WebApi.Modules.Content.MigrationTests`
-runs every set against a real database in Docker (Testcontainers): PostgreSQL 17, SQL Server 2022, MySQL 8.4 and
-Oracle Free 23. For each engine it:
+There is one migration set per engine (`Infrastructure/Data/Migrations/<Provider>`).
 
-- applies every migration to an empty database;
-- checks the data step of `PostKindsAsFieldKeys` both ways;
-- checks `UnitsAndCategories`: posts keep their categories and unit, and down and up again a post's category becomes its
-  `post_categories` row and the Arabic names start as the English ones; the integration outbox and inbox exist;
-- checks `WorkItemStages`: down, a content in `in-progress` goes back to `draft`; up, the old keys become the work-item
-  states, in the contents and in a pipeline published with the old keys (its definition is read back through EF);
-- runs every Down and every Up again;
+**The squash (before 1.0).** Each engine's chain, `InitialContent` … `FieldMigrationRuns` (24 migrations, 26 on Oracle),
+was squashed into one migration, `ContentBaseline`, that creates the same schema. Its column defaults follow what the
+chain left on the tables (a few `AddColumn` defaults the model does not have), so a new tenant's tables equal an upgraded
+tenant's. Existing tenants are upgraded on start by `SquashedMigrations`, a tenant initializer registered before the
+migrations run, under the same lock:
+
+- a new database, or one already on the baseline: the baseline runs, or nothing does;
+- a database whose history has the chain's last migration, `FieldMigrationRuns`: in one transaction the baseline is
+  recorded as applied and the chain's history rows are removed. No table changes and no data is touched;
+- a database on an older part of the chain: the tenant fails to start with an error naming its migration. Run a
+  Module.Content version from before the squash (one with `FieldMigrationRuns`) on it first, then this version.
+
+`tests/WebApi.Modules.Content.MigrationTests` runs the set against a real database in Docker (Testcontainers):
+PostgreSQL 17, SQL Server 2022, MySQL 8.4 and Oracle Free 23. For each engine it:
+
+- applies the baseline to an empty database, and checks the model on it (posts, contents, the newsroom cutover,
+  workflows, addresses, the body migration, revisions, the checked tree and the field-migration runs);
+- checks the squashed history: a new database gets the baseline; one at `FieldMigrationRuns` is recorded as the baseline
+  with its data untouched; one on an older migration stops with the error and is left as it was;
+- runs the baseline's Down and its Up again;
 - checks that the model snapshot matches the model (`HasPendingModelChanges`; this check needs no Docker).
+
+The schemas were compared with `SchemaDump` (each engine's catalog as text): a database migrated by the old chain, one
+made by the baseline, and the old one after the upgrade dump the same on all four engines. To repeat it (for example
+for a later squash), point `CONTENT_SQUASH_CHECK_<Provider>` (a connection string) and `CONTENT_SQUASH_CHECK_DIR` at
+databases you start, and run `SquashCheckDumpsTheSchemaWhenAsked` from a checkout before and after the squash.
 
 Without Docker the database tests are skipped. Run it alone with:
 

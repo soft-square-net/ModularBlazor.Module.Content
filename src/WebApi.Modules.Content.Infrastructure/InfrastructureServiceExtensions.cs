@@ -28,6 +28,8 @@ public static class InfrastructureServiceExtensions
     /// </summary>
     public static IServiceCollection AddInfrastructureServices(this IServiceCollection services)
     {
+        // Before AddTenantDbContext: the squashed chain's history becomes the baseline's before the migrations run.
+        services.AddSingleton<ITenantInitializer, SquashedMigrations>();
         services.AddTenantDbContext<ContentDbContext>();
         // After AddTenantDbContext: tenant initializers run in registration order, so the schema is migrated first.
         services.AddSingleton<ITenantInitializer, ContentBackfill>();
