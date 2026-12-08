@@ -132,9 +132,28 @@ public static class PublishCheckErrors
             { Fix = f.Fix, Where = f.Where }) ?? [])
             .OrderBy(p => p.Level == PublishCheckProblem.Blocks ? 0 : 1);
         var missing = outcome.Missing.Select(a => new PublishCheckProblem(a.Module, a.Key, PublishCheckProblem.Missing, null,
-            a.Problem ?? "The check did not answer."));
+            Texts.T("The {0} check could not run, so this version was not checked: {1}", a.Key, Reason(a.Problem)))
+        {
+            Fix = Texts.T("Try again in a moment. If it keeps failing, publish anyway with a reason (the override), or ask an administrator to look at the server log.")
+        });
         return [.. found, .. missing];
     }
+
+    /// <summary>
+    /// Why a check did not answer, in the request's language. The platform's provider runner words it
+    /// (<c>ModuleProviders</c>); its fixed texts are translated here, any other (one with a module's own detail, an HTTP
+    /// status, a time limit) is shown as it came.
+    /// </summary>
+    public static string Reason(string? problem) => problem switch
+    {
+        null or "" => Texts.T("it did not answer."),
+        "It failed." => Texts.T("it failed with an error; the server log has the details."),
+        "It refused the caller." => Texts.T("it refused the caller."),
+        "No pool serves it." => Texts.T("no server runs it."),
+        "It gave an answer that cannot be read." => Texts.T("it gave an answer that cannot be read."),
+        "There is no tenant to ask for." => Texts.T("there is no tenant to ask for."),
+        _ => problem
+    };
 
     /// <summary>The problems of a result made by <see cref="Stopped"/>; empty for any other result.</summary>
     public static IReadOnlyList<PublishCheckProblem> Of(Ardalis.Result.IResult result) =>

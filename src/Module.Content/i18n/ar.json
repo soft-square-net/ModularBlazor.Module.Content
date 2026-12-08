@@ -217,6 +217,7 @@
   "Blocks": "يمنع النشر",
   "Warning": "تنبيه",
   "Did not answer": "لم يُجب",
+  "Could not run": "تعذّر تشغيله",
   "Scheduled despite the publish checks.": "جُدول رغم فحوص النشر.",
   "Published despite the publish checks.": "نُشر رغم فحوص النشر.",
   "The publish checks stopped it.": "أوقفته فحوص النشر.",

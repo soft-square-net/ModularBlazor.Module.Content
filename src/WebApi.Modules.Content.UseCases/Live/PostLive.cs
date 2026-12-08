@@ -66,8 +66,17 @@ public sealed class LivePostPublisher(IContentStore store, IServiceProvider serv
             if (services.GetService<ILiveNotifier>() is not { } notifier) return;
 
             var contentIds = entries.Where(e => e.PostId is null && e.ContentId is not null).Select(e => e.ContentId!.Value).Distinct().ToArray();
-            var users = (contentIds.Length == 0 ? [] : await store.PostIdsUsingAsync(contentIds, ct))
-                .ToLookup(u => u.ContentId, u => u.PostId);
+            IReadOnlyList<(Guid ContentId, int PostId)> usedBy = [];
+            try
+            {
+                if (contentIds.Length > 0) usedBy = await store.PostIdsUsingAsync(contentIds, ct);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                // The posts' own rows still go out; the content rows' posts catch up from the feed.
+                Log().LogWarning(e, "The posts using {Count} changed contents could not be read; their live messages were not sent", contentIds.Length);
+            }
+            var users = usedBy.ToLookup(u => u.ContentId, u => u.PostId);
 
             foreach (var entry in entries.OrderBy(e => e.Id))
             {

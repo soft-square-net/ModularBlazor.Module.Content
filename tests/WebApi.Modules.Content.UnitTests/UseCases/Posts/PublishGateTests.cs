@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
+using soft.square.net.WebApi.Contracts.Providers;
 using soft.square.net.WebApi.Contracts.Publishing;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UnitTests.Core.PostAggregate;
@@ -133,9 +134,49 @@ public class PublishGateTests
         missing.Level.ShouldBe(PublishCheckProblem.Missing);
         missing.Check.ShouldBe("legal");
         missing.Rule.ShouldBeNull();
-        missing.Message.ShouldBe("The legal module could not be reached.");
+        missing.Message.ShouldBe("The legal check could not run, so this version was not checked: The legal module could not be reached.");
+        missing.Fix.ShouldNotBeNullOrWhiteSpace();
         post.State.ShouldBe(PostState.Approved);
     }
+
+    [Fact]
+    public async Task ACheckThatFailedSaysItCouldNotRunNotThatThePostFailedIt()
+    {
+        // The platform's runner reports a provider that threw (Seo when DynamicFields is down) as "It failed.".
+        _fixture.Checks.Answers.Add(new ProviderAnswer<PublishCheckResult>("seo", "seo") { Problem = "It failed." });
+
+        var missing = PublishCheckErrors.Of(await PublishAsync(Approved())).ShouldHaveSingleItem();
+
+        missing.Level.ShouldBe(PublishCheckProblem.Missing);
+        missing.Message.ShouldBe("The seo check could not run, so this version was not checked: it failed with an error; the server log has the details.");
+    }
+
+    [Fact]
+    public void ACheckThatCouldNotRunIsSaidInArabicForAnArabicRequest()
+    {
+        var before = System.Globalization.CultureInfo.CurrentUICulture;
+        System.Globalization.CultureInfo.CurrentUICulture = new System.Globalization.CultureInfo("ar");
+        try
+        {
+            var problem = PublishCheckErrors.Problems(new PublishCheckOutcome(
+                [new ProviderAnswer<PublishCheckResult>("seo", "seo") { Problem = "It failed." }])).ShouldHaveSingleItem();
+            problem.Message.ShouldBe("تعذّر تشغيل فحص seo، لذا لم يُفحص هذا الإصدار: أخفق بخطأ؛ التفاصيل في سجل الخادم.");
+            problem.Fix.ShouldStartWith("أعد المحاولة");
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentUICulture = before;
+        }
+    }
+
+    [Theory]
+    [InlineData(null, "it did not answer.")]
+    [InlineData("It failed.", "it failed with an error; the server log has the details.")]
+    [InlineData("No pool serves it.", "no server runs it.")]
+    [InlineData("It answered HTTP 503.", "It answered HTTP 503.")]
+    [InlineData("It did not answer within 10 seconds.", "It did not answer within 10 seconds.")]
+    public void TheReasonIsThePlatformsInTheRequestsLanguageOrAsItCame(string? problem, string reason) =>
+        PublishCheckErrors.Reason(problem).ShouldBe(reason);
 
     [Fact]
     public async Task TheRefusalIs422WithTheChecks()

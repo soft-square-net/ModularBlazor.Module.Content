@@ -139,6 +139,35 @@ public sealed class LiveNudges : IDisposable
     }
 
     [Fact]
+    public async Task AContentEditInATransactionNudgesEveryPostThatUsesItOnceCommitted()
+    {
+        // Creating a post runs in InTransactionAsync. The publisher reads which posts use a content; that read used to
+        // run inside the commit, on the finished transaction ("Transaction is already completed"), and lost the nudges.
+        var category = await SeedCategoryAsync();
+        var (first, content) = await SeedPostAsync(category);
+        var (second, _) = await SeedPostAsync(category, content);
+
+        await using (var context = _database.For("acme", _live))
+        {
+            var store = new ContentStore(context);
+            await store.InTransactionAsync(async () =>
+            {
+                var item = (await store.ContentsAsync([content], Ct)).Single();
+                item.Edit("owner-1", Paragraph("p1", "One, edited in a transaction"), PipelineDefinition.Default.Stage("assigned"), Now);
+                await store.SaveChangesAsync(Ct);
+                _live.Messages.ShouldBeEmpty();
+            }, Ct);
+
+            // The context is still usable after the commit, outside any transaction.
+            context.Database.CurrentTransaction.ShouldBeNull();
+            (await context.Posts.CountAsync(Ct)).ShouldBe(2);
+        }
+
+        _live.Messages.Where(m => m.Payload!.Value.GetProperty("type").GetString() == FeedEventTypes.ContentChanged)
+            .Select(m => m.Topic).Order().ShouldBe(new[] { $"content:post:{first}", $"content:post:{second}" }.Order());
+    }
+
+    [Fact]
     public async Task ARolledBackSaveSendsNothing()
     {
         var (postId, _) = await SeedPostAsync(await SeedCategoryAsync());

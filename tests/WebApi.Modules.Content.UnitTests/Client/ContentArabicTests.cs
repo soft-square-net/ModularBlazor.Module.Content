@@ -92,7 +92,6 @@ public partial class ContentArabicTests
     /// </summary>
     [Theory]
     [InlineData("The publish checks stopped it.", "src/WebApi.Modules.Content.Web/Extensions/ResultExtensions.cs", null)]
-    [InlineData("The check did not answer.", "src/WebApi.Modules.Content.UseCases/Publishing/PublishGate.cs", null)]
     [InlineData("The reason is at most {0} characters.", "src/WebApi.Modules.Content.UseCases/Publishing/PublishGate.cs", "300")]
     [InlineData("Publishing despite the publish checks needs {0} on this post.", "src/WebApi.Modules.Content.UseCases/Publishing/PublishGate.cs", "content.publish-override")]
     public void ThePublishGatesMessagesHaveArabicNames(string source, string file, string? arg)
