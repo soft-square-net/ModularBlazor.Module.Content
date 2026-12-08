@@ -30,6 +30,15 @@ public interface IContentValidator
     /// cannot answer.
     /// </summary>
     Task<IReadOnlyList<ContentProblem>> ValidateTreeAsync(PostDocument document, CancellationToken ct);
+
+    /// <summary>
+    /// A post's whole tree, as <see cref="ValidateTreeAsync"/>, sending only what changed since <paramref name="baseline"/>
+    /// (what DynamicFields last checked of this post; null when nothing is known): the problems are the same as a full
+    /// check's. <see cref="TreeCheck.Checked"/> is what to keep as the next check's baseline, or null to keep none.
+    /// Throws <see cref="ContentValidatorUnavailableException"/> when DynamicFields cannot answer.
+    /// </summary>
+    async Task<TreeCheck> CheckTreeAsync(PostDocument document, CheckedTree? baseline, CancellationToken ct) =>
+        new(await ValidateTreeAsync(document, ct), null);
 }
 
 /// <summary>DynamicFields could not be reached, or refused the call: the content is not known to be valid, so the step waits.</summary>
@@ -74,7 +83,12 @@ public sealed class ContentValidation(IContentValidator validator, IContentStore
         var document = post.Working;
         var problems = await TryAsync(async () =>
         {
-            if (document.SchemaId != PostDocument.LegacySchemaId) return WithNodes(await validator.ValidateTreeAsync(document, ct), document);
+            if (document.SchemaId != PostDocument.LegacySchemaId)
+            {
+                var check = await validator.CheckTreeAsync(document, CheckedTree.Parse(post.CheckedTreeJson), ct);
+                if (check.Checked is { } done) await NoteAsync(post, done, ct);
+                return WithNodes(check.Problems, document);
+            }
             var found = new List<ContentProblem>();
             var children = document.Children ?? [];
             for (var i = 0; i < children.Count; i++) found.AddRange(await NodesAsync(children[i], $"/children/{i}", ct));
@@ -84,6 +98,25 @@ public sealed class ContentValidation(IContentValidator validator, IContentStore
         if (problems.Count == 0) return Result.Success();
         return await FailAsync(new ContentValidationFailed(ContentValidationFailed.PostCheck, step, null, post.Id, post.Version, problems,
             access.Me, access.Now), null, null, post.State.ToString(), post.UnitPath, ct);
+    }
+
+    /// <summary>
+    /// Keeps what DynamicFields just checked as the post's next baseline. A hint only: failing to keep it is logged and
+    /// never fails the step.
+    /// </summary>
+    private async Task NoteAsync(Post post, CheckedTree done, CancellationToken ct)
+    {
+        var json = done.ToJson();
+        if (json == post.CheckedTreeJson || post.Id == 0) return;
+        try
+        {
+            await store.NoteCheckedTreeAsync(post.Id, json, ct);
+            post.NoteCheckedTree(json);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _log.LogWarning(e, "Could not keep what DynamicFields checked of post {PostId}", post.Id);
+        }
     }
 
     /// <summary>A node and its nested nodes, each with <c>validate-node</c>; paths are prefixed with the node's place.</summary>

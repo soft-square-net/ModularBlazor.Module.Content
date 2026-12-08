@@ -26,7 +26,7 @@
       DynamicFields' wire types (validate, JSON-LD, displays): what Http/DynamicFieldsContentValidator sends and reads.
       First published in 1.0.0-preview.5 (DynamicFields PR #55).
     -->
-    <DynamicFieldsContractsVersion>1.0.0-preview.7</DynamicFieldsContractsVersion>
+    <DynamicFieldsContractsVersion>1.0.0-preview.8</DynamicFieldsContractsVersion>
     <!--
       Module.Seo's keyword links and related posts in rendered pages (Seo PR #10, first published in 1.0.0-preview.2).
       Building with -p:SeoLinkingRenderingVersion= (empty) leaves the Web project's wiring out.

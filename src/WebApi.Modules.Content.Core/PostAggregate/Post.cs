@@ -151,6 +151,17 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     /// <summary>False until the migration has made shared contents of the stored document's children.</summary>
     public bool ContentsSplit { get; private set; } = true;
 
+    /// <summary>
+    /// What DynamicFields last checked of its working tree (JSON the content validator writes and reads: the root field
+    /// version and the content hash of every subtree), so the next whole-tree check sends only what changed. A hint only:
+    /// a wrong or stale one costs a full check, never a different answer. Null before the first check. The store writes it
+    /// on its own (<c>NoteCheckedTreeAsync</c>), never with the post's changes, so it never counts the version up.
+    /// </summary>
+    public string? CheckedTreeJson { get; private set; }
+
+    /// <summary>Sets <see cref="CheckedTreeJson"/> in memory (what the store writes on its own).</summary>
+    public void NoteCheckedTree(string? json) => CheckedTreeJson = json;
+
     public IReadOnlyList<PostEvent> History => _history;
 
     /// <summary>

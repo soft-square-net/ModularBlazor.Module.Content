@@ -487,6 +487,9 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                     b.Property<string>("Body")
                         .HasColumnType("NCLOB");
 
+                    b.Property<string>("CheckedTreeJson")
+                        .HasColumnType("NCLOB");
+
                     b.Property<bool>("ContentsSplit")
                         .HasColumnType("BOOLEAN");
 

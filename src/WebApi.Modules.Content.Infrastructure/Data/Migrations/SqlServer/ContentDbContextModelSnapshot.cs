@@ -489,6 +489,9 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("CheckedTreeJson")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<bool>("ContentsSplit")
                         .HasColumnType("bit");
 

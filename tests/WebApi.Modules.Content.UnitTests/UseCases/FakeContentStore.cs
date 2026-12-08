@@ -179,6 +179,16 @@ public sealed class FakeContentStore : IContentStore
     public void Add(SectionProcessingTime time) => SectionTimes.Add(time);
     public void Remove(SectionProcessingTime time) => SectionTimes.Remove(time);
 
+    /// <summary>The checked trees noted, by post (<see cref="NoteCheckedTreeAsync"/>), in order.</summary>
+    public List<(int PostId, string Json)> CheckedTrees { get; } = [];
+
+    public Task NoteCheckedTreeAsync(int postId, string json, CancellationToken ct)
+    {
+        CheckedTrees.Add((postId, json));
+        Posts.FirstOrDefault(p => p.Id == postId)?.NoteCheckedTree(json);
+        return Task.CompletedTask;
+    }
+
     public Task SaveChangesAsync(CancellationToken ct)
     {
         Saves++;

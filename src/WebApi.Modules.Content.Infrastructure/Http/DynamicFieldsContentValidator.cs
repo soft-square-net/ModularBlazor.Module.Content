@@ -16,19 +16,38 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Http;
 
 /// <summary>
 /// <see cref="IContentValidator"/> over DynamicFields' API, through the gateway (<c>Content:ApiBaseUrl</c>):
-/// <c>POST /api/dynamicfields/content/validate-node</c> (<c>DynamicFields_ValidateNode</c>) and
-/// <c>POST /api/dynamicfields/content/validate</c> (<c>DynamicFields_ValidateContent</c>), both <c>dynamicfields.read</c>.
-/// The call carries the caller's access token, tenant and language (Accept-Language, so DynamicFields writes its messages
-/// in it; each issue's code and args are kept). Nothing is cached: the answer depends on the values. The request and the
-/// report are DynamicFields' own wire types (soft.square.net.DynamicFields.Contracts).
+/// <c>POST /api/dynamicfields/content/validate-node</c> (<c>DynamicFields_ValidateNode</c>),
+/// <c>POST /api/dynamicfields/content/validate</c> (<c>DynamicFields_ValidateContent</c>) and
+/// <c>POST /api/dynamicfields/content/validate-partial</c> (<c>DynamicFields_ValidateContentPartial</c>), all
+/// <c>dynamicfields.read</c>. The call carries the caller's access token, tenant and language (Accept-Language, so
+/// DynamicFields writes its messages in it; each issue's code and args are kept). The answer depends on the values, so
+/// nothing is cached here; the request and the reports are DynamicFields' own wire types
+/// (soft.square.net.DynamicFields.Contracts).
+/// <para>A whole-tree check (<see cref="CheckTreeAsync"/>, proposal #24) sends the subtrees DynamicFields already checked
+/// (their <see cref="ContentHash"/> is in the post's <see cref="CheckedTree"/>) as stubs and only what changed in full.
+/// With no baseline, or when the root's field version changed, it sends the whole tree to <c>validate-partial</c>, which
+/// checks it in full and keeps it for the next check. When DynamicFields no longer has some stubs it sends the whole tree
+/// again, and when it has no <c>validate-partial</c> (an older server) it uses <c>validate</c>. A tree check's problems
+/// are ordered by place (<see cref="Ordered"/>): DynamicFields' partial answer may list the same issues in another order,
+/// so either path shows the same list.</para>
 /// </summary>
 public sealed class DynamicFieldsContentValidator(HttpClient http, IHttpContextAccessor accessor, ITenantContext tenant,
     IOptions<ContentOptions> options) : IContentValidator
 {
     public const string NodePath = "/api/dynamicfields/content/validate-node";
     public const string TreePath = "/api/dynamicfields/content/validate";
+    public const string PartialPath = "/api/dynamicfields/content/validate-partial";
+
+    /// <summary>How long an answer that DynamicFields has no <c>validate-partial</c> is believed before it is asked again.</summary>
+    public static readonly TimeSpan NoPartialFor = TimeSpan.FromMinutes(10);
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    // Until when (UTC ticks) DynamicFields is taken to have no validate-partial: one 404 does not cost one per check.
+    private static long _noPartialUntil;
+
+    /// <summary>Forgets that DynamicFields had no <c>validate-partial</c> (tests).</summary>
+    public static void ResetPartialSupport() => Interlocked.Exchange(ref _noPartialUntil, 0);
 
     public async Task<IReadOnlyList<ContentProblem>> ValidateNodeAsync(PostNode node, CancellationToken ct)
     {
@@ -39,20 +58,105 @@ public sealed class DynamicFieldsContentValidator(HttpClient http, IHttpContextA
                 ["field"] = node.SchemaId,
                 ["version"] = node.SchemaVersion.ToString(CultureInfo.InvariantCulture)
             });
-        return await SendAsync(NodePath, body, notFound, ct);
+        return await SendAsync<ContentReport>(NodePath, body, notFound, ct) switch
+        {
+            Answer<ContentReport>.Problem(var problem) => [problem],
+            Answer<ContentReport>.Report(var report) => Problems(report.Valid, report.Issues),
+            _ => throw new ContentValidatorUnavailableException("DynamicFields answered 404 Not Found")
+        };
     }
 
-    public async Task<IReadOnlyList<ContentProblem>> ValidateTreeAsync(PostDocument document, CancellationToken ct)
+    public async Task<IReadOnlyList<ContentProblem>> ValidateTreeAsync(PostDocument document, CancellationToken ct) =>
+        Ordered(await FullAsync(Tree(document), ct));
+
+    public async Task<TreeCheck> CheckTreeAsync(PostDocument document, CheckedTree? baseline, CancellationToken ct)
     {
-        var root = new ContentNode(document.SchemaId, document.SchemaVersion, document.Content, document.Style,
-            [.. (document.Children ?? []).Select(Wire)], null);
-        return await SendAsync(TreePath + "?publish=true", new ContentTree(root), notFound: null, ct);
+        var root = Tree(document);
+        if (Volatile.Read(ref _noPartialUntil) > DateTime.UtcNow.Ticks) return new(Ordered(await FullAsync(root, ct)), null);
+
+        var hashes = ContentHash.Subtrees(root);
+        // A baseline of another root field version is no baseline: the whole tree goes, so nothing of the old one is relied on.
+        var known = baseline is { } b && b.SchemaVersion == document.SchemaVersion ? b.Hashes : [];
+        var tree = known.Count > 0 ? PartialTree.Against(root, known) : PartialTree.Full(root);
+        var answer = await SendAsync<PartialContentReport>(PartialPath + "?publish=true", tree, notFound: null, ct);
+        if (answer is Answer<PartialContentReport>.Report { Value.Missing.Count: > 0 } && known.Count > 0)
+            // DynamicFields lost some of what it checked (a restart, another replica, its store's limit): all of it again.
+            answer = await SendAsync<PartialContentReport>(PartialPath + "?publish=true", PartialTree.Full(root), notFound: null, ct);
+
+        switch (answer)
+        {
+            case Answer<PartialContentReport>.Report { Value: var report } when (report.Missing ?? []).Count == 0:
+                var keep = hashes.Count <= CheckedTree.MaxHashes
+                    ? new CheckedTree(document.SchemaVersion, [.. hashes.Values.Distinct(StringComparer.Ordinal)])
+                    : null;
+                return new(Ordered(Problems(report.Valid, report.Issues)), keep);
+            case Answer<PartialContentReport>.NotFound:
+                // An older DynamicFields, without validate-partial: the whole tree, as before.
+                Interlocked.Exchange(ref _noPartialUntil, DateTime.UtcNow.Add(NoPartialFor).Ticks);
+                return new(Ordered(await FullAsync(root, ct)), null);
+            default:
+                // Stubs missing even from a whole tree (it has none): never happens; check the old way rather than guess.
+                return new(Ordered(await FullAsync(root, ct)), null);
+        }
     }
+
+    /// <summary>The tree's wire form: the post is the root (no node id), its nodes below it.</summary>
+    public static ContentNode Tree(PostDocument document) =>
+        new(document.SchemaId, document.SchemaVersion, document.Content, document.Style, [.. (document.Children ?? []).Select(Wire)], null);
+
+    private async Task<IReadOnlyList<ContentProblem>> FullAsync(ContentNode root, CancellationToken ct) =>
+        await SendAsync<ContentReport>(TreePath + "?publish=true", new ContentTree(root), notFound: null, ct) switch
+        {
+            Answer<ContentReport>.Report(var report) => Problems(report.Valid, report.Issues),
+            _ => throw new ContentValidatorUnavailableException("DynamicFields answered 404 Not Found")
+        };
 
     private static ContentNode Wire(PostNode node) =>
         new(node.SchemaId, node.SchemaVersion, node.Content, node.Style, [.. (node.Children ?? []).Select(Wire)], node.NodeId);
 
-    private async Task<IReadOnlyList<ContentProblem>> SendAsync(string path, object body, ContentProblem? notFound, CancellationToken ct)
+    private static IReadOnlyList<ContentProblem> Problems(bool valid, IReadOnlyList<ContentIssue>? reported)
+    {
+        // A report from an older server may leave the lists out.
+        var issues = reported ?? [];
+        if (!valid && issues.Count == 0) return [new ContentProblem("", Texts.T("DynamicFields found the content invalid."), null)];
+        return [.. issues.Select(i => new ContentProblem(i.Path ?? "", i.Message ?? Texts.T("Invalid."), null, i.Code, i.Args))];
+    }
+
+    /// <summary>
+    /// A tree check's problems in one order, whichever way they were checked: by place in the tree (a JSON Pointer's
+    /// segments, numbers as numbers, so <c>/children/2</c> comes before <c>/children/10</c>), then code, then message.
+    /// </summary>
+    public static IReadOnlyList<ContentProblem> Ordered(IReadOnlyList<ContentProblem> problems) =>
+        [.. problems.OrderBy(p => p.Path, PointerOrder.Instance).ThenBy(p => p.Code, StringComparer.Ordinal).ThenBy(p => p.Message, StringComparer.Ordinal)];
+
+    private sealed class PointerOrder : IComparer<string?>
+    {
+        public static readonly PointerOrder Instance = new();
+
+        public int Compare(string? x, string? y)
+        {
+            var a = (x ?? "").Split('/');
+            var b = (y ?? "").Split('/');
+            for (var i = 0; i < Math.Min(a.Length, b.Length); i++)
+            {
+                var order = int.TryParse(a[i], NumberStyles.None, CultureInfo.InvariantCulture, out var m)
+                            && int.TryParse(b[i], NumberStyles.None, CultureInfo.InvariantCulture, out var n)
+                    ? m.CompareTo(n)
+                    : string.CompareOrdinal(a[i], b[i]);
+                if (order != 0) return order;
+            }
+            return a.Length.CompareTo(b.Length);
+        }
+    }
+
+    private abstract record Answer<T>
+    {
+        public sealed record Report(T Value) : Answer<T>;
+        public sealed record Problem(ContentProblem Value) : Answer<T>;
+        public sealed record NotFound : Answer<T>;
+    }
+
+    private async Task<Answer<T>> SendAsync<T>(string path, object body, ContentProblem? notFound, CancellationToken ct) where T : class
     {
         var o = options.Value;
         if (string.IsNullOrWhiteSpace(o.ApiBaseUrl)) throw new ContentValidatorUnavailableException("Content:ApiBaseUrl is not set");
@@ -69,15 +173,16 @@ public sealed class DynamicFieldsContentValidator(HttpClient http, IHttpContextA
         {
             using var response = await http.SendAsync(request, ct);
             // validate-node: 404 is DynamicFields' answer for a field version it does not publish, a problem of the content.
-            if (response.StatusCode == HttpStatusCode.NotFound && notFound is not null) return [notFound];
+            // validate-partial: 404 or 405 is an older DynamicFields without it (the caller falls back to validate).
+            if (response.StatusCode == HttpStatusCode.NotFound && notFound is not null) return new Answer<T>.Problem(notFound);
+            if (path.StartsWith(PartialPath, StringComparison.Ordinal)
+                && response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotImplemented)
+                return new Answer<T>.NotFound();
             if (!response.IsSuccessStatusCode)
                 throw new ContentValidatorUnavailableException($"DynamicFields answered {(int)response.StatusCode} {response.ReasonPhrase}");
-            var report = await response.Content.ReadFromJsonAsync<ContentReport>(Json, ct)
+            var report = await response.Content.ReadFromJsonAsync<T>(Json, ct)
                          ?? throw new ContentValidatorUnavailableException("DynamicFields sent no report");
-            // A report from an older server may leave the lists out.
-            var issues = report.Issues ?? [];
-            if (!report.Valid && issues.Count == 0) return [new ContentProblem("", Texts.T("DynamicFields found the content invalid."), null)];
-            return [.. issues.Select(i => new ContentProblem(i.Path ?? "", i.Message ?? Texts.T("Invalid."), null, i.Code, i.Args))];
+            return new Answer<T>.Report(report);
         }
         catch (Exception e) when (e is HttpRequestException or JsonException or NotSupportedException
                                       || (e is TaskCanceledException && !ct.IsCancellationRequested))

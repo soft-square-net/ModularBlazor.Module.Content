@@ -236,6 +236,11 @@ public sealed class ContentStore(ContentDbContext db) : IContentStore
 
     public Task SaveChangesAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
 
+    // One UPDATE of the column (the tenant's filter applies), outside the change tracker: the tracked post keeps its
+    // pending changes and its version, so the step's own save is the same as before.
+    public Task NoteCheckedTreeAsync(int postId, string json, CancellationToken ct) =>
+        db.Posts.Where(p => p.Id == postId).ExecuteUpdateAsync(s => s.SetProperty(p => p.CheckedTreeJson, json), ct);
+
     public async Task InTransactionAsync(Func<Task> work, CancellationToken ct)
     {
         if (db.Database.CurrentTransaction is not null)

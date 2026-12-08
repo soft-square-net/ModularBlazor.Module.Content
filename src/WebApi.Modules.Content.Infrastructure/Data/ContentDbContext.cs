@@ -106,6 +106,7 @@ public sealed class ContentDbContext : TenantDbContext
             modelBuilder.Entity<Post>().Property(a => a.TranslationsJson).HasColumnType("NCLOB");
             modelBuilder.Entity<Post>().Property(a => a.PublishedTranslationsJson).HasColumnType("NCLOB");
             modelBuilder.Entity<Post>().Property(a => a.PublishedPinsJson).HasColumnType("NCLOB");
+            modelBuilder.Entity<Post>().Property(a => a.CheckedTreeJson).HasColumnType("NCLOB");
             modelBuilder.Entity<PostRevision>().Property(r => r.DocumentJson).HasColumnType("NCLOB");
             modelBuilder.Entity<PostRevision>().Property(r => r.ContentsJson).HasColumnType("NCLOB");
             modelBuilder.Entity<PostRevision>().Property(r => r.PinsJson).HasColumnType("NCLOB");

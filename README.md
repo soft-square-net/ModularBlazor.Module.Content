@@ -588,8 +588,15 @@ them; once the run is over the post is operated by hand again. Each press (and s
 
 - Any content action into a `Review` or `Accepted` stage first runs DynamicFields `validate-node` on the content and on
   each nested node.
-- A post's approve, schedule and publish first run `validate` on the whole post (its working document). A legacy
+- A post's approve, schedule and publish first check the whole post (its working document). A legacy
   title-and-body root has its contents checked one by one.
+  - The check goes to DynamicFields' `validate-partial`, which needs DynamicFields 1.0.0-preview.8 or later.
+  - Subtrees unchanged since DynamicFields last checked the post go as their content hash. Content keeps those hashes
+    in the post's `CheckedTreeJson`, written on its own, so it never counts the version up. Only what changed goes in full.
+  - The whole tree goes when no hashes are kept, when the root's field version changed, or when DynamicFields no longer
+    has some of them.
+  - An older DynamicFields without `validate-partial` (404) is checked with `validate`. That's remembered for 10 minutes.
+  - Either way the problems are the same, ordered by their place in the tree.
 - Problems: **422**, problem details with `problems: [{ path, message, nodeId, code, args }]`. Nothing changes, but the
   refusal is recorded: the feed row `content.validation-failed` and the event `content.validation-failed.v1`.
   `code` and `args` are DynamicFields' issue code and its values (its `docs/issue-codes.md`), null from an older

@@ -14,6 +14,17 @@ public sealed class FakeContentValidator : IContentValidator
     public bool Down { get; set; }
     public List<string> NodeCalls { get; } = [];
     public List<PostDocument> TreeCalls { get; } = [];
+    /// <summary>When set, a whole-tree check answers a <see cref="CheckedTree"/> to keep (<c>h{n}</c>, n counting the checks).</summary>
+    public bool KeepsCheckedTrees { get; set; }
+    /// <summary>The baseline each whole-tree check was given, in order.</summary>
+    public List<CheckedTree?> Baselines { get; } = [];
+
+    public async Task<TreeCheck> CheckTreeAsync(PostDocument document, CheckedTree? baseline, CancellationToken ct)
+    {
+        if (!Down) Baselines.Add(baseline);
+        var problems = await ValidateTreeAsync(document, ct);
+        return new TreeCheck(problems, KeepsCheckedTrees ? new CheckedTree(document.SchemaVersion, [$"h{TreeCalls.Count}"]) : null);
+    }
 
     public Task<IReadOnlyList<ContentProblem>> ValidateNodeAsync(PostNode node, CancellationToken ct)
     {

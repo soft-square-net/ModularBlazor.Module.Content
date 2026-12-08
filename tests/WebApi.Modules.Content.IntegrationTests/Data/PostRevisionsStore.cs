@@ -42,6 +42,37 @@ public sealed class PostRevisionsStore : IDisposable
     }
 
     [Fact]
+    public async Task WhatDynamicFieldsCheckedIsWrittenOnItsOwn()
+    {
+        // Proposal #24: the checked tree is one UPDATE beside a step's changes: the tracked post's pending change, its version
+        // and revisions are the step's own save, as before; another tenant's post of that id is never touched.
+        const string Checked = """{"schemaVersion":1,"hashes":["a"]}""";
+        var (postId, _) = await SeedAsync();
+        await using (var context = _database.For("acme"))
+        {
+            var post = await new EfRepository<Post>(context).FirstOrDefaultAsync(new PostByIdSpec(postId), Ct);
+            var (version, revision) = (post!.Version, post.Revision);
+            post.EditByOwner("owner-1", "Second", "", Now.AddMinutes(1), Window);
+
+            await new ContentStore(context).NoteCheckedTreeAsync(postId, Checked, Ct);
+            await context.SaveChangesAsync(Ct); // the step's save after the check: no concurrency conflict with the note
+
+            post.Version.ShouldBe(version + 1);
+            post.Revision.ShouldBe(revision + 1);
+        }
+        await using (var context = _database.For("acme"))
+        {
+            var post = await context.Posts.AsNoTracking().SingleAsync(p => p.Id == postId, Ct);
+            post.CheckedTreeJson.ShouldBe(Checked);
+            post.Title.ShouldBe("Second");
+        }
+        await using (var other = _database.For("globex"))
+            await new ContentStore(other).NoteCheckedTreeAsync(postId, "{}", Ct);
+        await using (var context = _database.For("acme"))
+            (await context.Posts.AsNoTracking().SingleAsync(p => p.Id == postId, Ct)).CheckedTreeJson.ShouldBe(Checked);
+    }
+
+    [Fact]
     public async Task RevisionsAreListedWithoutTheirDocumentsAndReadOneByOne()
     {
         var (postId, _) = await SeedAsync();
