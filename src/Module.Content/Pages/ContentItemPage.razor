@@ -260,7 +260,7 @@
     if (_item is null) return;
     var seen = _item;
     var node = _item.Values;
-    await EditInDialogAsync(new ValuesParameters(node.SchemaId, node.SchemaVersion, node.Content, node.Style, node.NodeId),
+    await EditInDialogAsync(new ValuesParameters(node.SchemaId, node.SchemaVersion, node.Content, node.Style, node.NodeId).WithRichText(_item.RichText),
       async values =>
       {
         seen = _item;

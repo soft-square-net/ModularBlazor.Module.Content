@@ -74,6 +74,23 @@ public sealed class RootValuesDialogTests : ContentPageHost
         page.FindAll("[role=alert]").ShouldBeEmpty();
     }
 
+    [Theory]
+    [InlineData("full", "full", null)]
+    [InlineData("basic", "basic", null)]
+    [InlineData("none", null, true)]
+    [InlineData(null, null, true)]
+    public void The_dialog_gets_the_callers_rich_text_right(string? right, string? level, bool? readOnly)
+    {
+        ServePost(Post(p => p.RichText = right));
+        DialogAnswers(DialogResult.Cancel());
+
+        OpenAndClickEditValues();
+
+        var (parameters, _) = _opened.ShouldHaveSingleItem();
+        (parameters.TryGetProperty("richTextLevel", out var l) && l.ValueKind == JsonValueKind.String ? l.GetString() : null).ShouldBe(level);
+        (parameters.TryGetProperty("richTextReadOnly", out var r) && r.ValueKind == JsonValueKind.True ? true : (bool?)null).ShouldBe(readOnly);
+    }
+
     [Fact]
     public void Cancel_saves_nothing()
     {
