@@ -668,18 +668,56 @@ dotnet test tests/WebApi.Modules.Content.MigrationTests
 
 ## Lookups and live updates
 
-**Lookup `content.categories`** (`Web/Lookups/ContentLookups.cs`, served by the host from the tenant's database):
+**Lookups** (`Web/Lookups/ContentLookups.cs`, served by the host from the tenant's database). Paging follows the
+platform contract: `take` is at most 100, and `hasMore` is read from take + 1 rows.
+
+**`content.presses`**: the tenant's presses.
 
 | Request | Answer |
 | --- | --- |
-| `GET /api/content/lookups/categories?q=&skip=&take=` | `{ items: [{ key, text }], hasMore }`: the tenant's categories, key = category id, text = the English name (the Arabic one in `ar`), ordered by the English name |
+| `GET /api/content/lookups/presses?q=&skip=&take=` | key = press id (a slug), text = its name, ordered by the name; search on the name and the id |
+| `GET /api/content/lookups/presses/keys?keys=daily,weekly` | the text of saved ids |
+
+- A press has one name, with no Arabic one, so the text is the same in every language.
+- A signed-in user and no permission: presses are the tenant's public taxonomy.
+
+**`content.categories`**: the tenant's categories.
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/content/lookups/categories?q=&skip=&take=` | `{ items: [{ key, text }], hasMore }`: key = category id, text = the English name (the Arabic one in `ar`), ordered by the English name |
 | `GET /api/content/lookups/categories?parent={pressId}` | the categories of one press |
 | `GET /api/content/lookups/categories/keys?keys=ahram-sports,daily-politics` | the text of saved ids |
-| `POST /api/content/lookups/categories/query` | the picker: filter on `PressId`; the `PressId`, `NameEn` and `NameAr` columns in `extra` |
+| `POST /api/content/lookups/categories/query` | the picker: filter on `PressId` (picked from `content.presses`, a cascade); the `PressId`, `NameEn` and `NameAr` columns in `extra` |
 
 - Search runs on both names and the id.
-- Paging follows the platform contract: `take` is at most 100, and `hasMore` is read from take + 1 rows.
 - Like `GET /categories`, it needs a signed-in user and no permission.
+
+**`content.posts`**: the live (published) posts, for post references: a post-reference field, a posts block's manual
+picks, related links, Seo's cornerstones and archive links.
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/content/lookups/posts?q=&skip=&take=` | live posts, newest first (by the day each first went live); key = post id, text = its live headline; search on the headline and the public id |
+| `POST /api/content/lookups/posts/query` | the picker. Filters: `Kind` (from `dynamicfields.post-kinds`), `CategoryId` (the primary category, from `content.categories`), `Language` (the one it was written in), `PublishedAt` (`between`, ...). Columns in `extra`: `PublicId`, `PublishedAt`, `Live` |
+| `GET /api/content/lookups/posts/keys?keys=12,40` | the text of saved post ids, **live or not** |
+
+- **Live only in lists.** Search and queries list live posts only. They read the public lists' index
+  (`post_listings`, indexed by date and by language), joined to the post by its key, so search, filters and paging run
+  in SQL.
+- **Gone posts still resolve.** Resolving keys also answers a post that was unpublished or taken down. It comes back with
+  the last headline readers got, marked ` (unpublished)` (` (غير منشور)` in `ar`), and `Live` false. So a stored
+  reference never breaks. A post never published is never answered.
+- **Where the difference is made.** The platform applies a lookup's fixed filter (`Where`) to resolving keys too, so the
+  difference is made in the lookup's source, by the request path. Only `GET .../lookups/posts` and `.../posts/query`
+  list live posts only. Everything else reads every post ever published: `.../posts/keys`, and another module's
+  in-process `ILookupClient` calls.
+- **Text.** The text is the headline as written, in the post's own language. Translated headlines live in the
+  translation overlays, which SQL cannot read.
+- **No permission.** A signed-in user needs no permission: live posts are public, and a gone post shows only what readers
+  once got. Content has no single "read" permission.
+- **Language.** `post_listings.Language` (migration `PostListingLookup`) holds the language a post was written in. The
+  start-up backfill lists again the live posts listed before it was kept.
 
 **Live topic `content:post:{id}`** (`UseCases/Live/PostLive.cs`):
 

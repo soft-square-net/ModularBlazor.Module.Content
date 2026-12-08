@@ -12,12 +12,14 @@ public sealed class PostListingStore(ContentDbContext db) : IPostListings
         // Rows added earlier in the same save (two changes of what readers get in one save) are not in the database yet.
         var listing = db.PostListings.Local.FirstOrDefault(l => l.PostId == postId)
                       ?? await db.PostListings.FirstOrDefaultAsync(l => l.PostId == postId, ct);
+        // The first language is the one the post was written in (PostListingWriter.Languages).
+        var original = languages.FirstOrDefault();
         if (listing is null)
         {
-            listing = new PostListing(postId, sortAt);
+            listing = new PostListing(postId, sortAt, original);
             db.PostListings.Add(listing);
         }
-        else listing.Relist(sortAt, newValues);
+        else listing.Relist(sortAt, newValues, original);
 
         var rows = (await db.PostListingLanguages.Where(l => l.PostId == postId).ToListAsync(ct))
             .Union(db.PostListingLanguages.Local.Where(l => l.PostId == postId && db.Entry(l).State == EntityState.Added)).ToList();
