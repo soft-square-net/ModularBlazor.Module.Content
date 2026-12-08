@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases.Publishing;
 using soft.square.net.WebApi.Modules.Content.UseCases.RichText;
@@ -66,7 +67,7 @@ public sealed class ReleasePostTranslationHandler(PostChanges changes, PostTrans
             if (!allowed.IsSuccess) return allowed;
             var language = command.Language?.Trim() ?? "";
             if (!post.HeldTranslations.Contains(language, StringComparer.OrdinalIgnoreCase))
-                return Result.Conflict($"The Post's '{language}' translation is not waiting to go live.");
+                return Result.Conflict(Texts.T("The Post's '{0}' translation is not waiting to go live.", language));
             var checks = await gate.CheckAsync(post, translators.Me, command.OverrideReason, ct, [language]);
             if (!checks.IsSuccess) return checks;
             post.ReleaseTranslation(translators.Me, language, translators.Now);

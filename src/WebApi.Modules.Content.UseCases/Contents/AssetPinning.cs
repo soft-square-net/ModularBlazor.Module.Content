@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
@@ -154,7 +155,7 @@ public sealed class AssetPinning(IAssetPinningPorts ports, ILogger<AssetPinning>
                 if (Text(content, assetKey) is not { } id || files.GetValueOrDefault(id) is not { Texts: { } texts }) continue; // unknown: not blocked
                 if (TextIn(texts, language, "alt") is not null) continue;
                 throw new DomainException(
-                    $"{alt.Label ?? alt.Key} is required: write it, or describe file {id} in Media{(string.IsNullOrWhiteSpace(language) ? "" : $" in '{language}'")}.");
+                    Texts.T("{0} is required: write it, or describe file {1} in Media{2}.", alt.Label ?? alt.Key, id, (string.IsNullOrWhiteSpace(language) ? "" : $" in '{language}'")));
             }
     }
 

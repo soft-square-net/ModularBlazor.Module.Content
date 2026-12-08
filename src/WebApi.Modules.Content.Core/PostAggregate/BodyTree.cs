@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 namespace soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 
 /// <summary>
@@ -45,16 +46,16 @@ public static class BodyTree
         foreach (var content in contents)
         {
             if (content.InTray && content.Parent is not null)
-                throw new DomainException("A content in the post's tray sits in no body or section.");
+                throw new DomainException(Texts.T("A content in the post's tray sits in no body or section."));
             if (content.Parent is { } parent)
             {
                 if (!seen.TryGetValue(parent, out var holder))
-                    throw new DomainException("A content's body or section must be one of the post's contents, listed before it.");
-                if (holder.InTray) throw new DomainException("A content in the post's tray holds nothing.");
-                if (!isContainer(parent)) throw new DomainException("Only a body or a section holds other contents.");
+                    throw new DomainException(Texts.T("A content's body or section must be one of the post's contents, listed before it."));
+                if (holder.InTray) throw new DomainException(Texts.T("A content in the post's tray holds nothing."));
+                if (!isContainer(parent)) throw new DomainException(Texts.T("Only a body or a section holds other contents."));
                 depth[content.ContentId] = depth[parent] + 1;
                 if (depth[content.ContentId] > MaxDepth)
-                    throw new DomainException($"Body nesting cannot exceed {MaxDepth} levels.");
+                    throw new DomainException(Texts.T("Body nesting cannot exceed {0} levels.", MaxDepth));
             }
             else depth[content.ContentId] = 1;
             seen[content.ContentId] = content;

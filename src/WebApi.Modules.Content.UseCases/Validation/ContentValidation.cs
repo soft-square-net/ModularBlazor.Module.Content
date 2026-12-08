@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using Microsoft.Extensions.Logging;
 using soft.square.net.Content.Contracts;
 using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
@@ -89,7 +90,7 @@ public sealed class ContentValidation(IContentValidator validator, IContentStore
     private async Task<IReadOnlyList<ContentProblem>> NodesAsync(PostNode node, string path, CancellationToken ct)
     {
         var problems = (await validator.ValidateNodeAsync(node, ct))
-            .Select(p => new ContentProblem(path + p.Path, p.Message, p.NodeId ?? Id(node.NodeId))).ToList();
+            .Select(p => p with { Path = path + p.Path, NodeId = p.NodeId ?? Id(node.NodeId) }).ToList();
         var children = node.Children ?? [];
         for (var i = 0; i < children.Count && problems.Count < MaxProblems; i++)
             problems.AddRange(await NodesAsync(children[i], $"{path}/children/{i}", ct));
@@ -131,7 +132,7 @@ public sealed class ContentValidation(IContentValidator validator, IContentStore
     private string? _reason;
 
     private Result Unavailable() =>
-        Result.Unavailable($"DynamicFields could not check the content ({_reason}); nothing was changed, try again later.");
+        Result.Unavailable(Texts.T("DynamicFields could not check the content ({0}); nothing was changed, try again later.", _reason));
 
     private async Task<Result> FailAsync(ContentValidationFailed failure, int? revision, string? stage, string? postState, string? unitPath,
         CancellationToken ct)
@@ -151,18 +152,24 @@ public sealed class ContentValidation(IContentValidator validator, IContentStore
 
 /// <summary>
 /// DynamicFields' problems as an Ardalis <c>Invalid</c> result, which the endpoints answer with 422 and a <c>problems</c>
-/// list (not 400): each is a <see cref="ValidationError"/> whose <c>Identifier</c> is the path and whose <c>ErrorCode</c> is
-/// <see cref="Code"/>, or <c>Code:nodeId</c> when the problem is in a node.
+/// list (not 400): each is a <see cref="ValidationError"/> whose <c>ErrorCode</c> is <see cref="Code"/>, or
+/// <c>Code:nodeId</c> when the problem is in a node. Its <c>Identifier</c> is the path; or, for a problem with
+/// DynamicFields' code and args, the problem itself as JSON (a path starts with '/' or is empty, so the two never mix).
 /// </summary>
 public static class ProblemErrors
 {
     public const string Code = "content.validation-failed";
 
+    private static readonly System.Text.Json.JsonSerializerOptions Json = new(System.Text.Json.JsonSerializerDefaults.Web);
+
     public static Result Invalid(IEnumerable<ContentProblem> problems) =>
-        Result.Invalid([.. problems.Select(p => new ValidationError(p.Path, p.Message, p.NodeId is null ? Code : $"{Code}:{p.NodeId}", ValidationSeverity.Error))]);
+        Result.Invalid([.. problems.Select(p => new ValidationError(p.Code is null ? p.Path : System.Text.Json.JsonSerializer.Serialize(p, Json),
+            p.Message, p.NodeId is null ? Code : $"{Code}:{p.NodeId}", ValidationSeverity.Error))]);
 
     /// <summary>The problems of a result made by <see cref="Invalid"/>; empty for any other result.</summary>
     public static IReadOnlyList<ContentProblem> Of(Ardalis.Result.IResult result) =>
         [.. result.ValidationErrors.Where(e => e.ErrorCode == Code || (e.ErrorCode?.StartsWith(Code + ":", StringComparison.Ordinal) ?? false))
-            .Select(e => new ContentProblem(e.Identifier ?? "", e.ErrorMessage, e.ErrorCode!.Length > Code.Length ? e.ErrorCode[(Code.Length + 1)..] : null))];
+            .Select(e => e.Identifier is ['{', ..] && System.Text.Json.JsonSerializer.Deserialize<ContentProblem>(e.Identifier, Json) is { } coded
+                ? coded
+                : new ContentProblem(e.Identifier ?? "", e.ErrorMessage, e.ErrorCode!.Length > Code.Length ? e.ErrorCode[(Code.Length + 1)..] : null))];
 }

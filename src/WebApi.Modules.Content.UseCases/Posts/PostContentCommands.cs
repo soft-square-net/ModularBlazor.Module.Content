@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
@@ -26,8 +27,8 @@ public sealed class PostContentEditing(IContentStore store, PostContents postCon
         foreach (var wanted in next.Where(n => !current.Contains(n.ContentId)))
         {
             if (!contents.TryGetValue(wanted.ContentId, out var content) || !await access.SeesAsync(content, ct))
-                return Result.NotFound($"Content {wanted.ContentId} was not found.");
-            if (content.IsArchived) return Result.Conflict($"Content {wanted.ContentId} is archived: it cannot be used by another post.");
+                return Result.NotFound(Texts.T("Content {0} was not found.", wanted.ContentId));
+            if (content.IsArchived) return Result.Conflict(Texts.T("Content {0} is archived: it cannot be used by another post.", wanted.ContentId));
         }
         PostComposition.RequireUniqueNodes(next.Select(n => contents[n.ContentId]));
         PostContents.RequireTree(next, contents);
@@ -57,7 +58,7 @@ public sealed class AttachPostContentHandler(PostChanges changes, PostContentEdi
         await changes.ChangeAsync(command.Id, command.Version, post =>
         {
             var next = post.Contents.Select(c => c.ToRef()).ToList();
-            if (next.Any(c => c.ContentId == command.ContentId)) return Task.FromResult(Result.Conflict("The post already uses this content."));
+            if (next.Any(c => c.ContentId == command.ContentId)) return Task.FromResult(Result.Conflict(Texts.T("The post already uses this content.")));
             var parent = command.InTray ? null : command.Parent;
             next.Insert(PostContentTree.InsertAt(next, parent, command.Index), new ContentRef(command.ContentId, command.Required, parent, command.InTray));
             return editing.EditAsync(post, next, null, null, ct);
@@ -78,7 +79,7 @@ public sealed class DetachPostContentHandler(PostChanges changes, PostContentEdi
             var gone = post.Contents.FirstOrDefault(c => c.ContentId == command.ContentId);
             var next = post.Contents.Where(c => c.ContentId != command.ContentId)
                 .Select(c => gone is not null && c.ParentId == command.ContentId ? c.ToRef() with { Parent = gone.ParentId } : c.ToRef()).ToList();
-            if (gone is null) return Task.FromResult(Result.NotFound("The post does not use this content."));
+            if (gone is null) return Task.FromResult(Result.NotFound(Texts.T("The post does not use this content.")));
             return editing.EditAsync(post, next, null, null, ct);
         }, ct);
 }
@@ -99,7 +100,7 @@ public sealed class ReorderPostContentsHandler(PostChanges changes, PostContentE
             var current = post.ContentLinks.Select(c => c.ContentId).OrderBy(id => id).ToList();
             var given = (command.Contents ?? []).Select(c => c.ContentId).OrderBy(id => id).ToList();
             if (!current.SequenceEqual(given))
-                return Task.FromResult(Result.Invalid(new ValidationError("List every content of the post once: use attach and detach to change which.")));
+                return Task.FromResult(Result.Invalid(new ValidationError(Texts.T("List every content of the post once: use attach and detach to change which."))));
             return editing.EditAsync(post, command.Contents!, null, null, ct);
         }, ct);
 }
@@ -117,7 +118,7 @@ public sealed class SetPostSlugsHandler(PostChanges changes, PostContentEditing 
                 .ToDictionary(s => s.Key.Trim(), s => (s.Value ?? "").Trim(), StringComparer.OrdinalIgnoreCase);
             foreach (var (culture, slug) in slugs)
                 if (await store.SlugOwnerAsync(culture, slug, post.Id, ct) is { } other)
-                    return Result.Conflict($"Post {other} already has the slug '{slug}' in '{culture}'.");
+                    return Result.Conflict(Texts.T("Post {0} already has the slug '{1}' in '{2}'.", other, slug, culture));
             var current = post.Contents.Select(c => c.ToRef()).ToList();
             return await editing.EditAsync(post, current, slugs, null, ct);
         }, ct);
@@ -146,7 +147,7 @@ public static class PostContentTree
         if (parent is { } p)
         {
             position = order.ToList().FindIndex(o => o.ContentId == p) + 1;
-            if (position == 0) throw new DomainException("The body or section is not one of the post's contents.");
+            if (position == 0) throw new DomainException(Texts.T("The body or section is not one of the post's contents."));
         }
         var siblings = 0;
         while (position < order.Count && Within(order[position]))

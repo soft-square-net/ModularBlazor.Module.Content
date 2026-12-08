@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.WorkflowAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
@@ -24,8 +25,8 @@ public sealed class WorkflowSwitch(IContentStore store)
     /// <summary>The refusal of a manual step on a post its run owns; success on any other post.</summary>
     public async Task<Result> RequireManualAsync(Post post, string what, CancellationToken ct) =>
         await OwnsAsync(post, ct)
-            ? Result.Conflict($"Post {post.Id} belongs to a workflow run: only the workflow may {what} it " +
-                              "(a published post can still be taken down with unpublish).")
+            ? Result.Conflict(Texts.T("Post {0} belongs to a workflow run: only the workflow may {1} it ", post.Id, what) +
+                              Texts.T("(a published post can still be taken down with unpublish)."))
             : Result.Success();
 }
 
@@ -54,7 +55,7 @@ public sealed class SetWorkflowSettingsHandler(IContentStore store, PostAccess a
     public async ValueTask<Result<WorkflowSettingsDto>> Handle(SetWorkflowSettingsCommand command, CancellationToken ct)
     {
         var admin = await access.RequireTenantWideAsync(PlatformPermissions.GrantsManage,
-            "Only a tenant admin turns the workflow commands on or off.", ct);
+            Texts.T("Only a tenant admin turns the workflow commands on or off."), ct);
         if (!admin.IsSuccess) return admin.As<WorkflowSettingsDto>();
         var settings = await store.WorkflowSettingsAsync(ct);
         if (settings is null) store.Add(settings = WorkflowSettings.Create(command.CommandsOnly, access.Me, access.Now));

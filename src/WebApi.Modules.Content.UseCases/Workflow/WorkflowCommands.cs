@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using soft.square.net.WebApi.Modules.Content.UseCases.Publishing;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
@@ -94,44 +95,44 @@ public sealed class RunWorkflowCommandHandler(IRepository<Post> posts, IContentS
         // Who is sending, before anything about the post is read.
         var engine = options.Value.Workflow.ServiceSubject;
         if (string.IsNullOrWhiteSpace(engine) || !string.Equals(access.Me, engine, StringComparison.Ordinal))
-            return Result<WorkflowCommandResult>.Forbidden("Only the workflow engine sends workflow commands.");
+            return Result<WorkflowCommandResult>.Forbidden(Texts.T("Only the workflow engine sends workflow commands."));
         if (command.Decision is { } by && string.Equals(by.UserId, engine, StringComparison.Ordinal))
-            return Result<WorkflowCommandResult>.Invalid(new ValidationError("A decision is a person's, never the engine's own."));
+            return Result<WorkflowCommandResult>.Invalid(new ValidationError(Texts.T("A decision is a person's, never the engine's own.")));
         if (!await workflow.OnAsync(ct))
-            return Result<WorkflowCommandResult>.Conflict("The workflow commands are switched off for this tenant.");
+            return Result<WorkflowCommandResult>.Conflict(Texts.T("The workflow commands are switched off for this tenant."));
 
         var post = await posts.FirstOrDefaultAsync(new PostByIdSpec(request.PostId), ct);
-        if (post is null) return Result<WorkflowCommandResult>.NotFound($"Post {request.PostId} was not found.");
+        if (post is null) return Result<WorkflowCommandResult>.NotFound(Texts.T("Post {0} was not found.", request.PostId));
         var may = await access.RequireAsync(ContentPermissions.UnitAssign, post.Scopes, "send workflow commands for this post", ct);
         if (!may.IsSuccess) return may.As<WorkflowCommandResult>();
 
         if (post.RunId is not null && !string.Equals(post.RunId, command.RunId, StringComparison.Ordinal))
-            return Result<WorkflowCommandResult>.Forbidden($"Post {post.Id} belongs to another workflow run.");
+            return Result<WorkflowCommandResult>.Forbidden(Texts.T("Post {0} belongs to another workflow run.", post.Id));
         if (post.RunId is null && command.Type != WorkflowCommandTypes.BindRun)
-            return Result<WorkflowCommandResult>.Forbidden($"Post {post.Id} is not bound to this workflow run.");
+            return Result<WorkflowCommandResult>.Forbidden(Texts.T("Post {0} is not bound to this workflow run.", post.Id));
         if (!string.Equals(post.PressId, command.PressId, StringComparison.Ordinal))
-            return Result<WorkflowCommandResult>.Forbidden($"Post {post.Id} is not of press '{command.PressId}'.");
+            return Result<WorkflowCommandResult>.Forbidden(Texts.T("Post {0} is not of press '{1}'.", post.Id, command.PressId));
 
         var hash = WorkflowCommandRecord.Hash(JsonSerializer.Serialize(command, ContentJson.Options));
         if (await store.CommandAsync(post.Id, WorkflowCommandRecord.Hash(command.CommandId), ct) is { } done)
             return done.RequestHash == hash
                 ? await ResultAsync(post, command.ContentId, replayed: true, ct)
-                : Result<WorkflowCommandResult>.Conflict($"Command '{command.CommandId}' was already used for something else.");
+                : Result<WorkflowCommandResult>.Conflict(Texts.T("Command '{0}' was already used for something else.", command.CommandId));
         // The same run bound again under another command id: nothing to do, and no version to compare.
         if (command.Type == WorkflowCommandTypes.BindRun && post.RunId is not null && post.RunProjectId == command.ProjectId)
             return await ResultAsync(post, null, replayed: true, ct);
         if (post.IsRunOver && !WorkflowCommandTypes.AfterEnd.Contains(command.Type))
             return Result<WorkflowCommandResult>.Conflict(
-                "The run is over (its NewsRoom project was killed or finished): it may only take things back.");
+                Texts.T("The run is over (its NewsRoom project was killed or finished): it may only take things back."));
 
         ContentItem? content = null;
         if (command.ContentId is { } contentId)
         {
             if (post.ContentLinks.All(l => l.ContentId != contentId))
-                return Result<WorkflowCommandResult>.Forbidden($"Post {post.Id} does not use content {contentId}.");
+                return Result<WorkflowCommandResult>.Forbidden(Texts.T("Post {0} does not use content {1}.", post.Id, contentId));
             content = (await store.ContentsAsync([contentId], ct)).FirstOrDefault();
             if (content is null || !string.Equals(content.PressId, post.PressId, StringComparison.Ordinal))
-                return Result<WorkflowCommandResult>.Forbidden($"Content {contentId} is not of post {post.Id}'s press.");
+                return Result<WorkflowCommandResult>.Forbidden(Texts.T("Content {0} is not of post {1}'s press.", contentId, post.Id));
             var onContent = await access.RequireAsync(ContentPermissions.UnitAssign, content.Scopes, "send workflow commands for this content", ct);
             if (!onContent.IsSuccess) return onContent.As<WorkflowCommandResult>();
         }
@@ -139,7 +140,7 @@ public sealed class RunWorkflowCommandHandler(IRepository<Post> posts, IContentS
         var version = content?.Version ?? post.Version;
         if (version != command.ExpectedVersion)
             return Result<WorkflowCommandResult>.Conflict(
-                $"The {(content is null ? "post" : "content")} is at version {version}, not {command.ExpectedVersion}; read it and try again.");
+                Texts.T("The {0} is at version {1}, not {2}; read it and try again.", (content is null ? "post" : "content"), version, command.ExpectedVersion));
 
         var applied = content is null ? await ApplyAsync(post, command, ct) : await ApplyAsync(content, command, ct);
         if (!applied.IsSuccess) return applied.As<WorkflowCommandResult>();
@@ -148,7 +149,7 @@ public sealed class RunWorkflowCommandHandler(IRepository<Post> posts, IContentS
             command.Decision?.UserId, command.Decision?.TaskId, access.Now);
         // One save: the change and its record, or neither.
         if (!await store.SaveCommandAsync(record, ct))
-            return Result<WorkflowCommandResult>.Conflict($"Command '{command.CommandId}' is being carried out; send it again.");
+            return Result<WorkflowCommandResult>.Conflict(Texts.T("Command '{0}' is being carried out; send it again.", command.CommandId));
         return await ResultAsync(post, command.ContentId, replayed: false, ct);
     }
 
@@ -204,7 +205,7 @@ public sealed class RunWorkflowCommandHandler(IRepository<Post> posts, IContentS
                 var open = post.ContentLinks.Count(link => link.Required
                     && (!items.TryGetValue(link.ContentId, out var item)
                         || (item.AcceptedRevision is null && ContentPipelines.StageOf(pipeline, item).Kind == StageKind.Work)));
-                if (open > 0) return Result.Conflict($"{open} required content(s) of post {post.Id} have not been handed in yet.");
+                if (open > 0) return Result.Conflict(Texts.T("{0} required content(s) of post {1} have not been handed in yet.", open, post.Id));
                 var handedIn = MayMarkProcessed(post, command.Decision);
                 if (!handedIn.IsSuccess) return handedIn;
                 post.MarkProcessed(actor, now);
@@ -221,7 +222,7 @@ public sealed class RunWorkflowCommandHandler(IRepository<Post> posts, IContentS
                     return Result.Success();
                 }
                 if (!await access.UserHasAsync(command.AssigneeId, ContentPermissions.Review, post.Scopes, ct))
-                    return Result.Conflict($"'{command.AssigneeId}' does not hold the review right for this post now (is their shift running?).");
+                    return Result.Conflict(Texts.T("'{0}' does not hold the review right for this post now (is their shift running?).", command.AssigneeId));
                 post.Assign(actor, command.AssigneeId, now,
                     await shifts.OfReviewAsync(command.AssigneeId, post.Scopes, post.AcceptedShiftId, ct), byRun: true);
                 return Result.Success();
@@ -285,7 +286,7 @@ public sealed class RunWorkflowCommandHandler(IRepository<Post> posts, IContentS
                 return Result.Success();
 
             default:
-                return Result.Invalid(new ValidationError($"Unknown command '{command.Type}'."));
+                return Result.Invalid(new ValidationError(Texts.T("Unknown command '{0}'.", command.Type)));
         }
     }
 
@@ -301,9 +302,9 @@ public sealed class RunWorkflowCommandHandler(IRepository<Post> posts, IContentS
         if (decision is null)
         {
             if (inReview)
-                return Result.Conflict("Without a person's decision the workflow does not replace or remove the reviewer of a post in review.");
+                return Result.Conflict(Texts.T("Without a person's decision the workflow does not replace or remove the reviewer of a post in review."));
             return post.OwnerMayEdit(access.Now, options.Value.OwnerEditWindow)
-                ? Result.Conflict("Without a person's decision the workflow does not take a post from its owner while they may still edit it.")
+                ? Result.Conflict(Texts.T("Without a person's decision the workflow does not take a post from its owner while they may still edit it."))
                 : Result.Success();
         }
         var assigner = await DeciderAsync(decision.UserId, ContentPermissions.Assign, post.Scopes, "assign reviewers here", ct);
@@ -321,9 +322,9 @@ public sealed class RunWorkflowCommandHandler(IRepository<Post> posts, IContentS
         if (decision is not null)
             return string.Equals(decision.UserId, post.OwnerId, StringComparison.Ordinal)
                 ? Result.Success()
-                : Result.Forbidden("Only the owner hands a Post in.");
+                : Result.Forbidden(Texts.T("Only the owner hands a Post in."));
         return post.OwnerMayEdit(access.Now, options.Value.OwnerEditWindow)
-            ? Result.Conflict("Without the owner's decision the workflow does not take a post from its owner while they may still edit it.")
+            ? Result.Conflict(Texts.T("Without the owner's decision the workflow does not take a post from its owner while they may still edit it."))
             : Result.Success();
     }
 
@@ -361,7 +362,7 @@ public sealed class RunWorkflowCommandHandler(IRepository<Post> posts, IContentS
         switch (command.State)
         {
             case "submitted":
-                if (!string.Equals(decider, post.OwnerId, StringComparison.Ordinal)) return Result.Forbidden("Only the owner submits a Post.");
+                if (!string.Equals(decider, post.OwnerId, StringComparison.Ordinal)) return Result.Forbidden(Texts.T("Only the owner submits a Post."));
                 post.Submit(decider, now, byRun: true);
                 return Result.Success();
 
@@ -377,8 +378,8 @@ public sealed class RunWorkflowCommandHandler(IRepository<Post> posts, IContentS
             {
                 var may = await DeciderAsync(decider, ContentPermissions.Review, post.Scopes, "review in this category now", ct);
                 if (!may.IsSuccess) return may;
-                if (post.State != PostState.InReview) return Result.Conflict($"Cannot approve a Post that is {post.State}.");
-                if (post.AssigneeId != decider) return Result.Forbidden("Only the assigned reviewer approves a Post in review.");
+                if (post.State != PostState.InReview) return Result.Conflict(Texts.T("Cannot approve a Post that is {0}.", post.State));
+                if (post.AssigneeId != decider) return Result.Forbidden(Texts.T("Only the assigned reviewer approves a Post in review."));
                 var valid = await validation.CheckPostAsync(post, "approve", ct);
                 if (!valid.IsSuccess) return valid;
                 post.Approve(decider, now);
@@ -412,7 +413,7 @@ public sealed class RunWorkflowCommandHandler(IRepository<Post> posts, IContentS
             if (!publisher.IsSuccess) return publisher;
         }
         else if (!post.IsDue(now))
-            return Result.Conflict("Without a person's decision the workflow only publishes a scheduled post whose time has come.");
+            return Result.Conflict(Texts.T("Without a person's decision the workflow only publishes a scheduled post whose time has come."));
         var kind = await kinds.ForPublishingAsync(post, ct);
         if (!kind.IsSuccess) return kind.AsResult();
         if (command.Decision is not { } by)
@@ -438,7 +439,7 @@ public sealed class RunWorkflowCommandHandler(IRepository<Post> posts, IContentS
         CancellationToken ct) =>
         await access.UserHasAsync(decider, permission, scopes, ct)
             ? Result.Success()
-            : Result.Forbidden($"The person who decided may not {what} ({permission}).");
+            : Result.Forbidden(Texts.T("The person who decided may not {0} ({1}).", what, permission));
 
     /// <summary><see cref="PostAccess.RequirePublisherAsync"/> for the person who decided.</summary>
     private async Task<Result> DeciderPublishesAsync(Post post, string decider, CancellationToken ct)
@@ -447,7 +448,7 @@ public sealed class RunWorkflowCommandHandler(IRepository<Post> posts, IContentS
         if (!atDesk.IsSuccess) return atDesk;
         if ((post.OwnerId == decider || post.ReviewerId == decider)
             && !await access.UserHasAsync(decider, ContentPermissions.Editor, [.. post.CategoryKeys.Select(AccessScope.Category)], ct))
-            return Result.Forbidden("The person who decided wrote or reviewed this Post: publishing it needs the standing editor right on its category.");
+            return Result.Forbidden(Texts.T("The person who decided wrote or reviewed this Post: publishing it needs the standing editor right on its category."));
         return Result.Success();
     }
 
@@ -459,7 +460,7 @@ public sealed class RunWorkflowCommandHandler(IRepository<Post> posts, IContentS
             return Result.Success();
         if (await Has(ContentPermissions.Return) || (rights.WorkflowOwns && await Has(ContentPermissions.UnitAssign)))
             return Result.Success();
-        return Result.Forbidden($"The person who decided may not send this post back ({ContentPermissions.Return}).");
+        return Result.Forbidden(Texts.T("The person who decided may not send this post back ({0}).", ContentPermissions.Return));
     }
 
     private async Task<WorkflowCommandResult> ResultAsync(Post post, Guid? contentId, bool replayed, CancellationToken ct)

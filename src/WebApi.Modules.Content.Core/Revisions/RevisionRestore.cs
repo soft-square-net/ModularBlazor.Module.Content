@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
@@ -17,9 +18,9 @@ public static class RevisionRestore
     /// </summary>
     public static PostNode Node(PostNode current, PostNode earlier, string nodeId, string? key)
     {
-        var then = Find(earlier, nodeId) ?? throw new DomainException($"The earlier revision has no node '{nodeId}'.");
+        var then = Find(earlier, nodeId) ?? throw new DomainException(Texts.T("The earlier revision has no node '{0}'.", nodeId));
         if (Find(current, nodeId) is null)
-            throw new DomainException($"Node '{nodeId}' is no longer there: restore the whole revision to bring it back.");
+            throw new DomainException(Texts.T("Node '{0}' is no longer there: restore the whole revision to bring it back.", nodeId));
         return Replace(current, nodeId, now => key is null
             ? now with { Content = then.Content.Clone(), Style = then.Style.Clone(), SchemaVersion = then.SchemaVersion }
             : now with { Content = WithValue(now.Content, then.Content, key) });

@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using soft.square.net.WebApi.Modules.Content.Core.PipelineAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 using soft.square.net.WebApi.Modules.Content.UseCases.Validation;
@@ -19,7 +20,7 @@ public sealed class ApprovePostHandler(PostChanges changes, PostAccess access, P
             var reviewer = await access.RequireAsync(ContentPermissions.Review, post.Scopes, "review in this category now (is your shift over?)", ct);
             if (!reviewer.IsSuccess) return reviewer;
             if (post.State != Core.PostAggregate.PostState.InReview || post.AssigneeId != access.Me)
-                return Result.Conflict("Only the assigned reviewer approves a Post in review.");
+                return Result.Conflict(Texts.T("Only the assigned reviewer approves a Post in review."));
             var manual = await workflow.RequireManualAsync(post, "approve", ct);
             if (!manual.IsSuccess) return manual;
             var valid = await validation.CheckPostAsync(post, "approve", ct);

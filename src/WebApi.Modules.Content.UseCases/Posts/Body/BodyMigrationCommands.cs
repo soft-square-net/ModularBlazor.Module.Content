@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Kinds;
 
 namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.Body;
@@ -28,7 +29,7 @@ public sealed class MigratePostBodiesHandler(IBodyMigration migration, PostAcces
     public async ValueTask<Result<BodyMigrationReport>> Handle(MigratePostBodiesCommand command, CancellationToken ct)
     {
         var allowed = await access.RequireTenantWideAsync(ContentPermissions.Manage,
-            "The body migration needs content.manage for the whole tenant.", ct);
+            Texts.T("The body migration needs content.manage for the whole tenant."), ct);
         if (!allowed.IsSuccess) return allowed.As<BodyMigrationReport>();
         try
         {
@@ -36,7 +37,7 @@ public sealed class MigratePostBodiesHandler(IBodyMigration migration, PostAcces
         }
         catch (PostKindCatalogUnavailableException e)
         {
-            return Result<BodyMigrationReport>.Unavailable($"The post kinds could not be read from DynamicFields: {e.Message}");
+            return Result<BodyMigrationReport>.Unavailable(Texts.T("The post kinds could not be read from DynamicFields: {0}", e.Message));
         }
     }
 }
@@ -52,7 +53,7 @@ public sealed class RevertPostBodiesHandler(IBodyMigration migration, PostAccess
     public async ValueTask<Result<BodyMigrationReport>> Handle(RevertPostBodiesCommand command, CancellationToken ct)
     {
         var allowed = await access.RequireTenantWideAsync(ContentPermissions.Manage,
-            "Reverting the body migration needs content.manage for the whole tenant.", ct);
+            Texts.T("Reverting the body migration needs content.manage for the whole tenant."), ct);
         if (!allowed.IsSuccess) return allowed.As<BodyMigrationReport>();
         return await migration.RevertAsync(ct);
     }

@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using Microsoft.Extensions.Options;
 using soft.square.net.WebApi.Modules.Content.Core.Common;
 using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
@@ -48,7 +49,7 @@ public sealed class ContentLockViews(PostAccess access, WorkflowSwitch workflow)
     {
         string[] unit = [.. UnitPathRules.Scopes(content.UnitPath)];
         if (unit.Length > 0 && await access.HasAsync(UnitManagers.Permission, unit, ct)) return true;
-        return (await access.RequireTenantWideAsync(PlatformPermissions.GrantsManage, "tenant admin", ct)).IsSuccess;
+        return (await access.RequireTenantWideAsync(PlatformPermissions.GrantsManage, Texts.T("tenant admin"), ct)).IsSuccess;
     }
 }
 
@@ -65,7 +66,7 @@ public sealed class TakeContentLockHandler(IContentStore store, ContentAccess ac
     public async ValueTask<Result<ContentLockState>> Handle(TakeContentLockCommand command, CancellationToken ct)
     {
         var content = (await store.ContentsAsync([command.Id], ct)).FirstOrDefault();
-        if (content is null || !await access.SeesAsync(content, ct)) return Result<ContentLockState>.NotFound($"Content {command.Id} was not found.");
+        if (content is null || !await access.SeesAsync(content, ct)) return Result<ContentLockState>.NotFound(Texts.T("Content {0} was not found.", command.Id));
         if (!await workflow.OnAsync(ct) || await store.LockingRunAsync(content.Id, content.OriginPostId, command.PostId, ct) is not { } runId)
             return new ContentLockState(false, null);
         var stage = ContentPipelines.StageOf(await pipelines.CurrentAsync(ct), content);
@@ -86,7 +87,7 @@ public sealed class RefreshContentLockHandler(IContentStore store, ContentAccess
     public async ValueTask<Result<ContentLockState>> Handle(RefreshContentLockCommand command, CancellationToken ct)
     {
         var content = (await store.ContentsAsync([command.Id], ct)).FirstOrDefault();
-        if (content is null || !await access.SeesAsync(content, ct)) return Result<ContentLockState>.NotFound($"Content {command.Id} was not found.");
+        if (content is null || !await access.SeesAsync(content, ct)) return Result<ContentLockState>.NotFound(Texts.T("Content {0} was not found.", command.Id));
         if (!await workflow.OnAsync(ct)) return new ContentLockState(false, null);
         var stage = ContentPipelines.StageOf(await pipelines.CurrentAsync(ct), content);
         var may = await access.RequireAsync(content, stage.Editors, $"work on this content in stage '{stage.Key}'", ct);
@@ -106,10 +107,10 @@ public sealed class ReleaseContentLockHandler(IContentStore store, ContentAccess
     public async ValueTask<Result<ContentLockState>> Handle(ReleaseContentLockCommand command, CancellationToken ct)
     {
         var content = (await store.ContentsAsync([command.Id], ct)).FirstOrDefault();
-        if (content is null || !await access.SeesAsync(content, ct)) return Result<ContentLockState>.NotFound($"Content {command.Id} was not found.");
+        if (content is null || !await access.SeesAsync(content, ct)) return Result<ContentLockState>.NotFound(Texts.T("Content {0} was not found.", command.Id));
         if (content.ActiveLock(access.Now) is { } held)
         {
-            if (held.HolderId != access.Me) return Result<ContentLockState>.Forbidden("Only the holder gives a lock up.");
+            if (held.HolderId != access.Me) return Result<ContentLockState>.Forbidden(Texts.T("Only the holder gives a lock up."));
             content.ReleaseLock(access.Me, "released", access.Now);
             await store.SaveChangesAsync(ct);
         }
@@ -129,14 +130,14 @@ public sealed class ForceContentLockHandler(IContentStore store, ContentAccess a
     {
         var reason = command.Reason?.Trim();
         if (string.IsNullOrEmpty(reason) || reason.Length > MaxReason)
-            return Result<ContentLockState>.Invalid(new ValidationError($"Say why (at most {MaxReason} characters)."));
+            return Result<ContentLockState>.Invalid(new ValidationError(Texts.T("Say why (at most {0} characters).", MaxReason)));
         var content = (await store.ContentsAsync([command.Id], ct)).FirstOrDefault();
-        if (content is null) return Result<ContentLockState>.NotFound($"Content {command.Id} was not found.");
+        if (content is null) return Result<ContentLockState>.NotFound(Texts.T("Content {0} was not found.", command.Id));
         if (!await views.CanForceAsync(content, ct))
             return await access.SeesAsync(content, ct)
-                ? Result<ContentLockState>.Forbidden("Only the unit's manager or a tenant admin takes a lock away.")
-                : Result<ContentLockState>.NotFound($"Content {command.Id} was not found.");
-        if (content.ActiveLock(access.Now) is null) return Result<ContentLockState>.Conflict("The content is not locked.");
+                ? Result<ContentLockState>.Forbidden(Texts.T("Only the unit's manager or a tenant admin takes a lock away."))
+                : Result<ContentLockState>.NotFound(Texts.T("Content {0} was not found.", command.Id));
+        if (content.ActiveLock(access.Now) is null) return Result<ContentLockState>.Conflict(Texts.T("The content is not locked."));
         content.ReleaseLock(access.Me, $"forced: {reason}", access.Now);
         await store.SaveChangesAsync(ct);
         // The lock's state only: forcing a lock shows nothing of the content.

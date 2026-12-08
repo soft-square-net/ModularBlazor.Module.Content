@@ -40,7 +40,7 @@ public sealed class RichTextGuard(IPostKindCatalog catalog)
         }
         catch (PostKindCatalogUnavailableException e)
         {
-            return Result<JsonElement>.Unavailable($"The rich text values of {schemaId} could not be read from DynamicFields: {e.Message}");
+            return Result<JsonElement>.Unavailable(Core.Texts.T("The rich text values of {0} could not be read from DynamicFields: {1}", schemaId, e.Message));
         }
 
         JsonObject? cleaned = null;
@@ -146,7 +146,7 @@ public sealed class RichTextGuard(IPostKindCatalog catalog)
                 catch (PostKindCatalogUnavailableException e)
                 {
                     return Result<IReadOnlyDictionary<string, IReadOnlyDictionary<string, TranslatedText>>>.Unavailable(
-                        $"The rich text values of {schema} could not be read from DynamicFields: {e.Message}");
+                        Core.Texts.T("The rich text values of {0} could not be read from DynamicFields: {1}", schema, e.Message));
                 }
                 if (!(rich?.Contains(key) ?? Texts(source).Concat(Texts(text.Value)).Any(RichTextHtml.HasMarkup))) continue;
                 var result = Check(key, before, text.Value, level, [.. Texts(source)]);
@@ -174,7 +174,7 @@ public sealed class RichTextGuard(IPostKindCatalog catalog)
         IReadOnlyCollection<string?>? alsoKept = null)
     {
         if (level == RichTextLevel.None)
-            return Result<JsonElement>.Forbidden($"You may not change the rich text '{key}' ({ContentPermissions.RichTextBasic}).");
+            return Result<JsonElement>.Forbidden(Core.Texts.T("You may not change the rich text '{0}' ({1}).", key, ContentPermissions.RichTextBasic));
 
         var kept = RichTextHtml.Tags(Texts(before).Concat(alsoKept ?? []));
         var cleaned = after.ValueKind switch
@@ -194,7 +194,7 @@ public sealed class RichTextGuard(IPostKindCatalog catalog)
             var now = Texts(cleaned).SelectMany(RichTextHtml.Formatting);
             if (!was.SequenceEqual(now, StringComparer.Ordinal))
                 return Result<JsonElement>.Forbidden(
-                    $"You may not add, change or remove links, headings, lists or quotes in '{key}' ({ContentPermissions.RichTextFull}).");
+                    Core.Texts.T("You may not add, change or remove links, headings, lists or quotes in '{0}' ({1}).", key, ContentPermissions.RichTextFull));
         }
         return Result.Success(cleaned);
     }

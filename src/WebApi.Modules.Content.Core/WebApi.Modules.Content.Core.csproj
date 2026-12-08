@@ -12,4 +12,9 @@
     <ModuleLayer>Domain</ModuleLayer>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- The Arabic of the server's texts (Texts.cs). -->
+    <EmbeddedResource Include="i18n/*.json" LogicalName="i18n/%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

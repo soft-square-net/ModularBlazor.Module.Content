@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.WithdrawalAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
@@ -40,7 +41,7 @@ public sealed class GetAssetWithdrawalHandler(WithdrawalViews views) : IQueryHan
     public async ValueTask<Result<AssetWithdrawalView>> Handle(GetAssetWithdrawalQuery query, CancellationToken ct) =>
         await views.FindAsync(query.Id, ct) is { } found
             ? found.View
-            : Result<AssetWithdrawalView>.NotFound("The withdrawal was not found.");
+            : Result<AssetWithdrawalView>.NotFound(Texts.T("The withdrawal was not found."));
 }
 
 /// <summary>Puts a reinstated file back into the live post: a correction like the withdrawal, by someone who may publish it.</summary>
@@ -52,22 +53,22 @@ public sealed class PutBackAssetHandler(WithdrawalViews views, PostAccess access
     public async ValueTask<Result<AssetWithdrawalView>> Handle(PutBackAssetCommand command, CancellationToken ct)
     {
         if (await views.FindAsync(command.Id, ct) is not { } found)
-            return Result<AssetWithdrawalView>.NotFound("The withdrawal was not found.");
+            return Result<AssetWithdrawalView>.NotFound(Texts.T("The withdrawal was not found."));
         var (withdrawal, post, _) = found;
         if (!await access.HasAsync(ContentPermissions.Publish, post.Scopes, ct))
-            return Result<AssetWithdrawalView>.Forbidden($"You may not put a file back into this post ({ContentPermissions.Publish}).");
-        if (withdrawal.Version != command.Version) return Result<AssetWithdrawalView>.Conflict("It changed meanwhile: read it again.");
+            return Result<AssetWithdrawalView>.Forbidden(Texts.T("You may not put a file back into this post ({0}).", ContentPermissions.Publish));
+        if (withdrawal.Version != command.Version) return Result<AssetWithdrawalView>.Conflict(Texts.T("It changed meanwhile: read it again."));
         if (withdrawal.State != AssetWithdrawalStates.Reinstated)
-            return Result<AssetWithdrawalView>.Conflict("Only a reinstated file can be put back.");
+            return Result<AssetWithdrawalView>.Conflict(Texts.T("Only a reinstated file can be put back."));
         if (await ports.IsWithdrawnAsync(withdrawal.ItemId, withdrawal.FileVersion, ct))
-            return Result<AssetWithdrawalView>.Conflict("The file is still withdrawn in Storage.");
+            return Result<AssetWithdrawalView>.Conflict(Texts.T("The file is still withdrawn in Storage."));
         if (post.PublishedAt is null || post.PublishedDocumentJson is not { } json)
-            return Result<AssetWithdrawalView>.Conflict("This post is not published any more.");
+            return Result<AssetWithdrawalView>.Conflict(Texts.T("This post is not published any more."));
 
         var live = PostDetails.ReadDocument(json, post.PublishedTitle ?? post.Title, post.PublishedBody ?? "", $"Post {post.Id} has an invalid live document.");
         var originals = withdrawal.Originals;
         var (restored, any) = WithdrawnAssets.PutBack(live, withdrawal.ItemId, originals.Nodes);
-        if (!any) return Result<AssetWithdrawalView>.Conflict("The live post has no placeholder of this file any more.");
+        if (!any) return Result<AssetWithdrawalView>.Conflict(Texts.T("The live post has no placeholder of this file any more."));
         // Closed first: the follower of the live change then leaves it alone, and who asked is kept.
         withdrawal.Close(AssetWithdrawalStates.PutBack, access.Me, access.Now);
         post.CorrectLive(access.Me, restored, WithdrawnAssets.RestoreTexts(post.PublishedTranslations, originals.Translations),
@@ -86,12 +87,12 @@ public sealed class DismissAssetWithdrawalHandler(WithdrawalViews views, PostAcc
     public async ValueTask<Result<AssetWithdrawalView>> Handle(DismissAssetWithdrawalCommand command, CancellationToken ct)
     {
         if (await views.FindAsync(command.Id, ct) is not { } found)
-            return Result<AssetWithdrawalView>.NotFound("The withdrawal was not found.");
+            return Result<AssetWithdrawalView>.NotFound(Texts.T("The withdrawal was not found."));
         var (withdrawal, post, view) = found;
         if (withdrawal.IsClosed || withdrawal.Version != command.Version)
-            return Result<AssetWithdrawalView>.Conflict("It changed meanwhile: read it again.");
+            return Result<AssetWithdrawalView>.Conflict(Texts.T("It changed meanwhile: read it again."));
         if (!view.CanDismiss)
-            return Result<AssetWithdrawalView>.Forbidden($"Only the post's owner or a publisher ({ContentPermissions.Publish}) may dismiss this.");
+            return Result<AssetWithdrawalView>.Forbidden(Texts.T("Only the post's owner or a publisher ({0}) may dismiss this.", ContentPermissions.Publish));
         withdrawal.Close(AssetWithdrawalStates.Dismissed, access.Me, access.Now);
         await store.SaveChangesAsync(ct);
         return await views.ViewAsync(withdrawal, post, ct);

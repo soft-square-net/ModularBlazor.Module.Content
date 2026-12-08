@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using Microsoft.Extensions.Logging;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
@@ -81,13 +82,13 @@ public sealed class PostKindRules(IPostKindCatalog catalog, IContentStore store,
         var key = PostKinds.Normalize(kind);
         if (!PostKinds.IsKey(key))
             return Result<PostKindInfo>.Invalid(new ValidationError(nameof(Post.PostKind),
-                $"'{kind}' is not a post kind: a DynamicFields root post field key such as {PostKinds.Article}."));
+                Texts.T("'{0}' is not a post kind: a DynamicFields root post field key such as {1}.", kind, PostKinds.Article)));
         var found = await FindAsync(key, ct);
         if (!found.IsSuccess) return found.As<PostKindInfo>();
         return found.Value is { } info
             ? info
             : Result<PostKindInfo>.Invalid(new ValidationError(nameof(Post.PostKind),
-                $"'{key}' is not a published DynamicFields root post field. Publish that field (with its URL prefix) first, or choose another kind."));
+                Texts.T("'{0}' is not a published DynamicFields root post field. Publish that field (with its URL prefix) first, or choose another kind.", key)));
     }
 
     /// <summary>
@@ -106,7 +107,7 @@ public sealed class PostKindRules(IPostKindCatalog catalog, IContentStore store,
         catch (PostKindCatalogUnavailableException e)
         {
             _log.LogWarning(e, "The post kind {Kind} could not be read from DynamicFields: {Reason}", kind.Key, e.Message);
-            return Result<PostDocument>.Unavailable($"The post kinds could not be read from DynamicFields ({e.Message}); try again later.");
+            return Result<PostDocument>.Unavailable(Texts.T("The post kinds could not be read from DynamicFields ({0}); try again later.", e.Message));
         }
     }
 
@@ -123,7 +124,7 @@ public sealed class PostKindRules(IPostKindCatalog catalog, IContentStore store,
         catch (PostKindCatalogUnavailableException e)
         {
             _log.LogWarning(e, "The post kinds could not be read from DynamicFields: {Reason}", e.Message);
-            return Result<IReadOnlyList<PostKindInfo>>.Unavailable($"The post kinds could not be read from DynamicFields ({e.Message}); try again later.");
+            return Result<IReadOnlyList<PostKindInfo>>.Unavailable(Texts.T("The post kinds could not be read from DynamicFields ({0}); try again later.", e.Message));
         }
     }
 
@@ -135,8 +136,8 @@ public sealed class PostKindRules(IPostKindCatalog catalog, IContentStore store,
         return found.Value is { } info
             ? info
             : Result<PostKindInfo>.Conflict(
-                $"Post {post.Id} is of kind '{post.PostKind}', which has no published DynamicFields root post field, so it has no URL and " +
-                $"cannot be published yet. Publish the root post field '{post.PostKind}' (with its URL prefix) in DynamicFields first; the post can still be edited.");
+                Texts.T("Post {0} is of kind '{1}', which has no published DynamicFields root post field, so it has no URL and ", post.Id, post.PostKind) +
+                Texts.T("cannot be published yet. Publish the root post field '{0}' (with its URL prefix) in DynamicFields first; the post can still be edited.", post.PostKind));
     }
 
     /// <summary>The kind's current URL prefix for display; null when it has none or DynamicFields cannot answer (logged).</summary>
@@ -159,7 +160,7 @@ public sealed class PostKindRules(IPostKindCatalog catalog, IContentStore store,
         catch (PostKindCatalogUnavailableException e)
         {
             _log.LogWarning(e, "The post kinds could not be read from DynamicFields: {Reason}", e.Message);
-            return Result<PostKindInfo?>.Unavailable($"The post kinds could not be read from DynamicFields ({e.Message}); try again later.");
+            return Result<PostKindInfo?>.Unavailable(Texts.T("The post kinds could not be read from DynamicFields ({0}); try again later.", e.Message));
         }
     }
 

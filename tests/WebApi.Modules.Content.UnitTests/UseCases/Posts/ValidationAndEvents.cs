@@ -326,7 +326,17 @@ public class ValidationAndEvents
         var list = problem.ProblemDetails.Extensions["problems"].ShouldBeAssignableTo<IReadOnlyList<ContentProblem>>()!;
         list.ShouldHaveSingleItem().NodeId.ShouldBe("p1");
         JsonSerializer.Serialize(problem.ProblemDetails, new JsonSerializerOptions(JsonSerializerDefaults.Web))
-            .ShouldContain("\"problems\":[{\"path\":\"/content/text\",\"message\":\"Text is required.\",\"nodeId\":\"p1\"}]");
+            .ShouldContain("\"problems\":[{\"path\":\"/content/text\",\"message\":\"Text is required.\",\"nodeId\":\"p1\",\"code\":null,\"args\":null}]");
+        // DynamicFields' code and args go through the 422 as they came.
+        var coded = ProblemErrors.Invalid([new ContentProblem("/content/text", "النص مطلوب.", "p1", "required",
+            new Dictionary<string, string> { ["label"] = "النص" })]).ToProblem();
+        var item = coded.ProblemDetails.Extensions["problems"].ShouldBeAssignableTo<IReadOnlyList<ContentProblem>>()!.ShouldHaveSingleItem();
+        item.ShouldSatisfyAllConditions(
+            () => item.Path.ShouldBe("/content/text"),
+            () => item.Message.ShouldBe("النص مطلوب."),
+            () => item.NodeId.ShouldBe("p1"),
+            () => item.Code.ShouldBe("required"),
+            () => item.Args!["label"].ShouldBe("النص"));
         Result.Invalid(new ValidationError("x", "y")).ToProblem().StatusCode.ShouldBe(StatusCodes.Status400BadRequest);
     }
 }
