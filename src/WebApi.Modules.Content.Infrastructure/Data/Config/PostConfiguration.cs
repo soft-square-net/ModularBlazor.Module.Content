@@ -168,6 +168,10 @@ public sealed class PostListingConfiguration : IEntityTypeConfiguration<PostList
         listing.ToTable("post_listings");
         listing.HasIndex(l => l.PostId).IsUnique();
         listing.HasIndex(l => l.ConceptsIndexed);
+        // The content.posts lookup: newest first, and by the language a post was written in.
+        listing.Property(l => l.Language).HasMaxLength(PostListingLanguage.MaxLength);
+        listing.HasIndex(l => l.SortAt);
+        listing.HasIndex(l => new { l.Language, l.SortAt });
         listing.HasOne<Post>().WithMany().HasForeignKey(l => l.PostId).OnDelete(DeleteBehavior.Cascade);
     }
 }

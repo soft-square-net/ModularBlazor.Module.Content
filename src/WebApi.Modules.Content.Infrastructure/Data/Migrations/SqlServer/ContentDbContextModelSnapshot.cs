@@ -8,7 +8,7 @@ using soft.square.net.WebApi.Modules.Content.Infrastructure.Data;
 
 #nullable disable
 
-namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Migrations.SqlServer
+namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.SqlServer
 {
     [DbContext(typeof(ContentDbContext))]
     partial class ContentDbContextModelSnapshot : ModelSnapshot
@@ -1021,6 +1021,10 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Migrations.SqlSe
                     b.Property<bool>("ConceptsIndexed")
                         .HasColumnType("bit");
 
+                    b.Property<string>("Language")
+                        .HasMaxLength(35)
+                        .HasColumnType("nvarchar(35)");
+
                     b.Property<int>("PostId")
                         .HasColumnType("int");
 
@@ -1039,7 +1043,11 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Migrations.SqlSe
                     b.HasIndex("PostId")
                         .IsUnique();
 
+                    b.HasIndex("SortAt");
+
                     b.HasIndex("TenantId");
+
+                    b.HasIndex("Language", "SortAt");
 
                     b.ToTable("post_listings", "content");
                 });

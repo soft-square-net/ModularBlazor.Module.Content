@@ -7,7 +7,7 @@ using soft.square.net.WebApi.Modules.Content.Infrastructure.Data;
 
 #nullable disable
 
-namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Migrations.MySql
+namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.MySql
 {
     [DbContext(typeof(ContentDbContext))]
     partial class ContentDbContextModelSnapshot : ModelSnapshot
@@ -990,6 +990,10 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Migrations.MySql
                     b.Property<bool>("ConceptsIndexed")
                         .HasColumnType("tinyint(1)");
 
+                    b.Property<string>("Language")
+                        .HasMaxLength(35)
+                        .HasColumnType("varchar(35)");
+
                     b.Property<int>("PostId")
                         .HasColumnType("int");
 
@@ -1008,7 +1012,11 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Migrations.MySql
                     b.HasIndex("PostId")
                         .IsUnique();
 
+                    b.HasIndex("SortAt");
+
                     b.HasIndex("TenantId");
+
+                    b.HasIndex("Language", "SortAt");
 
                     b.ToTable("content_post_listings", (string)null);
                 });

@@ -106,7 +106,8 @@ public sealed class ContentBackfill(IServiceProvider services, TenantDatabases d
     }
 
     private static IQueryable<Post> Unlisted(ContentDbContext db) =>
-        db.Posts.Where(p => p.PublishedAt != null && p.PublishedUrlPrefix != null && !db.PostListings.Any(l => l.PostId == p.Id));
+        // Also those listed before the listing kept the post's language (the content.posts lookup filters on it).
+        db.Posts.Where(p => p.PublishedAt != null && p.PublishedUrlPrefix != null && !db.PostListings.Any(l => l.PostId == p.Id && l.Language != null));
 
     /// <summary>
     /// That of <c>PostListings</c>: the live posts not in the public lists yet (published before they existed) are listed in

@@ -8,7 +8,7 @@ using soft.square.net.WebApi.Modules.Content.Infrastructure.Data;
 
 #nullable disable
 
-namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Migrations.Oracle
+namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.Oracle
 {
     [DbContext(typeof(ContentDbContext))]
     partial class ContentDbContextModelSnapshot : ModelSnapshot
@@ -1019,6 +1019,10 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Migrations.Oracl
                     b.Property<bool>("ConceptsIndexed")
                         .HasColumnType("BOOLEAN");
 
+                    b.Property<string>("Language")
+                        .HasMaxLength(35)
+                        .HasColumnType("NVARCHAR2(35)");
+
                     b.Property<int>("PostId")
                         .HasColumnType("NUMBER(10)");
 
@@ -1037,7 +1041,11 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Migrations.Oracl
                     b.HasIndex("PostId")
                         .IsUnique();
 
+                    b.HasIndex("SortAt");
+
                     b.HasIndex("TenantId");
+
+                    b.HasIndex("Language", "SortAt");
 
                     b.ToTable("content_post_listings", (string)null);
                 });

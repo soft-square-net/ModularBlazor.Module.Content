@@ -6,15 +6,18 @@ namespace soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 /// date news addresses carry), so a correction does not move it up. <see cref="ConceptsIndexed"/> says whether its
 /// <see cref="PostListingConcept"/> rows are those of its live version: they come from the Keyword values of its document,
 /// which only DynamicFields can point out, so they are filled after the save (and again after each new version).
+/// <see cref="Language"/> is the language it was written in (its first listed one), for the <c>content.posts</c> lookup's
+/// language filter; null on a row listed before it existed, until the backfill lists it again.
 /// </summary>
 public sealed class PostListing : EntityBase<int>, ITenantOwned
 {
     private PostListing() { } // EF Core
 
-    public PostListing(int postId, DateTimeOffset sortAt)
+    public PostListing(int postId, DateTimeOffset sortAt, string? language = null)
     {
         PostId = postId;
         SortAt = sortAt;
+        Language = language;
     }
 
     public string TenantId { get; set; } = "";
@@ -22,10 +25,14 @@ public sealed class PostListing : EntityBase<int>, ITenantOwned
     public DateTimeOffset SortAt { get; private set; }
     public bool ConceptsIndexed { get; private set; }
 
+    /// <summary>The language the post was written in (its subfolder segment, lower case); null on a row from before it was kept.</summary>
+    public string? Language { get; private set; }
+
     /// <summary>A new live version: its date (unchanged for a post already dated) and, when its values may have changed, its concepts to read again.</summary>
-    public void Relist(DateTimeOffset sortAt, bool newValues)
+    public void Relist(DateTimeOffset sortAt, bool newValues, string? language = null)
     {
         SortAt = sortAt;
+        if (language is not null) Language = language;
         if (newValues) ConceptsIndexed = false;
     }
 
