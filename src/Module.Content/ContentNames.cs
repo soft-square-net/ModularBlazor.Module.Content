@@ -59,14 +59,17 @@ public static class ContentNames
     {
         if (string.IsNullOrWhiteSpace(date)) return null;
         if (!DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)) return date;
-        var writing = culture;
-        if (culture.DateTimeFormat.Calendar is not GregorianCalendar)
-        {
-            writing = (CultureInfo)culture.Clone();
-            try { writing.DateTimeFormat.Calendar = new GregorianCalendar(); }
-            catch (ArgumentOutOfRangeException) { return date; }
-        }
-        return day.ToString("d MMMM yyyy", writing);
+        return Gregorian(culture) is { } writing ? day.ToString("d MMMM yyyy", writing) : date;
+    }
+
+    /// <summary>The culture on the Gregorian calendar (Arabic's default is Hijri in some cultures); null when it has none.</summary>
+    public static CultureInfo? Gregorian(CultureInfo culture)
+    {
+        if (culture.DateTimeFormat.Calendar is GregorianCalendar) return culture;
+        var writing = (CultureInfo)culture.Clone();
+        try { writing.DateTimeFormat.Calendar = new GregorianCalendar(); }
+        catch (ArgumentOutOfRangeException) { return null; }
+        return writing;
     }
 
     /// <summary>A block's label, by the same rule as <see cref="Kind"/>.</summary>

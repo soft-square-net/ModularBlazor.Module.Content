@@ -184,10 +184,16 @@ public class PublishGateTests
         _fixture.Checks.Answers.Add(FakePublishChecks.Blocking());
         var post = Approved();
 
-        var problem = (await PublishAsync(post)).ToProblem();
+        var result = await PublishAsync(post);
+        var problem = result.ToProblem();
 
         problem.StatusCode.ShouldBe(StatusCodes.Status422UnprocessableEntity);
         problem.ProblemDetails.Title.ShouldBe("The publish checks stopped it.");
+        // The title follows the request's language, as the detail does.
+        var ui = System.Globalization.CultureInfo.CurrentUICulture;
+        System.Globalization.CultureInfo.CurrentUICulture = new System.Globalization.CultureInfo("ar");
+        try { result.ToProblem().ProblemDetails.Title.ShouldBe("أوقفته فحوص النشر."); }
+        finally { System.Globalization.CultureInfo.CurrentUICulture = ui; }
         problem.ProblemDetails.Detail.ShouldBe("This image has no alternative text.");
         var checks = problem.ProblemDetails.Extensions["checks"].ShouldBeAssignableTo<IReadOnlyList<PublishCheckProblem>>()!;
         checks.ShouldHaveSingleItem().Rule.ShouldBe("image-alt");

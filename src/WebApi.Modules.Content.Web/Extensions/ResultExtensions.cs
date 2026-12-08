@@ -1,6 +1,7 @@
 using Ardalis.Result;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
+using soft.square.net.WebApi.Modules.Content.Core;
 using soft.square.net.WebApi.Modules.Content.UseCases.Publishing;
 using soft.square.net.WebApi.Modules.Content.UseCases.Validation;
 
@@ -31,14 +32,15 @@ public static class ResultExtensions
     /// (<see cref="PublishCheckErrors"/>) is 422 with a <c>checks</c> list of
     /// <c>{ module, check, level, rule, message, fix, where }</c>.
     /// </summary>
-    public static ProblemHttpResult ToProblem(this Ardalis.Result.IResult result) =>
-        PublishCheckErrors.Of(result) is { Count: > 0 } checks
-            ? TypedResults.Problem(detail: Detail(result), statusCode: StatusCodes.Status422UnprocessableEntity,
-                title: "The publish checks stopped it.", extensions: new Dictionary<string, object?> { [ChecksKey] = checks })
-        : ProblemErrors.Of(result) is { Count: > 0 } problems
-            ? TypedResults.Problem(detail: Detail(result), statusCode: StatusCodes.Status422UnprocessableEntity,
-                title: "The content is not valid.", extensions: new Dictionary<string, object?> { [ProblemsKey] = problems })
-            : TypedResults.Problem(detail: Detail(result), statusCode: result.Status switch
+    public static ProblemHttpResult ToProblem(this Ardalis.Result.IResult result)
+    {
+        if (PublishCheckErrors.Of(result) is { Count: > 0 } checks)
+            return TypedResults.Problem(detail: Detail(result), statusCode: StatusCodes.Status422UnprocessableEntity,
+                title: Texts.T("The publish checks stopped it."), extensions: new Dictionary<string, object?> { [ChecksKey] = checks });
+        if (ProblemErrors.Of(result) is { Count: > 0 } problems)
+            return TypedResults.Problem(detail: Detail(result), statusCode: StatusCodes.Status422UnprocessableEntity,
+                title: Texts.T("The content is not valid."), extensions: new Dictionary<string, object?> { [ProblemsKey] = problems });
+        var status = result.Status switch
         {
             ResultStatus.NotFound => StatusCodes.Status404NotFound,
             ResultStatus.Forbidden => StatusCodes.Status403Forbidden,
@@ -47,7 +49,24 @@ public static class ResultExtensions
             ResultStatus.Invalid => StatusCodes.Status400BadRequest,
             ResultStatus.Unavailable => StatusCodes.Status503ServiceUnavailable,
             _ => StatusCodes.Status500InternalServerError
-        });
+        };
+        return TypedResults.Problem(detail: Detail(result), statusCode: status, title: Title(status));
+    }
+
+    /// <summary>
+    /// The title of a problem with no title of its own, in the request's language: ASP.NET's default ("Not Found", …) is
+    /// always English.
+    /// </summary>
+    public static string Title(int status) => status switch
+    {
+        StatusCodes.Status400BadRequest => Texts.T("The request is not valid."),
+        StatusCodes.Status401Unauthorized => Texts.T("Sign in first."),
+        StatusCodes.Status403Forbidden => Texts.T("You may not do this."),
+        StatusCodes.Status404NotFound => Texts.T("It was not found."),
+        StatusCodes.Status409Conflict => Texts.T("It changed meanwhile."),
+        StatusCodes.Status503ServiceUnavailable => Texts.T("A service it needs is not available."),
+        _ => Texts.T("Something went wrong on the server.")
+    };
 
     private static string? Detail(Ardalis.Result.IResult result)
     {
