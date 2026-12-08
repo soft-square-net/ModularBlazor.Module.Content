@@ -27,14 +27,22 @@ public abstract class ContentPageHost : BunitContext
 
     protected IModuleDialogs Dialogs { get; } = Substitute.For<IModuleDialogs>();
 
+    /// <summary>The host's module catalog and loader: by default no module loads on request.</summary>
+    protected IModuleNavigation Modules { get; } = Substitute.For<IModuleNavigation>();
+
+    /// <summary>The host's texts; <see cref="ModuleTextsFactory.Others"/> holds other modules' texts once "loaded".</summary>
+    protected ModuleTextsFactory Texts { get; } = new();
+
     protected ContentPageHost()
     {
         UseCulture("en");
         var clients = Substitute.For<IHttpClientFactory>();
         clients.CreateClient(HttpClientNames.WebApi).Returns(_ => new HttpClient(Api, disposeHandler: false) { BaseAddress = new Uri("http://gateway/") });
         Services.AddSingleton(clients);
-        Services.AddSingleton<IStringLocalizerFactory, ModuleTextsFactory>();
+        Services.AddSingleton<IStringLocalizerFactory>(Texts);
         Services.AddSingleton(Dialogs);
+        Modules.EnsureModuleLoadedAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(false);
+        Services.AddSingleton(Modules);
         var names = Substitute.For<IUserNameService>();
         names.ResolveAsync(Arg.Any<IEnumerable<string?>>(), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<string, string> { ["u-owner"] = "Mona Owner" });
@@ -158,11 +166,29 @@ public sealed class FakeContentApi : HttpMessageHandler
 /// The module's texts as the host serves them: the embedded <c>i18n/{culture}.json</c> of the component's assembly, keyed by
 /// the English text (which is also what shows when a text has no translation).
 /// </summary>
-internal sealed class ModuleTextsFactory : IStringLocalizerFactory
+public sealed class ModuleTextsFactory : IStringLocalizerFactory
 {
+    /// <summary>
+    /// Other modules' texts by assembly name, as <c>Create(baseName, assemblyName)</c> finds them. An assembly not listed
+    /// is not loaded: the host's factory then fails to load it (<see cref="FileNotFoundException"/>).
+    /// </summary>
+    public Dictionary<string, IReadOnlyDictionary<string, string>> Others { get; } = [];
+
     public IStringLocalizer Create(Type resourceSource) => new ModuleTexts(resourceSource.Assembly);
 
-    public IStringLocalizer Create(string baseName, string location) => throw new NotSupportedException();
+    public IStringLocalizer Create(string baseName, string location) =>
+        Others.TryGetValue(location, out var texts) ? new FixedTexts(texts) : throw new FileNotFoundException($"{location} is not loaded.");
+
+    private sealed class FixedTexts(IReadOnlyDictionary<string, string> texts) : IStringLocalizer
+    {
+        public LocalizedString this[string name] =>
+            texts.TryGetValue(name, out var text) ? new(name, text) : new(name, name, resourceNotFound: true);
+
+        public LocalizedString this[string name, params object[] arguments] => this[name];
+
+        public IEnumerable<LocalizedString> GetAllStrings(bool includeParentCultures) =>
+            texts.Select(t => new LocalizedString(t.Key, t.Value));
+    }
 
     private sealed class ModuleTexts(System.Reflection.Assembly assembly) : IStringLocalizer
     {

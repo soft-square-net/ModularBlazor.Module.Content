@@ -3,6 +3,7 @@
 @using System.Globalization
 @using System.Text.Json
 @using soft.square.net.ModularBlazor.Abstractions.Users
+@inject soft.square.net.ModularBlazor.Abstractions.IModuleNavigation Modules
 
 @*
   One content item (GET /api/content/contents/{id}): see it, edit its values with DynamicFields' edit-content dialog,
@@ -256,12 +257,27 @@
   {
     if (_item is not { Values: { SchemaId: { Length: > 0 } key, SchemaVersion: var version } }) return;
     if (_field is { } known && known.Key == key && known.Version == version) return;
+    var texts = LoadFieldTextsAsync();
     IReadOnlyList<BlockKinds.Property>? properties = null;
     try { properties = (await ReadFieldAsync(key, version)).Properties; }
     catch (AccessTokenNotAvailableException ex) { ex.Redirect(); }
     catch (Exception ex) when (ex is HttpRequestException or JsonException or NotSupportedException or TaskCanceledException) { }
+    await texts;
     _field = (key, version, properties);
     StateHasChanged();
+  }
+
+  /// <summary>DynamicFields' client module: its texts name the field's labels and options.</summary>
+  private const string DynamicFieldsModule = "Module.DynamicFields";
+
+  /// <summary>
+  /// Loads DynamicFields' client module, so <see cref="FieldTexts"/> finds its assembly: it is lazy, and on a page opened
+  /// directly nothing else has loaded it yet. Not in the user's catalog, or it does not load: the labels stay English.
+  /// </summary>
+  private async Task LoadFieldTextsAsync()
+  {
+    if (_fieldTexts is not null) return;
+    if (await Modules.EnsureModuleLoadedAsync(DynamicFieldsModule)) _fieldTextsTried = false; // look again
   }
 
   /// <summary>
@@ -274,7 +290,10 @@
     return FieldTexts?[english] is { ResourceNotFound: false } field ? field.Value : null;
   }
 
-  /// <summary>DynamicFields' client texts, through the host's localizer factory; null when that module is not loaded.</summary>
+  /// <summary>
+  /// DynamicFields' client texts, through the host's localizer factory; null when that module is not loaded
+  /// (<see cref="LoadFieldTextsAsync"/> loads it with the field).
+  /// </summary>
   private IStringLocalizer? FieldTexts
   {
     get
