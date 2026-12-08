@@ -220,12 +220,22 @@
   /// <summary>Whether the pipeline wants a note with this action.</summary>
   private bool NeedsNote(string action) => _pipeline?.Actions.FirstOrDefault(a => a.Key == action)?.RequiresNote == true;
 
-  /// <summary>The node's values by name: texts as they are, anything else as JSON.</summary>
+  /// <summary>The node's values by name: texts as plain text (rich text's tags out), anything else as JSON.</summary>
   private List<(string Name, string Text)> ValueRows =>
     _item is { Values.Content.ValueKind: JsonValueKind.Object } item
       ? [.. item.Values.Content.EnumerateObject().Select(p =>
-          (p.Name, p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString()! : p.Value.GetRawText()))]
+          (p.Name, p.Value.ValueKind == JsonValueKind.String ? PlainText(p.Value.GetString()!) : p.Value.GetRawText()))]
       : [];
+
+  /// <summary>Rich text as a reader sees it: block ends as spaces, tags out, entities decoded; plain text as it is.</summary>
+  public static string PlainText(string value)
+  {
+    if (!System.Text.RegularExpressions.Regex.IsMatch(value, "<[A-Za-z/!][^>]*>")) return value;
+    var text = System.Text.RegularExpressions.Regex.Replace(value, @"<br\s*/?>|</(p|div|li|h[1-6]|blockquote)\s*>", " ",
+      System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    text = System.Text.RegularExpressions.Regex.Replace(text, "<[A-Za-z/!][^>]*>", "");
+    return System.Text.RegularExpressions.Regex.Replace(System.Net.WebUtility.HtmlDecode(text), @"\s+", " ").Trim();
+  }
 
   /// <summary>One step on the version on screen, then the item as the API returns it. A refusal keeps what was typed.</summary>
   private async Task<bool> StepAsync(Func<ContentClient, int, Task<ContentDetail>> step, string done)
