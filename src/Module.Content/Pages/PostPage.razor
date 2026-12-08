@@ -557,7 +557,7 @@
 
   /// <summary>The post's contents as the outline reads them (reading order, each with its container or in the tray).</summary>
   private IReadOnlyList<BodyOutline.Item> Outline =>
-    _post is null ? [] : [.. _post.Contents.OrderBy(c => c.Order).Select(c => new BodyOutline.Item(c.ContentId, c.FieldKey, c.Required, c.Parent, c.InTray))];
+    _post is null ? [] : [.. _post.Contents.OrderBy(c => c.Order).Select(c => new BodyOutline.Item(c.ContentId, c.FieldKey, c.Required, c.Parent, c.InTray == true))];
 
   private PostContentDto ContentOf(Guid id) => _post!.Contents.First(c => c.ContentId == id);
 
@@ -649,7 +649,7 @@
 
   /// <summary>Whether the place chosen holds as many of this block as it takes (counted among what sits right in it).</summary>
   private bool IsFull(BlockChoice choice) =>
-    BlockKinds.IsFull(choice.Block, _post!.Contents.Where(c => !c.InTray && c.Parent == _newParent).Select(c => c.FieldKey));
+    BlockKinds.IsFull(choice.Block, _post!.Contents.Where(c => c.InTray != true && c.Parent == _newParent).Select(c => c.FieldKey));
 
   private string ChoiceName(BlockChoice choice) =>
     choice.NeedsParts ? L["{0} (needs parts that cannot be added here)", choice.Name]
@@ -1096,7 +1096,7 @@
               </li>
             }
           </ul>
-          @if (Actions.PublishOverride)
+          @if (Actions.PublishOverride == true)
           {
             <form class="ct-inline-form" @onsubmit="OverrideAsync" @onsubmit:preventDefault>
               <div class="mud-input-control ct-inline ct-grow">

@@ -57,6 +57,9 @@ OpenAPI document (the entry project is `Web`):
 ./src/WebApi/scripts/Export-ModuleOpenApi.ps1 -Project <this repo>/src/WebApi.Modules.Content.Web -ModuleId content
 ```
 
+CI checks this: the `OpenAPI` workflow (`.github/workflows/openapi.yml`) exports the document with the platform release
+pinned in `global.json` and fails when it differs from the committed `src/openapi/content.json`.
+
 Add a migration for every database provider (the migrations live in `Infrastructure/Data/Migrations/<Provider>`, so
 the folder and namespace are passed):
 

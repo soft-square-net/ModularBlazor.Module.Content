@@ -280,13 +280,233 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/content/public/lists/{language}/terms/{term}": {
+      "get": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "The published posts in a language filed under a section term, newest first, with the term in that language.",
+        "operationId": "Content_ListPublicPostsByTerm",
+        "parameters": [
+          {
+            "name": "language",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           },
-          "400": {
-            "description": "Bad Request",
+          {
+            "name": "term",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "display",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "heading",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "device",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
             "content": {
-              "application/problem+json": {
+              "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/PublicList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content/public/lists/{language}/concepts/{concept}": {
+      "get": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "The published posts in a language that name a concept, newest first, with the concept in that language.",
+        "operationId": "Content_ListPublicPostsByConcept",
+        "parameters": [
+          {
+            "name": "language",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "concept",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "display",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "heading",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "device",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content/public/lists/{language}": {
+      "get": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "The published posts in a language, newest first, a page at a time, optionally with each one's HTML in a list display.",
+        "operationId": "Content_ListPublicPosts",
+        "parameters": [
+          {
+            "name": "language",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "display",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "heading",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "device",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "post",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicList"
                 }
               }
             }
@@ -299,7 +519,7 @@
         "tags": [
           "Content"
         ],
-        "summary": "Resolve /{prefix}/{slug}: the published snapshot (found), a permanent redirect (moved), or gone.",
+        "summary": "Resolve /{language}/{prefix}/{slug}: the published snapshot in that language (found), a permanent redirect (moved), or gone.",
         "operationId": "Content_ResolveAddress",
         "parameters": [
           {
@@ -423,6 +643,122 @@
               "text/html": {
                 "schema": {
                   "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content/asset-withdrawals/{id}": {
+      "get": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "A withdrawn file replaced in a live post: the post, the reason, the state and what the caller may do.",
+        "operationId": "Content_GetAssetWithdrawal",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetWithdrawalView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content/asset-withdrawals/{id}/put-back": {
+      "post": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Put a reinstated file back into the live post (the publish right on it); 409 when it cannot be.",
+        "operationId": "Content_PutBackAsset",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetWithdrawalAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetWithdrawalView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content/asset-withdrawals/{id}/dismiss": {
+      "post": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Close the work item without a change (the post's owner or a publisher); the placeholder stays.",
+        "operationId": "Content_DismissAssetWithdrawal",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetWithdrawalAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetWithdrawalView"
                 }
               }
             }
@@ -2927,122 +3263,6 @@
           }
         }
       }
-    },
-    "/api/content/asset-withdrawals/{id}": {
-      "get": {
-        "tags": [
-          "Content"
-        ],
-        "summary": "A withdrawn file replaced in a live post: the post, the reason, the state and what the caller may do.",
-        "operationId": "Content_GetAssetWithdrawal",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AssetWithdrawalView"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/content/asset-withdrawals/{id}/put-back": {
-      "post": {
-        "tags": [
-          "Content"
-        ],
-        "summary": "Put a reinstated file back into the live post (the publish right on it); 409 when it cannot be.",
-        "operationId": "Content_PutBackAsset",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AssetWithdrawalAction"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AssetWithdrawalView"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/content/asset-withdrawals/{id}/dismiss": {
-      "post": {
-        "tags": [
-          "Content"
-        ],
-        "summary": "Close the work item without a change (the post's owner or a publisher); the placeholder stays.",
-        "operationId": "Content_DismissAssetWithdrawal",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AssetWithdrawalAction"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AssetWithdrawalView"
-                }
-              }
-            }
-          }
-        }
-      }
     }
   },
   "components": {
@@ -3137,6 +3357,105 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "AssetWithdrawalAction": {
+        "required": [
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AssetWithdrawalView": {
+        "required": [
+          "id",
+          "postId",
+          "postTitle",
+          "itemId",
+          "fileVersion",
+          "reason",
+          "withdrawnBy",
+          "withdrawnAt",
+          "state",
+          "reinstatedAt",
+          "closedBy",
+          "closedAt",
+          "version",
+          "canPutBack",
+          "canDismiss"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "postId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "postTitle": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileVersion": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "withdrawnBy": {
+            "type": "string"
+          },
+          "withdrawnAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "type": "string"
+          },
+          "reinstatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "closedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "closedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "canPutBack": {
+            "type": "boolean"
+          },
+          "canDismiss": {
+            "type": "boolean"
           }
         }
       },
@@ -4095,7 +4414,47 @@
           }
         }
       },
-      "JsonElement": {},
+      "ImageCrop": {
+        "required": [
+          "name",
+          "ratio",
+          "sizes"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "ratio": {
+            "type": "number",
+            "format": "double"
+          },
+          "sizes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImageSize"
+            }
+          }
+        }
+      },
+      "ImageSize": {
+        "required": [
+          "width",
+          "height"
+        ],
+        "type": "object",
+        "properties": {
+          "width": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "JsonElement": { },
       "KeywordLinking": {
         "required": [
           "enabled",
@@ -4152,6 +4511,101 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "ListImage": {
+        "required": [
+          "fileId",
+          "url",
+          "width",
+          "height",
+          "alt",
+          "image"
+        ],
+        "type": "object",
+        "properties": {
+          "fileId": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "alt": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "image": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RenderImage"
+              }
+            ]
+          }
+        }
+      },
+      "ListSubject": {
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "description",
+          "nameLanguage"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "nameLanguage": {
+            "type": "string"
+          },
+          "slugInLanguage": {
+            "type": "boolean",
+            "default": false
+          },
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sameAs": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -4555,8 +5009,7 @@
           "unschedule",
           "translate",
           "addContent",
-          "unpublish",
-          "publishOverride"
+          "unpublish"
         ],
         "type": "object",
         "properties": {
@@ -4724,9 +5177,7 @@
           "unitId",
           "title",
           "dueAt",
-          "lock",
-          "inTray",
-          "parent"
+          "lock"
         ],
         "type": "object",
         "properties": {
@@ -4903,8 +5354,7 @@
           "unitId",
           "unitPath",
           "actions",
-          "runId",
-          "heldTranslations"
+          "runId"
         ],
         "type": "object",
         "properties": {
@@ -5161,6 +5611,9 @@
             "items": {
               "$ref": "#/components/schemas/PostNode"
             }
+          },
+          "hasBody": {
+            "type": "boolean"
           }
         }
       },
@@ -5494,7 +5947,7 @@
           "content": {
             "$ref": "#/components/schemas/JsonElement"
           },
-          "style": {}
+          "style": { }
         }
       },
       "PostSlugsEdit": {
@@ -5783,6 +6236,160 @@
           }
         }
       },
+      "PublicList": {
+        "required": [
+          "language",
+          "page",
+          "pageSize",
+          "total",
+          "display",
+          "term",
+          "concept",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "language": {
+            "type": "string"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "display": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "term": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ListSubject"
+              }
+            ]
+          },
+          "concept": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ListSubject"
+              }
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicListItem"
+            }
+          },
+          "device": {
+            "type": "string",
+            "default": "default"
+          },
+          "amp": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "PublicListItem": {
+        "required": [
+          "publicId",
+          "postKind",
+          "title",
+          "summary",
+          "leadImage",
+          "firstPublishedAt",
+          "publishedAt",
+          "updatedAt",
+          "path",
+          "addresses",
+          "noIndex",
+          "canonical",
+          "canonicalElsewhere"
+        ],
+        "type": "object",
+        "properties": {
+          "publicId": {
+            "type": "string"
+          },
+          "postKind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "leadImage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ListImage"
+              }
+            ]
+          },
+          "firstPublishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "path": {
+            "type": "string"
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublishedAddress"
+            }
+          },
+          "noIndex": {
+            "type": "boolean"
+          },
+          "canonical": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "canonicalElsewhere": {
+            "type": "boolean"
+          },
+          "html": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "PublishedAddress": {
         "required": [
           "culture",
@@ -5983,6 +6590,117 @@
                 "$ref": "#/components/schemas/KeywordLinking"
               }
             ]
+          },
+          "language": {
+            "type": "string"
+          },
+          "originalLanguage": {
+            "type": "string"
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublishedAddress"
+            }
+          }
+        }
+      },
+      "RenderImage": {
+        "required": [
+          "fileId",
+          "width",
+          "height"
+        ],
+        "type": "object",
+        "properties": {
+          "fileId": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "path": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "slug": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "formats": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "crops": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ImageCrop"
+            }
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "alt": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "creditText": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "creator": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "copyrightNotice": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "license": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "acquireLicensePage": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -6013,6 +6731,12 @@
               {
                 "$ref": "#/components/schemas/PublishedPost"
               }
+            ]
+          },
+          "language": {
+            "type": [
+              "null",
+              "string"
             ]
           }
         }
@@ -6668,105 +7392,6 @@
         "type": "object",
         "properties": {
           "commandsOnly": {
-            "type": "boolean"
-          }
-        }
-      },
-      "AssetWithdrawalAction": {
-        "required": [
-          "version"
-        ],
-        "type": "object",
-        "properties": {
-          "version": {
-            "type": "integer",
-            "format": "int32"
-          }
-        }
-      },
-      "AssetWithdrawalView": {
-        "required": [
-          "id",
-          "postId",
-          "postTitle",
-          "itemId",
-          "fileVersion",
-          "reason",
-          "withdrawnBy",
-          "withdrawnAt",
-          "state",
-          "reinstatedAt",
-          "closedBy",
-          "closedAt",
-          "version",
-          "canPutBack",
-          "canDismiss"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "postId": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "postTitle": {
-            "type": "string"
-          },
-          "itemId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "fileVersion": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "withdrawnBy": {
-            "type": "string"
-          },
-          "withdrawnAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "state": {
-            "type": "string"
-          },
-          "reinstatedAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "closedBy": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "closedAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "version": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "canPutBack": {
-            "type": "boolean"
-          },
-          "canDismiss": {
             "type": "boolean"
           }
         }
