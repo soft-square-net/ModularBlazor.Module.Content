@@ -104,8 +104,24 @@ module in it. It builds the platform from source, from a
 
 | Profile | What it does | Use it for |
 | --- | --- | --- |
-| `dev` (default) | The WebApi loads the module straight from `src/WebApi.Modules.Content.Web/bin/<Configuration>/net10.0` (`Modules:Local`, Development only): installed and active on start, and the client parts with it | Daily work: change code, rebuild, restart the `webapi` resource in the dashboard (or F5 again), reload the browser |
+| `dev` (default) | The WebApi loads the module straight from `src/WebApi.Modules.Content.Web/bin/<Configuration>/net10.0` (`Modules:Local`, Development only): installed and active on start, and the client parts with it | Daily work: edit and save; `watch-server` and `watch-client` rebuild, the WebApi swaps the new server build in without a restart, and the open page reloads the client module in place, still signed in (see "Watch reload") |
 | `install` | The platform starts without the module, as in production; every build zips the module to `playground/out/content.zip` | Before a release: upload the zip on http://localhost:5070/host-modules (sign in as the dev platform admin, `admin@modular.local`) and activate it, which runs the real install path |
+
+### Watch reload
+
+The `dev` profile adds two resources to the dashboard: `watch-server` (`dotnet watch build` on
+`src/WebApi.Modules.Content.Web`, the server part) and `watch-client` (on the UI project, which builds the API client too). Save a file
+and, a few seconds later, the change is live: the WebApi swaps the new server build in without a restart (blue/green,
+no 404), and the open page reloads the client module in place, signed in and on the same URL. Nothing to restart,
+pack or upload. A change to the platform itself (the WebApi host, the Blazor client) still needs a restart of that
+resource.
+
+- Build in the IDE instead: `dotnet run --project playground --launch-profile dev -- --Playground:Watch=false` (or
+  `Playground__Watch=false`), then build; every Debug build reloads the same way.
+- Something does not reload: look at the `watch-server` / `watch-client` log in the dashboard (a build error waits
+  for the next save) and at the `webapi` log.
+- How it works, timings and limits: the platform docs, "The module dev loop and hot reload"
+  (`docs/.../developer/dev-loop-hot-reload.md` in ModularBlazor.Platform).
 
 The client parts load in the browser from the client-modules catalog. The playground keeps that catalog in
 `playground/.data`, not in the platform checkout, through the WebApi's host override
