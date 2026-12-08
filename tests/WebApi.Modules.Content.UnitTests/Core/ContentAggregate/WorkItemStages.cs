@@ -96,6 +96,11 @@ public class WorkItemStages
     }
 
     [Fact]
+    public void ARichTextTitleIsPlainText() =>
+        ContentTitles.Of(Paragraph("n", "") with { Content = Json("""{ "text": "<h2>Harbor</h2><p><strong>Ships</strong> &amp; ferries</p>" }""") },
+            "block.paragraph", "n", 80).ShouldBe("Harbor Ships & ferries");
+
+    [Fact]
     public void AnOldDefinitionGetsTodaysStageKeys()
     {
         var old = new PipelineDefinition("newsroom", "draft",

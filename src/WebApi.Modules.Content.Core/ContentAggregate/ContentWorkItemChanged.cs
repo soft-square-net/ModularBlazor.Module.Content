@@ -1,4 +1,5 @@
 using System.Text.Json;
+using soft.square.net.WebApi.Modules.Content.Core.Revisions;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 
 namespace soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
@@ -19,14 +20,14 @@ public sealed record ContentWorkItemChanged(ContentWorkItemChange Change, Guid C
 /// </summary>
 public sealed record ContentWorkItemRemoved(Guid ContentId, string Reason, string? UnitPath) : IDomainEvent;
 
-/// <summary>A content's title for lists, from its values.</summary>
+/// <summary>A content's title for lists, from its values: plain text (rich text's tags out, entities decoded).</summary>
 public static class ContentTitles
 {
     private static readonly string[] Preferred = ["title", "heading", "caption", "alt", "text"];
 
     public static string Of(PostNode node, string fieldKey, string nodeId, int max)
     {
-        var text = Find(node.Content);
+        var text = WordDiff.VisibleText(Find(node.Content));
         text = string.IsNullOrWhiteSpace(text)
             ? $"{fieldKey} {nodeId}"
             : string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
