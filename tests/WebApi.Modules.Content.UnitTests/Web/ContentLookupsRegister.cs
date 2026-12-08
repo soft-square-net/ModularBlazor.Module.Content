@@ -89,6 +89,20 @@ public sealed class ContentLookupsRegister
     }
 
     [Fact]
+    public void ThePostsPickerHasArabicLabelsAndShortensThePublicId()
+    {
+        var posts = Lookup("posts");
+        // Every filter and column has an Arabic label, so the picker shows no English field names in Arabic.
+        foreach (var field in posts.Filters.Concat(posts.Columns))
+            posts.FieldLabels.ShouldContainKey((field, "ar"));
+        posts.FieldLabels[("PublishedAt", "ar")].ShouldBe("تاريخ النشر");
+        // Columns that are not filters get an English label too (else the property name shows).
+        posts.FieldLabels[("PublicId", "en")].ShouldBe("Public id");
+        posts.FieldLabels[("Live", "en")].ShouldBe("Live");
+        posts.ColumnDisplays["PublicId"].ShouldBe(LookupColumnDisplay.Id);
+    }
+
+    [Fact]
     public void APostIsItsIdAndItsHeadlineAndAGoneOneIsMarked()
     {
         var posts = Lookup("posts");
@@ -130,6 +144,8 @@ public sealed class ContentLookupsRegister
         public string? Parent { get; set; }
         public List<string> Filters { get; } = [];
         public string[] Columns { get; set; } = [];
+        public Dictionary<(string Property, string Culture), string> FieldLabels { get; } = [];
+        public Dictionary<string, string> ColumnDisplays { get; } = [];
         public string? Permission { get; set; }
         public string? Label { get; set; }
     }
@@ -161,6 +177,8 @@ public sealed class ContentLookupsRegister
         public ILookupDefinitionBuilder<T> Hierarchy(string parentProperty, string? leafProperty = null) => this;
         public ILookupDefinitionBuilder<T> FilterOn(string property, string? label = null, string? valueLookup = null) { d.Filters.Add(property); d.ValueLookups[property] = valueLookup; return this; }
         public ILookupDefinitionBuilder<T> Columns(params string[] properties) { d.Columns = properties; return this; }
+        public ILookupDefinitionBuilder<T> FieldLabel(string property, string culture, string label) { d.FieldLabels[(property, culture)] = label; return this; }
+        public ILookupDefinitionBuilder<T> ColumnDisplay(string property, string display) { d.ColumnDisplays[property] = display; return this; }
         public ILookupDefinitionBuilder<T> Permission(string permission) { d.Permission = permission; return this; }
         public ILookupDefinitionBuilder<T> Label(string label, string? description = null) { d.Label = label; return this; }
         public ILookupDefinitionBuilder<T> Source(Func<IServiceProvider, IQueryable<T>> source) { d.HasSource = true; return this; }

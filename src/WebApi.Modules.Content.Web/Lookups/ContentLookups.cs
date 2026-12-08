@@ -72,6 +72,15 @@ public sealed class ContentLookups : ILookupModule
             .FilterOn(nameof(PostLookupRow.Language), "Language")
             .FilterOn(nameof(PostLookupRow.PublishedAt), "Published")
             .Columns(nameof(PostLookupRow.PublicId), nameof(PostLookupRow.PublishedAt), nameof(PostLookupRow.Live))
+            .FieldLabel(nameof(PostLookupRow.Kind), "ar", "النوع")
+            .FieldLabel(nameof(PostLookupRow.CategoryId), "ar", "الفئة")
+            .FieldLabel(nameof(PostLookupRow.Language), "ar", "اللغة")
+            .FieldLabel(nameof(PostLookupRow.PublishedAt), "ar", "تاريخ النشر")
+            .FieldLabel(nameof(PostLookupRow.PublicId), "en", "Public id")
+            .FieldLabel(nameof(PostLookupRow.PublicId), "ar", "المعرّف العام")
+            .FieldLabel(nameof(PostLookupRow.Live), "en", "Live")
+            .FieldLabel(nameof(PostLookupRow.Live), "ar", "منشور الآن")
+            .ColumnDisplay(nameof(PostLookupRow.PublicId), LookupColumnDisplay.Id)
             .Source(services =>
             {
                 var db = services.GetRequiredService<ContentDbContext>();
