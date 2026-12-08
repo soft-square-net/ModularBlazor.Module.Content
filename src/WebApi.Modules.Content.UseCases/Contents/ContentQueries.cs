@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using System.Linq.Expressions;
 using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate.Specifications;
@@ -31,7 +32,7 @@ public sealed class ContentDetails(IReadRepository<ContentItem> reader, ContentA
             RichText.RichTextRights.Name(await richText.ForContentAsync(content, ct)));
     }
 
-    public static Result<ContentDetail> NotFound(Guid id) => Result<ContentDetail>.NotFound($"Content {id} was not found.");
+    public static Result<ContentDetail> NotFound(Guid id) => Result<ContentDetail>.NotFound(Texts.T("Content {0} was not found.", id));
 }
 
 /// <summary>One content with its revisions, history and the caller's actions.</summary>
@@ -51,9 +52,9 @@ public sealed class GetContentRevisionHandler(IReadRepository<ContentItem> reade
     public async ValueTask<Result<ContentRevisionDetail>> Handle(GetContentRevisionQuery query, CancellationToken ct)
     {
         var content = await reader.FirstOrDefaultAsync(new ContentDetailSpec(query.Id), ct);
-        if (content is null || !await access.SeesAsync(content, ct)) return Result<ContentRevisionDetail>.NotFound($"Content {query.Id} was not found.");
+        if (content is null || !await access.SeesAsync(content, ct)) return Result<ContentRevisionDetail>.NotFound(Texts.T("Content {0} was not found.", query.Id));
         var revision = content.Revisions.FirstOrDefault(r => r.Revision == query.Revision);
-        if (revision is null) return Result<ContentRevisionDetail>.NotFound($"Content {query.Id} has no revision {query.Revision}.");
+        if (revision is null) return Result<ContentRevisionDetail>.NotFound(Texts.T("Content {0} has no revision {1}.", query.Id, query.Revision));
         return new ContentRevisionDetail(content.Id, revision.Revision, revision.FieldKey, revision.FieldVersion, revision.Node, revision.By, revision.At);
     }
 }

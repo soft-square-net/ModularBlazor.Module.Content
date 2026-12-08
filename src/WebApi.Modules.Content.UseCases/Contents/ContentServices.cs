@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
@@ -56,7 +57,7 @@ public sealed class ContentAccess(PostAccess access)
     }
 
     public async Task<Result> RequireAsync(ContentItem content, IReadOnlyList<string> who, string what, CancellationToken ct) =>
-        await MatchesAsync(content, who, ct) ? Result.Success() : Result.Forbidden($"You may not {what} ({string.Join(" or ", who)}).");
+        await MatchesAsync(content, who, ct) ? Result.Success() : Result.Forbidden(Texts.T("You may not {0} ({1}).", what, string.Join(" or ", who)));
 
     /// <summary>The creator, the assignee, or anyone holding a content permission on its press or category.</summary>
     public async Task<bool> SeesAsync(ContentItem content, CancellationToken ct) =>
@@ -148,7 +149,7 @@ public sealed class PostContents(IContentStore store, AssetPinning? pinning = nu
         foreach (var (id, revision) in pins)
             nodes[id] = contents.TryGetValue(id, out var content) && content.Revision == revision
                 ? content.Node
-                : await store.RevisionAsync(id, revision, ct) ?? throw new DomainException($"Revision {revision} of content {id} was not found.");
+                : await store.RevisionAsync(id, revision, ct) ?? throw new DomainException(Texts.T("Revision {0} of content {1} was not found.", revision, id));
         return PostComposition.Published(post.Root, post.Contents, pins, (id, _) => nodes[id]);
     }
 }
@@ -180,7 +181,7 @@ public sealed class PostEditors(PostAccess access, IOptions<ContentOptions> opti
             return role.Status == ResultStatus.Forbidden ? Result.Forbidden([.. role.Errors]) : Result.Conflict([.. role.Errors]);
         return role.Value != PostEditor.Owner || post.OwnerMayEdit(access.Now, EditWindow)
             ? Result.Success()
-            : Result.Conflict($"The owner cannot {what} a Post that is {post.State}.");
+            : Result.Conflict(Texts.T("The owner cannot {0} a Post that is {1}.", what, post.State));
     }
 
     public async Task<Result<PostEditor>> RoleAsync(Post post, CancellationToken ct)
@@ -199,7 +200,7 @@ public sealed class PostEditors(PostAccess access, IOptions<ContentOptions> opti
             default:
                 // The owner gets the aggregate's explanation (the window closed, or the state); anyone else a refusal.
                 if (post.OwnerId == me) return PostEditor.Owner;
-                return Result<PostEditor>.Forbidden($"You cannot edit this Post while it is {post.State}.");
+                return Result<PostEditor>.Forbidden(Texts.T("You cannot edit this Post while it is {0}.", post.State));
         }
     }
 }
@@ -237,7 +238,7 @@ public sealed class PostDocumentSplit(IContentStore store, PostContents postCont
                     if (Changed(content, own))
                     {
                         if (content.OriginPostId != post.StablePublicId)
-                            throw new DomainException($"Content '{nodeId}' is shared from another post or the library: edit it in the library.");
+                            throw new DomainException(Texts.T("Content '{0}' is shared from another post or the library: edit it in the library.", nodeId));
                         content.Edit(actor, own, ContentPipelines.StageOf(pipeline, content), now);
                     }
                     id = content.Id;

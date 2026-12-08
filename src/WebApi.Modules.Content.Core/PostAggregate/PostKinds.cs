@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using System.Text.RegularExpressions;
 
 namespace soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
@@ -48,7 +49,7 @@ public static partial class PostKinds
         var key = Normalize(kind);
         return IsKey(key)
             ? key
-            : throw new DomainException($"'{kind}' is not a post kind: a DynamicFields root field key such as {Article} (at most {MaxLength} characters).");
+            : throw new DomainException(Texts.T("'{0}' is not a post kind: a DynamicFields root field key such as {1} (at most {2} characters).", kind, Article, MaxLength));
     }
 
     [GeneratedRegex("^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$")]

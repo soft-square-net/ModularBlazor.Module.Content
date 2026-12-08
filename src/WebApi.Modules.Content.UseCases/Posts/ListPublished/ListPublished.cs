@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 
 namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.ListPublished;
@@ -34,7 +35,7 @@ public sealed class ListPublishedHandler(IReadRepository<Post> reader) : IQueryH
     {
         if (query.Page < 1 || query.PageSize is < 1 or > ListPublishedQuery.MaxPageSize)
             return Result<PublishedPage>.Invalid(new ValidationError(
-                $"The page starts at 1 and has 1 to {ListPublishedQuery.MaxPageSize} posts."));
+                Texts.T("The page starts at 1 and has 1 to {0} posts.", ListPublishedQuery.MaxPageSize)));
         var prefix = string.IsNullOrWhiteSpace(query.Prefix) ? null : query.Prefix.Trim().Trim('/');
         var total = await reader.CountAsync(new PublishedCountSpec(prefix), ct);
         var skip = (long)(query.Page - 1) * query.PageSize;

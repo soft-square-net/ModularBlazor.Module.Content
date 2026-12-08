@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using System.Text.Json;
 
 namespace soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
@@ -62,10 +63,10 @@ public sealed class PostBodyBackup : EntityBase<int>, ITenantOwned
     /// <summary>Puts the post back as it was (it must be unchanged since: <see cref="PostVersion"/>).</summary>
     public void Restore(Post post, DateTimeOffset now)
     {
-        if (IsReverted) throw new DomainException($"Post {PostId} was already reverted.");
-        if (post.Id != PostId) throw new DomainException("This backup is of another post.");
+        if (IsReverted) throw new DomainException(Texts.T("Post {0} was already reverted.", PostId));
+        if (post.Id != PostId) throw new DomainException(Texts.T("This backup is of another post."));
         if (post.Version != PostVersion)
-            throw new DomainException($"Post {PostId} changed after the body migration (version {post.Version}, wrapped at {PostVersion}).");
+            throw new DomainException(Texts.T("Post {0} changed after the body migration (version {1}, wrapped at {2}).", PostId, post.Version, PostVersion));
         post.RestoreBeforeBody(Contents, DocumentJson, PublishedDocumentJson, PublishedPinsJson, Body ?? "", PublishedBody,
             TranslationsJson, PublishedTranslationsJson);
         RevertedAt = now;

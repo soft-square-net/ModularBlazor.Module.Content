@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using Microsoft.Extensions.Options;
 using soft.square.net.WebApi.Modules.Content.Core.FeedAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PipelineAggregate;
@@ -37,9 +38,9 @@ public sealed class PublishPipelineHandler(IContentStore store, PostAccess acces
 {
     public async ValueTask<Result<PipelineInfo>> Handle(PublishPipelineCommand command, CancellationToken ct)
     {
-        var allowed = await access.RequireTenantWideAsync(ContentPermissions.Pipeline, "Publishing the pipeline needs content.pipeline for the whole tenant.", ct);
+        var allowed = await access.RequireTenantWideAsync(ContentPermissions.Pipeline, Texts.T("Publishing the pipeline needs content.pipeline for the whole tenant."), ct);
         if (!allowed.IsSuccess) return allowed.As<PipelineInfo>();
-        if (command.Definition is null) return Result<PipelineInfo>.Invalid(new ValidationError("A pipeline definition is required."));
+        if (command.Definition is null) return Result<PipelineInfo>.Invalid(new ValidationError(Texts.T("A pipeline definition is required.")));
         var definition = command.Definition.WithCurrentStageKeys();
         var pipeline = await store.PipelineAsync(ct);
         if (pipeline is null) store.Add(Pipeline.Create(definition, access.Me, access.Now));
@@ -89,7 +90,7 @@ public sealed class GetEventsHandler(FeedReader feed, PostAccess access) : IQuer
 {
     public async ValueTask<Result<FeedPage>> Handle(GetEventsQuery query, CancellationToken ct)
     {
-        var allowed = await access.RequireTenantWideAsync(ContentPermissions.Events, "Reading the feed needs content.events for the whole tenant.", ct);
+        var allowed = await access.RequireTenantWideAsync(ContentPermissions.Events, Texts.T("Reading the feed needs content.events for the whole tenant."), ct);
         if (!allowed.IsSuccess) return allowed.As<FeedPage>();
         return await feed.ReadAsync(query.After, query.Take, null, ct);
     }
@@ -99,7 +100,7 @@ public sealed class GetPostEventsHandler(FeedReader feed, PostDetails details) :
 {
     public async ValueTask<Result<FeedPage>> Handle(GetPostEventsQuery query, CancellationToken ct)
     {
-        if (!await details.SeesAsync(query.PostId, ct)) return Result<FeedPage>.NotFound($"Post {query.PostId} was not found.");
+        if (!await details.SeesAsync(query.PostId, ct)) return Result<FeedPage>.NotFound(Texts.T("Post {0} was not found.", query.PostId));
         return await feed.ReadAsync(query.After, query.Take, query.PostId, ct);
     }
 }

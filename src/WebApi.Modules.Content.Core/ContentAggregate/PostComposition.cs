@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 
 namespace soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
@@ -19,7 +20,7 @@ public static class PostComposition
     public static PostDocument Working(PostDocument root, IEnumerable<ContentRef> refs, IReadOnlyDictionary<Guid, ContentItem> contents) =>
         Assemble(root, refs, id => contents.TryGetValue(id, out var content)
             ? content.Node
-            : throw new DomainException($"Content {id} was not found."));
+            : throw new DomainException(Texts.T("Content {0} was not found.", id)));
 
     /// <summary>
     /// What a publication pins: every content that has an accepted revision, at that revision. The post checks that its
@@ -42,7 +43,7 @@ public static class PostComposition
     public static void RequireUniqueNodes(IEnumerable<ContentItem> contents)
     {
         var duplicate = contents.GroupBy(c => c.NodeId, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1);
-        if (duplicate is not null) throw new DomainException($"Two contents of the Post have the node id '{duplicate.Key}'.");
+        if (duplicate is not null) throw new DomainException(Texts.T("Two contents of the Post have the node id '{0}'.", duplicate.Key));
     }
 
     /// <summary>

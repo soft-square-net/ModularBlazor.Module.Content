@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using Microsoft.Extensions.Logging;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 using soft.square.net.DynamicFields.Rendering.Catalog;
@@ -21,15 +22,15 @@ public sealed record RenderPostQuery(int Id, string? Display = null, string? Dev
 public sealed class RenderPostHandler(IReadRepository<Post> reader, PostDetails details, PostEditors editors, PostRendering rendering)
     : IQueryHandler<RenderPostQuery, Result<RenderedPost>>
 {
-    public const string DraftsForEditors = "Rendering with the display drafts is for those who may edit the post now.";
+    public static string DraftsForEditors => Core.Texts.T("Rendering with the display drafts is for those who may edit the post now.");
 
     public async ValueTask<Result<RenderedPost>> Handle(RenderPostQuery query, CancellationToken ct)
     {
         // The same check as the post's own page; a post the caller may not see is "not found", never "forbidden".
         var post = await reader.FirstOrDefaultAsync(new PostWithContentsReadSpec(query.Id), ct);
-        if (post is null || !await details.SeesAsync(post, ct)) return Result<RenderedPost>.NotFound($"Post {query.Id} was not found.");
+        if (post is null || !await details.SeesAsync(post, ct)) return Result<RenderedPost>.NotFound(Texts.T("Post {0} was not found.", query.Id));
         if (RenderDisplays.Drafts(query.Displays) is not { } drafts)
-            return Result<RenderedPost>.Invalid(new ValidationError(nameof(query.Displays), "The displays are published or draft."));
+            return Result<RenderedPost>.Invalid(new ValidationError(nameof(query.Displays), Texts.T("The displays are published or draft.")));
         // The drafts show a design nobody published yet: for those who work on the post, not for everyone who sees it.
         if (drafts && !(await editors.RequireEditAsync(post, ct)).IsSuccess) return Result<RenderedPost>.Forbidden(DraftsForEditors);
         return await rendering.WorkingAsync(post, new PostRenderAsk(query.Display, query.Device, query.Culture), ct, drafts);
@@ -54,7 +55,7 @@ public sealed class RenderPublishedPostHandler(IReadRepository<Post> reader, IAc
         var post = publicId.StartsWith(Legacy, StringComparison.Ordinal) && int.TryParse(publicId.AsSpan(Legacy.Length), out var legacyId)
             ? await reader.FirstOrDefaultAsync(new PublishedPostByLegacyIdSpec(legacyId), ct)
             : await reader.FirstOrDefaultAsync(new PublishedPostByPublicIdSpec(publicId), ct);
-        if (post?.PublishedAt is null) return Result<RenderedPost>.NotFound("Published Post was not found.");
+        if (post?.PublishedAt is null) return Result<RenderedPost>.NotFound(Texts.T("Published Post was not found."));
         return await rendering.PublishedAsync(post, new PostRenderAsk(query.Display, query.Device, query.Culture),
             anonymous: string.IsNullOrEmpty(access.UserId), ct);
     }

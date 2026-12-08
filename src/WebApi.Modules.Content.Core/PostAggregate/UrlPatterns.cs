@@ -51,10 +51,10 @@ public static partial class UrlPatterns
     public static string? Problem(string? pattern)
     {
         var text = Normalize(pattern);
-        if (text.Length == 0) return "A URL pattern is required, such as {urlPrefix}/{slug}.";
-        if (text.Length > MaxLength) return $"A URL pattern has at most {MaxLength} characters.";
+        if (text.Length == 0) return Texts.T("A URL pattern is required, such as {urlPrefix}/{slug}.");
+        if (text.Length > MaxLength) return Texts.T("A URL pattern has at most {0} characters.", MaxLength);
         var segments = text.Split('/');
-        if (segments.Any(s => s.Length == 0)) return "A URL pattern has no empty segment ('//').";
+        if (segments.Any(s => s.Length == 0)) return Texts.T("A URL pattern has no empty segment ('//').");
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var segment in segments)
@@ -68,24 +68,24 @@ public static partial class UrlPatterns
             {
                 var unknown = UnknownToken().Match(rest);
                 return unknown.Success
-                    ? $"'{unknown.Value}' is not a URL pattern token; use {string.Join(", ", Tokens)}."
-                    : "A URL pattern's braces enclose a token, such as {slug}.";
+                    ? Texts.T("'{0}' is not a URL pattern token; use {1}.", unknown.Value, string.Join(", ", Tokens))
+                    : Texts.T("A URL pattern's braces enclose a token, such as {slug}.");
             }
-            if (!LiteralPattern().IsMatch(rest)) return $"'{segment}' may hold only tokens, lowercase letters a-z, digits and '-'.";
+            if (!LiteralPattern().IsMatch(rest)) return Texts.T("'{0}' may hold only tokens, lowercase letters a-z, digits and '-'.", segment);
         }
         foreach (var token in Tokens)
-            if (CountOf(text, token) > 1) return $"{token} appears more than once.";
+            if (CountOf(text, token) > 1) return Texts.T("{0} appears more than once.", token);
 
         var last = segments[^1];
         if (last is not (SlugToken or PublicIdToken))
-            return $"The last segment of a URL pattern is {SlugToken} or {PublicIdToken}.";
-        if (segments.Length < 2) return "A URL pattern has at least one segment before its last, such as {urlPrefix}.";
+            return Texts.T("The last segment of a URL pattern is {0} or {1}.", SlugToken, PublicIdToken);
+        if (segments.Length < 2) return Texts.T("A URL pattern has at least one segment before its last, such as {urlPrefix}.");
         if (segments[..^1].Any(s => s.Contains(SlugToken, StringComparison.Ordinal) || s.Contains(PublicIdToken, StringComparison.Ordinal)))
-            return $"{SlugToken} and {PublicIdToken} may only be the last segment.";
+            return Texts.T("{0} and {1} may only be the last segment.", SlugToken, PublicIdToken);
 
         // What it makes must be an address: no '-' at a segment's edge, none doubled.
         var sample = RenderPrefix(text, "news", new DateOnly(2026, 12, 2));
-        return UrlPrefixes.IsValid(sample) ? null : $"'{text}' would make addresses such as /{sample}/…, which is not a valid address.";
+        return UrlPrefixes.IsValid(sample) ? null : Texts.T("'{0}' would make addresses such as /{1}/…, which is not a valid address.", text, sample);
     }
 
     /// <summary>Whether <paramref name="pattern"/> is a URL pattern.</summary>

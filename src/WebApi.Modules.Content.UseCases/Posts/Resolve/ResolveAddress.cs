@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate.Specifications;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
@@ -94,5 +95,5 @@ public sealed class ResolveAddressHandler(IReadRepository<Post> reader, IContent
         return new ResolvedAddress(AddressStatus.Moved, post.StablePublicId, location, Language: target);
     }
 
-    private static Result<ResolvedAddress> NotFound() => Result<ResolvedAddress>.NotFound("No post has this address.");
+    private static Result<ResolvedAddress> NotFound() => Result<ResolvedAddress>.NotFound(Texts.T("No post has this address."));
 }

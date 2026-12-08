@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 
@@ -21,12 +22,12 @@ public sealed class SetPostKindUrlPatternHandler(IContentStore store, PostAccess
     public async ValueTask<Result<PostKindUrlPatternDto>> Handle(SetPostKindUrlPatternCommand command, CancellationToken ct)
     {
         var allowed = await access.RequireTenantWideAsync(ContentPermissions.Manage,
-            "Setting a post kind's URL pattern needs content.manage for the whole tenant.", ct);
+            Texts.T("Setting a post kind's URL pattern needs content.manage for the whole tenant."), ct);
         if (!allowed.IsSuccess) return allowed.As<PostKindUrlPatternDto>();
 
         var key = PostKinds.Normalize(command.Kind);
         if (!PostKinds.IsKey(key))
-            return Result<PostKindUrlPatternDto>.Invalid(new ValidationError("kind", $"'{command.Kind}' is not a post kind such as {PostKinds.News}."));
+            return Result<PostKindUrlPatternDto>.Invalid(new ValidationError("kind", Texts.T("'{0}' is not a post kind such as {1}.", command.Kind, PostKinds.News)));
         var reset = string.IsNullOrWhiteSpace(command.UrlPattern);
         if (!reset && UrlPatterns.Problem(command.UrlPattern) is { } problem)
             return Result<PostKindUrlPatternDto>.Invalid(new ValidationError("urlPattern", problem));

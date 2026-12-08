@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using System.Text.Json;
 using soft.square.net.WebApi.Modules.Content.Core.Common;
 using soft.square.net.WebApi.Modules.Content.Core.CategoryAggregate;
@@ -300,27 +301,27 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         switch (editor)
         {
             case PostEditor.Owner:
-                if (actor != OwnerId) throw new DomainException("Only the owner edits through this path.");
+                if (actor != OwnerId) throw new DomainException(Texts.T("Only the owner edits through this path."));
                 if (!OwnerMayEdit(now, editWindow))
                     throw new DomainException(State == PostState.Submitted
-                        ? "The edit window after submission has closed; the Post is locked until review sends it back."
-                        : $"The owner cannot edit a Post that is {State}.");
+                        ? Texts.T("The edit window after submission has closed; the Post is locked until review sends it back.")
+                        : Texts.T("The owner cannot edit a Post that is {0}.", State));
                 action = "edited";
                 break;
             case PostEditor.Reviewer:
-                if (State != PostState.InReview || AssigneeId != actor) throw new DomainException("Only the assigned reviewer edits a Post in review.");
+                if (State != PostState.InReview || AssigneeId != actor) throw new DomainException(Texts.T("Only the assigned reviewer edits a Post in review."));
                 action = "edited in review";
                 break;
             case PostEditor.Desk:
                 if (State is not (PostState.Approved or PostState.Scheduled or PostState.AwaitingDeskReapproval or PostState.Published))
-                    throw new DomainException($"Desk edits approved or scheduled Posts, not {State} ones.");
+                    throw new DomainException(Texts.T("Desk edits approved or scheduled Posts, not {0} ones.", State));
                 action = State == PostState.Scheduled ? "edited; schedule cancelled" : State == PostState.Published
                     ? "edited after publication; live version retained" : "edited by desk";
                 break;
             default:
-                throw new DomainException($"Unknown editor '{editor}'.");
+                throw new DomainException(Texts.T("Unknown editor '{0}'.", editor));
         }
-        if (edit.RestoredFrom is { } from && (from < 1 || from > Revision)) throw new DomainException($"This post has no revision {from}.");
+        if (edit.RestoredFrom is { } from && (from < 1 || from > Revision)) throw new DomainException(Texts.T("This post has no revision {0}.", from));
         _revisionAction = edit.RestoredFrom is null ? null : "restored";
         Change(actor, action, now, () =>
         {
@@ -365,7 +366,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
                 ? current.Content.EnumerateObject().Select(p => p.Name).FirstOrDefault(n => n is not ("title" or "body"))
                 : null;
             if (other is not null)
-                throw new DomainException($"This post's old root holds '{other}', which a '{PostKind}' root would drop; edit its whole document instead.");
+                throw new DomainException(Texts.T("This post's old root holds '{0}', which a '{1}' root would drop; edit its whole document instead.", other, PostKind));
             var rootBody = current.RootText(PostTranslationRules.BodyKey);
             if (string.IsNullOrWhiteSpace(Body) && !string.IsNullOrWhiteSpace(rootBody)) body = rootBody;
             // The old root's translated body stays only as the translation of the very same text.
@@ -377,7 +378,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
                 var kept = PostTranslationRules.Prune(next, translation, plainBody)?.Nodes.GetValueOrDefault(PostTranslationRules.RootId);
                 if (values.Keys.FirstOrDefault(k => kept?.ContainsKey(k) != true) is { } lost)
                     throw new DomainException(
-                        $"The '{translation.Language}' translation of the old '{lost}' would be lost: remove that translation first (copy its text if you need it).");
+                        Texts.T("The '{0}' translation of the old '{1}' would be lost: remove that translation first (copy its text if you need it).", translation.Language, lost));
             }
         }
         Edit(editor, actor, now, editWindow, new PostChange(Body: body, Document: next) { Translations = translations });
@@ -503,7 +504,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         var tag = language.Trim();
         var others = Translations.Where(t => !string.Equals(t.Language, tag, StringComparison.OrdinalIgnoreCase)).ToList();
         if (others.Count >= PostTranslationRules.MaxLanguages)
-            throw new DomainException($"A Post has at most {PostTranslationRules.MaxLanguages} translations.");
+            throw new DomainException(Texts.T("A Post has at most {0} translations.", PostTranslationRules.MaxLanguages));
         var translation = new PostTranslation(tag, nodes, now, actor);
         Change(actor, "translated", now, () => SetTranslations([.. others, translation], actor, now, hold ? tag : null), tag);
     }
@@ -529,9 +530,9 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     public void ReleaseTranslation(string actor, string language, DateTimeOffset now)
     {
         var tag = language?.Trim() ?? "";
-        if (!TranslationsGoLive) throw new DomainException("Only a published Post whose live version is the current one releases a translation.");
+        if (!TranslationsGoLive) throw new DomainException(Texts.T("Only a published Post whose live version is the current one releases a translation."));
         if (!HeldTranslations.Contains(tag, StringComparer.OrdinalIgnoreCase))
-            throw new DomainException($"The Post's '{tag}' translation is not waiting to go live.");
+            throw new DomainException(Texts.T("The Post's '{0}' translation is not waiting to go live.", tag));
         var working = Translations.First(t => string.Equals(t.Language, tag, StringComparison.OrdinalIgnoreCase));
         Change(actor, "translation published", now, () =>
         {
@@ -546,7 +547,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     {
         var translations = Translations;
         var kept = translations.Where(t => !string.Equals(t.Language, language?.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
-        if (kept.Count == translations.Count) throw new DomainException($"The Post has no '{language}' translation.");
+        if (kept.Count == translations.Count) throw new DomainException(Texts.T("The Post has no '{0}' translation.", language));
         Change(actor, "translation removed", now, () => SetTranslations(kept, actor, now), language.Trim());
     }
 
@@ -645,9 +646,9 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         IReadOnlyList<Category> every = [primary, .. categories];
         foreach (var category in every)
             if (category.PressId != press)
-                throw new DomainException($"Category '{category.Id}' is of press '{category.PressId}', not of the post's press '{press}': a post's categories are all of its press.");
+                throw new DomainException(Texts.T("Category '{0}' is of press '{1}', not of the post's press '{2}': a post's categories are all of its press.", category.Id, category.PressId, press));
         var ids = every.Select(c => c.Id).Distinct().ToList();
-        if (ids.Count > MaxCategories) throw new DomainException($"A Post is in at most {MaxCategories} categories.");
+        if (ids.Count > MaxCategories) throw new DomainException(Texts.T("A Post is in at most {0} categories.", MaxCategories));
         return (primary.Id, [primary.Id, .. ids.Where(id => id != primary.Id).Order(StringComparer.Ordinal)]);
     }
 
@@ -712,11 +713,11 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         if (RunId is not null)
             return string.Equals(RunId, run, StringComparison.Ordinal) && RunProjectId == projectId
                 ? false
-                : throw new DomainException("This Post already belongs to a workflow run; a run is bound once.");
+                : throw new DomainException(Texts.T("This Post already belongs to a workflow run; a run is bound once."));
         if (projectId == Guid.Empty || WorkflowProjectId != projectId)
-            throw new DomainException("This Post is not known as the draft of that NewsRoom project (yet); try again later.");
-        if (WorkflowProjectEnded) throw new DomainException("That NewsRoom project is over.");
-        if (State != PostState.Draft || PublishedAt is not null) throw new DomainException("Only a draft that was never published gets a workflow run.");
+            throw new DomainException(Texts.T("This Post is not known as the draft of that NewsRoom project (yet); try again later."));
+        if (WorkflowProjectEnded) throw new DomainException(Texts.T("That NewsRoom project is over."));
+        if (State != PostState.Draft || PublishedAt is not null) throw new DomainException(Texts.T("Only a draft that was never published gets a workflow run."));
         ChangeMetadata(actor, "workflow run bound", now, () =>
         {
             RunId = run;
@@ -736,7 +737,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     /// <summary>The run reports that the Post's content tasks are done.</summary>
     public void MarkProcessed(string actor, DateTimeOffset now)
     {
-        if (RunId is null) throw new DomainException("Only a Post of a workflow run is marked processed.");
+        if (RunId is null) throw new DomainException(Texts.T("Only a Post of a workflow run is marked processed."));
         Expect("mark processed", RunProcessableStates);
         Change(actor, "processed", now, () =>
         {
@@ -750,7 +751,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     /// <param name="byRun">A step of the Post's workflow run, which decides the order of the states.</param>
     public void Submit(string actor, DateTimeOffset now, bool byRun = false)
     {
-        if (actor != OwnerId) throw new DomainException("Only the owner submits a Post.");
+        if (actor != OwnerId) throw new DomainException(Texts.T("Only the owner submits a Post."));
         Expect("submit", byRun ? RunSubmittableStates : SubmittableStates);
         Change(actor, "submitted", now, () =>
         {
@@ -791,7 +792,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
 
     public void Approve(string actor, DateTimeOffset now)
     {
-        if (!CanBeApprovedBy(actor)) throw new DomainException("Only the assigned reviewer approves a Post in review.");
+        if (!CanBeApprovedBy(actor)) throw new DomainException(Texts.T("Only the assigned reviewer approves a Post in review."));
         Change(actor, "approved", now, () =>
         {
             State = PostState.Approved;
@@ -881,7 +882,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         string? urlPrefix = null, bool byRun = false, string? urlPattern = null)
     {
         Expect("schedule", byRun ? RunPublishableStates : PublishableStates);
-        if (publishAt <= now) throw new DomainException("A scheduled publish time must be in the future.");
+        if (publishAt <= now) throw new DomainException(Texts.T("A scheduled publish time must be in the future."));
         var pinned = RequirePins(pins);
         var prefix = UrlPrefixOrNull(urlPrefix); // refused now rather than when it falls due
         var pattern = UrlPatternOrNull(prefix, urlPattern);
@@ -940,7 +941,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     /// </summary>
     public void NoteChecksOverridden(string actor, DateTimeOffset now, string detail)
     {
-        if (string.IsNullOrWhiteSpace(detail)) throw new DomainException("An override of the publish checks needs a reason.");
+        if (string.IsNullOrWhiteSpace(detail)) throw new DomainException(Texts.T("An override of the publish checks needs a reason."));
         Record(Require(actor, "an actor"), ChecksOverriddenAction, now, detail.Length > MaxHistoryDetail ? detail[..MaxHistoryDetail] : detail);
     }
 
@@ -1007,7 +1008,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         var prefix = UrlPatterns.RenderPrefix(urlPattern, urlPrefix, UrlPatterns.DateOf(firstPublished));
         if (!UrlPrefixes.IsValid(prefix))
             throw new DomainException(
-                $"The address prefix '{prefix}' (URL pattern '{urlPattern}') is not valid or is longer than {UrlPrefixes.MaxLength} characters.");
+                Texts.T("The address prefix '{0}' (URL pattern '{1}') is not valid or is longer than {2} characters.", prefix, urlPattern, UrlPrefixes.MaxLength));
         return UrlPatterns.UsesSlug(urlPattern) && _slugs.Count > 0
             ? [.. _slugs.OrderBy(s => s.Culture, StringComparer.Ordinal).Select(s => (s.Culture, prefix, s.Slug))]
             : [(PostAddress.NoCulture, prefix, StablePublicId)];
@@ -1061,11 +1062,11 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     /// <param name="note">Why, for the post's history only; it is in no event.</param>
     public void Unpublish(string actor, string reason, string? note, DateTimeOffset now)
     {
-        if (!CanBeUnpublished) throw new DomainException("This Post has no published version.");
+        if (!CanBeUnpublished) throw new DomainException(Texts.T("This Post has no published version."));
         if (reason is not (PostRemovalReasons.Unpublished or PostRemovalReasons.Takedown))
-            throw new DomainException($"A Post is unpublished as '{PostRemovalReasons.Unpublished}' or '{PostRemovalReasons.Takedown}'.");
+            throw new DomainException(Texts.T("A Post is unpublished as '{0}' or '{1}'.", PostRemovalReasons.Unpublished, PostRemovalReasons.Takedown));
         var text = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
-        if (text is { Length: > MaxNote }) throw new DomainException($"A note is at most {MaxNote} characters.");
+        if (text is { Length: > MaxNote }) throw new DomainException(Texts.T("A note is at most {0} characters.", MaxNote));
         var action = reason == PostRemovalReasons.Takedown ? "taken down" : "unpublished";
         // What was live, read before it is cleared.
         var gone = new PostLiveChanged(this, PostLiveChange.Removed, 0, actor, now, reason, CanonicalPath(), PublishedPins,
@@ -1107,7 +1108,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         DateTimeOffset now, string detail)
     {
         if (PublishedAt is not { } publishedAt || PublishedDocumentJson is not { } before)
-            throw new DomainException("This Post has no published version.");
+            throw new DomainException(Texts.T("This Post has no published version."));
         var action = change == PostLiveChange.AssetWithdrawn ? AssetWithdrawnAction : AssetPutBackAction;
         var json = JsonSerializer.Serialize(live, PostJson.Options);
         // A publication from before revisions existed: keep what was live, so the correction has something to compare with.
@@ -1143,7 +1144,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     {
         if (string.IsNullOrWhiteSpace(urlPrefix)) return null;
         var prefix = urlPrefix.Trim();
-        return UrlPrefixes.IsValid(prefix) ? prefix : throw new DomainException($"'{urlPrefix}' is not a URL prefix such as news or ar/news.");
+        return UrlPrefixes.IsValid(prefix) ? prefix : throw new DomainException(Texts.T("'{0}' is not a URL prefix such as news or ar/news.", urlPrefix));
     }
 
     /// <summary>
@@ -1193,7 +1194,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     private string PublishedDocument(PostDocument? assembled)
     {
         if (assembled is null)
-            return _contents.Count == 0 ? DocumentJson : throw new DomainException("A Post with contents is published from its accepted contents.");
+            return _contents.Count == 0 ? DocumentJson : throw new DomainException(Texts.T("A Post with contents is published from its accepted contents."));
         PostDocumentRules.Validate(assembled);
         return JsonSerializer.Serialize(assembled, PostJson.Options);
     }
@@ -1205,8 +1206,8 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         var missing = _contents.Count(c => c.Required && !c.InTray && !pins.ContainsKey(c.ContentId));
         if (missing > 0)
             throw new DomainException(missing == 1
-                ? "A required content of this Post is not accepted yet."
-                : $"{missing} required contents of this Post are not accepted yet.");
+                ? Texts.T("A required content of this Post is not accepted yet.")
+                : Texts.T("{0} required contents of this Post are not accepted yet.", missing));
         return pins;
     }
 
@@ -1227,8 +1228,8 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
 
     private void SetContents(IReadOnlyList<ContentRef> contents)
     {
-        if (contents.Select(c => c.ContentId).Distinct().Count() != contents.Count) throw new DomainException("A Post uses a content once.");
-        if (contents.Count > MaxContents) throw new DomainException($"A Post uses at most {MaxContents} contents.");
+        if (contents.Select(c => c.ContentId).Distinct().Count() != contents.Count) throw new DomainException(Texts.T("A Post uses a content once."));
+        if (contents.Count > MaxContents) throw new DomainException(Texts.T("A Post uses at most {0} contents.", MaxContents));
         // The tree's shape (which contents are containers is checked where the contents are loaded).
         BodyTree.Validate(contents, _ => true);
         foreach (var gone in _contents.Where(c => contents.All(n => n.ContentId != c.ContentId)).ToList())
@@ -1258,12 +1259,12 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
 
     private void SetSlugs(IReadOnlyDictionary<string, string> slugs)
     {
-        if (slugs.Count > PostSlug.MaxCultures) throw new DomainException($"A Post has slugs in at most {PostSlug.MaxCultures} cultures.");
+        if (slugs.Count > PostSlug.MaxCultures) throw new DomainException(Texts.T("A Post has slugs in at most {0} cultures.", PostSlug.MaxCultures));
         foreach (var (culture, slug) in slugs)
         {
-            if (!PostTranslationRules.IsLanguage(culture)) throw new DomainException($"'{culture}' is not a culture such as ar, en or en-GB.");
+            if (!PostTranslationRules.IsLanguage(culture)) throw new DomainException(Texts.T("'{0}' is not a culture such as ar, en or en-GB.", culture));
             if (!PostSlug.IsSlug(slug))
-                throw new DomainException($"'{slug}' is not a slug: lowercase letters, digits and single '-' (at most {PostSlug.MaxLength}).");
+                throw new DomainException(Texts.T("'{0}' is not a slug: lowercase letters, digits and single '-' (at most {1}).", slug, PostSlug.MaxLength));
         }
         _slugs.RemoveAll(s => !slugs.Keys.Any(k => string.Equals(k.Trim(), s.Culture, StringComparison.OrdinalIgnoreCase)));
         foreach (var (culture, slug) in slugs)
@@ -1275,7 +1276,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
 
     private void SetText(string title, string body)
     {
-        if (string.IsNullOrWhiteSpace(title) || title.Trim().Length > 300) throw new DomainException("A Post needs a title (at most 300 characters).");
+        if (string.IsNullOrWhiteSpace(title) || title.Trim().Length > 300) throw new DomainException(Texts.T("A Post needs a title (at most 300 characters)."));
         Title = title.Trim();
         Body = body ?? "";
     }
@@ -1301,7 +1302,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
 
     private void Expect(string action, params PostState[] states)
     {
-        if (!states.Contains(State)) throw new DomainException($"Cannot {action} a Post that is {State}.");
+        if (!states.Contains(State)) throw new DomainException(Texts.T("Cannot {0} a Post that is {1}.", action, State));
     }
 
     private void Change(string actor, string action, DateTimeOffset now, Action apply, string? detail = null)
@@ -1362,5 +1363,5 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
             : JsonSerializer.Serialize(Contents.Select(c => c.ToRef()).ToList(), PostJson.Options);
 
     private static string Require(string value, string what) =>
-        !string.IsNullOrWhiteSpace(value) ? value : throw new DomainException($"A Post needs {what}.");
+        !string.IsNullOrWhiteSpace(value) ? value : throw new DomainException(Texts.T("A Post needs {0}.", what));
 }

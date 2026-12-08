@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using System.Text.Json;
 using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
@@ -28,9 +29,9 @@ public sealed class RestoreContentRevisionHandler(ContentChanges changes, IConte
             var allowed = await access.RequireAsync(content, stage.Editors, $"edit this content in stage '{stage.Key}'", ct);
             if (!allowed.IsSuccess) return allowed;
             if (command.Revision < 1 || command.Revision > content.Revision)
-                return Result.NotFound($"Content {content.Id} has no revision {command.Revision}.");
+                return Result.NotFound(Texts.T("Content {0} has no revision {1}.", content.Id, command.Revision));
             var earlier = await store.RevisionAsync(content.Id, command.Revision, ct);
-            if (earlier is null) return Result.NotFound($"Content {content.Id} has no revision {command.Revision}.");
+            if (earlier is null) return Result.NotFound(Texts.T("Content {0} has no revision {1}.", content.Id, command.Revision));
             var values = command.NodeId is null && command.Key is null
                 ? earlier
                 : RevisionRestore.Node(content.Node, earlier, command.NodeId ?? content.NodeId, command.Key);
@@ -67,7 +68,7 @@ public sealed class RestorePostRevisionHandler(PostChanges changes, IContentStor
         await changes.ChangeAsync(command.Id, command.Version, async post =>
         {
             var revision = await store.PostRevisionAsync(post.Id, command.Revision, ct);
-            if (revision is null) return Result.NotFound($"Post {post.Id} has no revision {command.Revision}.");
+            if (revision is null) return Result.NotFound(Texts.T("Post {0} has no revision {1}.", post.Id, command.Revision));
             var earlier = PostAssetPins.Strip(revision.Document);
             var contents = await postContents.LoadAsync(post, ct);
             var root = command.NodeId is null || command.NodeId == PostTranslationRules.RootId;
@@ -102,9 +103,9 @@ public sealed class RestorePostRevisionHandler(PostChanges changes, IContentStor
         foreach (var wanted in refs)
         {
             if (!contents.TryGetValue(wanted.ContentId, out var content))
-                return Result.Conflict($"Content {wanted.ContentId} of revision {revision.Revision} no longer exists: it cannot be restored.");
+                return Result.Conflict(Texts.T("Content {0} of revision {1} no longer exists: it cannot be restored.", wanted.ContentId, revision.Revision));
             if (!used.Contains(wanted.ContentId) && (!await access.SeesAsync(content, ct) || content.IsArchived))
-                return Result.Conflict($"Content {wanted.ContentId} of revision {revision.Revision} is archived or out of your reach: it cannot be used again.");
+                return Result.Conflict(Texts.T("Content {0} of revision {1} is archived or out of your reach: it cannot be used again.", wanted.ContentId, revision.Revision));
         }
 
         // Each content's values as the revision's document held them (what sits in a body or section is a content of its own).
@@ -147,7 +148,7 @@ public sealed class RestorePostRevisionHandler(PostChanges changes, IContentStor
     {
         var nodeId = command.NodeId!;
         var content = contents.Values.FirstOrDefault(c => RevisionRestore.Find(c.Node, nodeId) is not null);
-        if (content is null) return Result.Conflict($"No content of post {post.Id} holds node '{nodeId}' now: restore the whole revision to bring it back.");
+        if (content is null) return Result.Conflict(Texts.T("No content of post {0} holds node '{1}' now: restore the whole revision to bring it back.", post.Id, nodeId));
         var stage = ContentPipelines.StageOf(await pipelines.CurrentAsync(ct), content);
         var allowed = await access.RequireAsync(content, stage.Editors, $"edit this content in stage '{stage.Key}'", ct);
         if (!allowed.IsSuccess) return allowed;

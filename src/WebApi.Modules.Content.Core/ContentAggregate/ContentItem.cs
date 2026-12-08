@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using System.Text.Json;
 using soft.square.net.WebApi.Modules.Content.Core.Common;
 using soft.square.net.WebApi.Modules.Content.Core.FeedAggregate;
@@ -121,7 +122,7 @@ public sealed class ContentItem : AggregateRoot<Guid>, ITenantOwned
         _revisions.FirstOrDefault(r => r.Revision == revision) is { } kept ? ReadNode(kept.ValuesJson) : null;
 
     public static PostNode ReadNode(string json) =>
-        JsonSerializer.Deserialize<PostNode>(json, PostJson.Options) ?? throw new DomainException("A content has invalid values.");
+        JsonSerializer.Deserialize<PostNode>(json, PostJson.Options) ?? throw new DomainException(Texts.T("A content has invalid values."));
 
     /// <summary>A new content at revision 1, in the pipeline's start stage. The node's own id is kept when given (a post's node).</summary>
     public static ContentItem Create(string actor, string pressId, string categoryId, string? originPostId, PostNode values, string startStage,
@@ -201,7 +202,7 @@ public sealed class ContentItem : AggregateRoot<Guid>, ITenantOwned
     /// </summary>
     public bool Restore(string actor, PostNode values, int fromRevision, PipelineStage current, DateTimeOffset now)
     {
-        if (fromRevision < 1 || fromRevision > Revision) throw new DomainException($"This content has no revision {fromRevision}.");
+        if (fromRevision < 1 || fromRevision > Revision) throw new DomainException(Texts.T("This content has no revision {0}.", fromRevision));
         return Edit(actor, values, current, now, "restored", $"from revision {fromRevision}");
     }
 
@@ -212,7 +213,7 @@ public sealed class ContentItem : AggregateRoot<Guid>, ITenantOwned
     private bool Edit(string actor, PostNode values, PipelineStage current, DateTimeOffset now, string action, string? from)
     {
         RequireActive("edit");
-        if (current.Key != Stage) throw new DomainException($"The content is in stage '{Stage}', not '{current.Key}'.");
+        if (current.Key != Stage) throw new DomainException(Texts.T("The content is in stage '{0}', not '{1}'.", Stage, current.Key));
         var node = values with { NodeId = NodeId };
         if (JsonSerializer.Serialize(node, PostJson.Options) == ValuesJson) return false;
         RequireUnlocked(actor, now);
@@ -231,10 +232,10 @@ public sealed class ContentItem : AggregateRoot<Guid>, ITenantOwned
     {
         RequireActive(action.Key);
         RequireUnlocked(actor, now);
-        if (!action.From.Contains(Stage)) throw new DomainException($"Cannot {action.Key} a content in stage '{Stage}'.");
+        if (!action.From.Contains(Stage)) throw new DomainException(Texts.T("Cannot {0} a content in stage '{1}'.", action.Key, Stage));
         note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
-        if (action.RequiresNote && note is null) throw new DomainException($"'{action.Key}' needs a note.");
-        if (note is { Length: > NoteLength }) throw new DomainException($"A note has at most {NoteLength} characters.");
+        if (action.RequiresNote && note is null) throw new DomainException(Texts.T("'{0}' needs a note.", action.Key));
+        if (note is { Length: > NoteLength }) throw new DomainException(Texts.T("A note has at most {0} characters.", NoteLength));
         if (action.Pins)
         {
             AcceptedRevision = Revision;
@@ -330,7 +331,8 @@ public sealed class ContentItem : AggregateRoot<Guid>, ITenantOwned
     }
 
     public static string LockedMessage(ContentLock held) =>
-        $"This content is locked by {held.HolderId} until {held.ExpiresAt.UtcDateTime:yyyy-MM-dd'T'HH:mm:ss'Z'}.";
+        Texts.T("This content is locked by {0} until {1}.", held.HolderId,
+            held.ExpiresAt.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture));
 
     /// <summary>
     /// Locks it for <paramref name="holder"/> and the run, for <paramref name="lifetime"/> without activity. Taking it again
@@ -362,7 +364,7 @@ public sealed class ContentItem : AggregateRoot<Guid>, ITenantOwned
     public void RefreshLock(string holder, DateTimeOffset now, TimeSpan lifetime)
     {
         if (ActiveLock(now) is not { } held || held.HolderId != holder)
-            throw new DomainException("You no longer hold the lock of this content.");
+            throw new DomainException(Texts.T("You no longer hold the lock of this content."));
         LockExpiresAt = now + lifetime;
         LockStamp++;
     }
@@ -433,7 +435,7 @@ public sealed class ContentItem : AggregateRoot<Guid>, ITenantOwned
 
     private void SetValues(string actor, PostNode node, DateTimeOffset now)
     {
-        if (string.IsNullOrWhiteSpace(node.SchemaId)) throw new DomainException("A content needs its field (schema id).");
+        if (string.IsNullOrWhiteSpace(node.SchemaId)) throw new DomainException(Texts.T("A content needs its field (schema id)."));
         node = node with { NodeId = NodeId };
         PostDocumentRules.Validate(node);
         FieldKey = node.SchemaId.Trim();
@@ -458,7 +460,7 @@ public sealed class ContentItem : AggregateRoot<Guid>, ITenantOwned
 
     private void RequireActive(string what)
     {
-        if (IsArchived) throw new DomainException($"Cannot {what} an archived content.");
+        if (IsArchived) throw new DomainException(Texts.T("Cannot {0} an archived content.", what));
     }
 
     private void Change(string actor, string action, DateTimeOffset now, string? detail, Action? apply = null)
@@ -478,7 +480,7 @@ public sealed class ContentItem : AggregateRoot<Guid>, ITenantOwned
     private void TakeEvents() => ((IHasDomainEvents)this).TakeDomainEvents();
 
     private static string Require(string value, string what) =>
-        !string.IsNullOrWhiteSpace(value) ? value.Trim() : throw new DomainException($"A content needs {what}.");
+        !string.IsNullOrWhiteSpace(value) ? value.Trim() : throw new DomainException(Texts.T("A content needs {0}.", what));
 
     private static string? Optional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 
 namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.Unpublish;
@@ -17,9 +18,9 @@ public sealed class UnpublishPostHandler(PostChanges changes, PostAccess access)
         var reason = string.IsNullOrWhiteSpace(command.Reason) ? PostRemovalReasons.Unpublished : command.Reason.Trim();
         if (reason is not (PostRemovalReasons.Unpublished or PostRemovalReasons.Takedown))
             return Result<PostDetail>.Invalid(new ValidationError(
-                $"The reason is '{PostRemovalReasons.Unpublished}' or '{PostRemovalReasons.Takedown}'."));
+                Texts.T("The reason is '{0}' or '{1}'.", PostRemovalReasons.Unpublished, PostRemovalReasons.Takedown)));
         if (command.Note?.Trim().Length > Post.MaxNote)
-            return Result<PostDetail>.Invalid(new ValidationError($"A note is at most {Post.MaxNote} characters."));
+            return Result<PostDetail>.Invalid(new ValidationError(Texts.T("A note is at most {0} characters.", Post.MaxNote)));
 
         return await changes.ChangeAsync(command.Id, command.Version, async post =>
         {

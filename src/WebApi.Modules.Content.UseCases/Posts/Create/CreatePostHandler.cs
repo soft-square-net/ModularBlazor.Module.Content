@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using soft.square.net.WebApi.Modules.Content.Core.CategoryAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
@@ -24,14 +25,14 @@ public sealed class CreatePostHandler(IReadRepository<Category> categories, IRep
         {
             if (idempotencyKey.Length > PostCreateKey.MaxLength)
                 return Result<PostDetail>.Invalid(new ValidationError(nameof(command.IdempotencyKey),
-                    $"An idempotency key has at most {PostCreateKey.MaxLength} characters."));
+                    Texts.T("An idempotency key has at most {0} characters.", PostCreateKey.MaxLength)));
             keyHash = PostCreateKey.Hash(idempotencyKey);
             // First of all: a repeat gets its post even when a new one could not be made now.
             if (await store.CreateKeyAsync(keyHash, ct) is { } made) return await MadeAsync(made, ct);
         }
 
         var category = await categories.GetByIdAsync(command.CategoryId, ct);
-        if (category is null) return Result<PostDetail>.Conflict($"Unknown category '{command.CategoryId}'.");
+        if (category is null) return Result<PostDetail>.Conflict(Texts.T("Unknown category '{0}'.", command.CategoryId));
 
         var scopes = category.Scopes;
         var allowed = await access.RequireAsync(ContentPermissions.Author, scopes, "write in this category", ct);
@@ -41,7 +42,7 @@ public sealed class CreatePostHandler(IReadRepository<Category> categories, IRep
         foreach (var id in (command.CategoryIds ?? []).Where(id => !string.IsNullOrWhiteSpace(id) && id != category.Id).Distinct())
         {
             var other = await categories.GetByIdAsync(id, ct);
-            if (other is null) return Result<PostDetail>.Conflict($"Unknown category '{id}'.");
+            if (other is null) return Result<PostDetail>.Conflict(Texts.T("Unknown category '{0}'.", id));
             var author = await access.RequireAsync(ContentPermissions.Author, other.Scopes,
                 $"write in category '{other.Id}'", ct);
             if (!author.IsSuccess) return author.As<PostDetail>();
@@ -93,5 +94,5 @@ public sealed class CreatePostHandler(IReadRepository<Category> categories, IRep
     private async Task<Result<PostDetail>> MadeAsync((int PostId, string OwnerId) made, CancellationToken ct) =>
         made.OwnerId == access.Me
             ? await details.GetAsync(made.PostId, ct)
-            : Result<PostDetail>.Conflict("Another user already created a post with this idempotency key.");
+            : Result<PostDetail>.Conflict(Texts.T("Another user already created a post with this idempotency key."));
 }

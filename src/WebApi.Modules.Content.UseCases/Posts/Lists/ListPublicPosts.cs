@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using System.Globalization;
 using soft.square.net.WebApi.Modules.Content.Core.CategoryAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
@@ -100,18 +101,18 @@ public sealed class ListPublicPostsHandler(IPostListings listings, IReadReposito
     {
         var language = (query.Language ?? "").Trim();
         if (!PostTranslationRules.IsLanguage(language))
-            return Result<PublicList>.Invalid(new ValidationError(nameof(query.Language), "The language is a tag such as ar, en or en-gb."));
+            return Result<PublicList>.Invalid(new ValidationError(nameof(query.Language), Texts.T("The language is a tag such as ar, en or en-gb.")));
         if (query.Page < 1 || query.PageSize is < 1 or > ListPublicPostsQuery.MaxPageSize)
             return Result<PublicList>.Invalid(new ValidationError(nameof(query.Page),
-                $"The page starts at 1 and has 1 to {ListPublicPostsQuery.MaxPageSize} posts."));
+                Texts.T("The page starts at 1 and has 1 to {0} posts.", ListPublicPostsQuery.MaxPageSize)));
         if (query.HeadingLevel is < 2 or > 6)
-            return Result<PublicList>.Invalid(new ValidationError(nameof(query.HeadingLevel), "The heading level is 2 to 6."));
+            return Result<PublicList>.Invalid(new ValidationError(nameof(query.HeadingLevel), Texts.T("The heading level is 2 to 6.")));
         var read = new PostRenderAsk(query.Display, query.Device, null).Read();
         if (!read.IsSuccess) return read.As<PublicList>();
         var display = string.IsNullOrWhiteSpace(query.Display) ? null : read.Value.Display;
         var device = read.Value.Device;
         if (!string.IsNullOrWhiteSpace(query.Post) && (!string.IsNullOrWhiteSpace(query.Term) || !string.IsNullOrWhiteSpace(query.Concept)))
-            return Result<PublicList>.Invalid(new ValidationError(nameof(query.Post), "Ask for one post, or for a term's or concept's list."));
+            return Result<PublicList>.Invalid(new ValidationError(nameof(query.Post), Texts.T("Ask for one post, or for a term's or concept's list.")));
         language = SitePaths.Segment(language);
         var amp = await rendering.ListAmpAsync(device, ct);
 
@@ -123,14 +124,14 @@ public sealed class ListPublicPostsHandler(IPostListings listings, IReadReposito
                 var all = await categories.ListAsync(ct);
                 var sectionTerms = all.Select(c => c.TermId).OfType<int>().Distinct().ToList();
                 term = await subjects.TermAsync(query.Term.Trim(), language, sectionTerms, ct);
-                if (term is null) return Result<PublicList>.NotFound("No section term has this id or slug.");
+                if (term is null) return Result<PublicList>.NotFound(Texts.T("No section term has this id or slug."));
                 var id = term.Id;
                 term = Named(term, language, [.. all.Where(c => c.TermId?.ToString(CultureInfo.InvariantCulture) == id)]);
             }
             if (!string.IsNullOrWhiteSpace(query.Concept))
             {
                 concept = await subjects.ConceptAsync(query.Concept.Trim(), language, ct);
-                if (concept is null) return Result<PublicList>.NotFound("No concept has this id or slug.");
+                if (concept is null) return Result<PublicList>.NotFound(Texts.T("No concept has this id or slug."));
             }
         }
         catch (ListSubjectUnavailableException e)

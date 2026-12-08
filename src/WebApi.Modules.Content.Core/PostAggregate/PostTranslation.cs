@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -57,25 +58,25 @@ public static partial class PostTranslationRules
     public static void Validate(PostDocument document, string language,
         IReadOnlyDictionary<string, IReadOnlyDictionary<string, TranslatedText>> nodes, string? plainBody = null)
     {
-        if (!IsLanguage(language)) throw new DomainException("A translation's language is a BCP 47 tag such as ar, en or en-GB.");
+        if (!IsLanguage(language)) throw new DomainException(Texts.T("A translation's language is a BCP 47 tag such as ar, en or en-GB."));
         var contents = Contents(document, plainBody);
-        foreach (var (id, values) in nodes ?? throw new DomainException("A translation needs its nodes."))
+        foreach (var (id, values) in nodes ?? throw new DomainException(Texts.T("A translation needs its nodes.")))
         {
-            if (!contents.TryGetValue(id, out var content)) throw new DomainException($"The document has no node '{id}'.");
-            foreach (var (key, text) in values ?? throw new DomainException($"Node '{id}' of the translation has no values."))
+            if (!contents.TryGetValue(id, out var content)) throw new DomainException(Texts.T("The document has no node '{0}'.", id));
+            foreach (var (key, text) in values ?? throw new DomainException(Texts.T("Node '{0}' of the translation has no values.", id)))
             {
-                if (!TextSource(content, key, out var source)) throw new DomainException($"Node '{id}' has no text value '{key}' to translate.");
-                if (text is null) throw new DomainException($"The translation of '{key}' in node '{id}' is missing: leave the key out instead.");
+                if (!TextSource(content, key, out var source)) throw new DomainException(Texts.T("Node '{0}' has no text value '{1}' to translate.", id, key));
+                if (text is null) throw new DomainException(Texts.T("The translation of '{0}' in node '{1}' is missing: leave the key out instead.", key, id));
                 if (string.IsNullOrWhiteSpace(text.SourceHash) || text.SourceHash.Length > MaxHashLength)
-                    throw new DomainException($"The translation of '{key}' in node '{id}' needs the hash of its source value.");
+                    throw new DomainException(Texts.T("The translation of '{0}' in node '{1}' needs the hash of its source value.", key, id));
                 if (!SameShape(source, text.Value) || !HasText(text.Value))
                     throw new DomainException(source.ValueKind == JsonValueKind.Array
-                        ? $"The translation of '{key}' in node '{id}' is a list of texts."
-                        : $"The translation of '{key}' in node '{id}' is a text that is not empty.");
+                        ? Texts.T("The translation of '{0}' in node '{1}' is a list of texts.", key, id)
+                        : Texts.T("The translation of '{0}' in node '{1}' is a text that is not empty.", key, id));
             }
         }
         if (JsonSerializer.SerializeToUtf8Bytes(nodes, PostJson.Options).Length > MaxJsonBytes)
-            throw new DomainException("A translation exceeds the 2 MB limit.");
+            throw new DomainException(Texts.T("A translation exceeds the 2 MB limit."));
     }
 
     /// <summary>

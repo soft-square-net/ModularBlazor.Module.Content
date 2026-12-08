@@ -27,7 +27,7 @@ public static class ResultExtensions
 
     /// <summary>
     /// The problem response; DynamicFields' problems with a content (<see cref="ProblemErrors"/>) are 422 with a
-    /// <c>problems</c> list of <c>{ path, message, nodeId }</c>; what stopped a publish in the publish checks
+    /// <c>problems</c> list of <c>{ path, message, nodeId, code, args }</c>; what stopped a publish in the publish checks
     /// (<see cref="PublishCheckErrors"/>) is 422 with a <c>checks</c> list of
     /// <c>{ module, check, level, rule, message, fix, where }</c>.
     /// </summary>

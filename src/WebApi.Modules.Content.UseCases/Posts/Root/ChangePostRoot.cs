@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using System.Text.Json;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 using soft.square.net.WebApi.Modules.Content.UseCases.RichText;
@@ -31,7 +32,7 @@ public sealed class ChangePostRootHandler(PostChanges changes, PostAccess access
                 return kind.Status == ResultStatus.Unavailable ? Result.Unavailable([.. kind.Errors]) : Result.Conflict([.. kind.Errors]);
             if (command.FieldVersion < 1 || command.FieldVersion > kind.Value.Version)
                 return Result.Invalid(new ValidationError("fieldVersion",
-                    $"'{post.PostKind}' is published up to version {kind.Value.Version}, not {command.FieldVersion}."));
+                    Texts.T("'{0}' is published up to version {1}, not {2}.", post.PostKind, kind.Value.Version, command.FieldVersion)));
             var style = command.Style is { ValueKind: JsonValueKind.Object } given ? given : NoStyle;
             var values = await guard.ValuesAsync(post.PostKind, command.FieldVersion, post.Root.Content, command.Content,
                 await richText.ForPostAsync(post, ct), ct);

@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using Microsoft.Extensions.Options;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 
@@ -20,6 +21,6 @@ public sealed class PostTranslators(PostAccess access, IOptions<ContentOptions> 
             return await access.RequireAsync(ContentPermissions.Review, post.Scopes, "review in this category now (is your shift over?)", ct);
         if (post.State is PostState.Approved or PostState.Scheduled or PostState.AwaitingDeskReapproval or PostState.Published)
             return await access.RequireAsync(ContentPermissions.Publish, post.Scopes, "translate as Desk in this category", ct);
-        return Result.Forbidden($"You cannot translate this Post while it is {post.State}.");
+        return Result.Forbidden(Texts.T("You cannot translate this Post while it is {0}.", post.State));
     }
 }

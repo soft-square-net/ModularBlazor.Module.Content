@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -49,6 +50,31 @@ public sealed class DynamicFieldsContentValidatorTests
         body.GetProperty("content").GetProperty("src").GetString().ShouldBe("");
     }
 
+    [Theory]
+    [InlineData("ar", "«الصورة» مطلوب.")]
+    [InlineData("en", "Image is required.")]
+    public async Task AsksInTheCallersLanguageAndKeepsTheCodeAndArgs(string culture, string message)
+    {
+        _handler.Respond(HttpStatusCode.OK, $$"""
+            { "valid": false, "issues": [ { "path": "/content/src", "message": "{{message}}", "code": "required", "args": { "label": "x" } } ] }
+            """);
+        var (ui, current) = (CultureInfo.CurrentUICulture, CultureInfo.CurrentCulture);
+        CultureInfo.CurrentUICulture = CultureInfo.CurrentCulture = new CultureInfo(culture);
+        try
+        {
+            var problem = (await Validator().ValidateNodeAsync(Image, Ct)).ShouldHaveSingleItem();
+
+            _handler.Requests.ShouldHaveSingleItem().Language.ShouldBe(culture);
+            problem.Message.ShouldBe(message);
+            problem.Code.ShouldBe("required");
+            problem.Args!["label"].ShouldBe("x");
+        }
+        finally
+        {
+            (CultureInfo.CurrentUICulture, CultureInfo.CurrentCulture) = (ui, current);
+        }
+    }
+
     [Fact]
     public async Task AnUnpublishedFieldVersionIsAProblem()
     {
@@ -58,6 +84,8 @@ public sealed class DynamicFieldsContentValidatorTests
 
         problem.Path.ShouldBe("/field");
         problem.Message.ShouldContain("block.image");
+        problem.Code.ShouldBe("field-not-published");
+        problem.Args!["version"].ShouldBe("2");
     }
 
     [Fact]
@@ -103,7 +131,7 @@ public sealed class DynamicFieldsContentValidatorTests
         private string _body = "{}";
 
         public bool Fail { get; set; }
-        public List<(string Uri, string? Authorization, string? Tenant, string Body)> Requests { get; } = [];
+        public List<(string Uri, string? Authorization, string? Tenant, string Body, string Language)> Requests { get; } = [];
 
         public void Respond(HttpStatusCode status, string body) => (_status, _body) = (status, body);
 
@@ -112,7 +140,8 @@ public sealed class DynamicFieldsContentValidatorTests
             if (Fail) throw new HttpRequestException("Connection refused");
             Requests.Add((request.RequestUri!.ToString(), request.Headers.Authorization?.ToString(),
                 request.Headers.TryGetValues(TenancyNames.Header, out var tenant) ? tenant.Single() : null,
-                request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken)));
+                request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken),
+                request.Headers.AcceptLanguage.ToString()));
             return new HttpResponseMessage(_status) { Content = new StringContent(_body, Encoding.UTF8, "application/json") };
         }
     }

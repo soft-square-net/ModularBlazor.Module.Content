@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using Microsoft.Extensions.Options;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 
@@ -45,8 +46,8 @@ public sealed class AssignmentRights(PostAccess access, IOptions<ContentOptions>
         if (await access.HasAsync(ContentPermissions.Return, post.Scopes, ct)
             || await access.HasAsync(ContentPermissions.UnitAssign, post.Scopes, ct))
             return Result.Success();
-        return Result.Forbidden("You may not send this post back: the newsroom workflow works on it, so only its assigned reviewer "
-            + $"({ContentPermissions.Review}), or a holder of {ContentPermissions.Return} or {ContentPermissions.UnitAssign}, may.");
+        return Result.Forbidden(Texts.T("You may not send this post back: the newsroom workflow works on it, so only its assigned reviewer ")
+            + Texts.T("({0}), or a holder of {1} or {2}, may.", ContentPermissions.Review, ContentPermissions.Return, ContentPermissions.UnitAssign));
     }
 
     public async Task<Result> RequireAsync(bool workflowManaged, IReadOnlyCollection<string> scopes, Func<Task<Result>> manual,

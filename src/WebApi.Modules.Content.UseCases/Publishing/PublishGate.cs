@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -44,7 +45,7 @@ public sealed class PublishGate(IServiceProvider services, PostAccess access, IL
     {
         var reason = overrideReason?.Trim();
         if (reason is { Length: > MaxReason })
-            return Result.Invalid(new ValidationError("overrideReason", $"The reason is at most {MaxReason} characters."));
+            return Result.Invalid(new ValidationError("overrideReason", Texts.T("The reason is at most {0} characters.", MaxReason)));
 
         if (services.GetService<IPublishChecks>() is not { } checks) return Result.Success();
         var outcome = await checks.CheckAsync(
@@ -56,7 +57,7 @@ public sealed class PublishGate(IServiceProvider services, PostAccess access, IL
             ? await access.HasAsync(ContentPermissions.PublishOverride, post.Scopes, ct) // the caller, as every manual step checks them
             : await access.UserHasAsync(decider, ContentPermissions.PublishOverride, post.Scopes, ct); // a workflow's decider: grants
         if (!mayOverride)
-            return Result.Forbidden($"Publishing despite the publish checks needs {ContentPermissions.PublishOverride} on this post.");
+            return Result.Forbidden(Texts.T("Publishing despite the publish checks needs {0} on this post.", ContentPermissions.PublishOverride));
 
         var detail = OverrideDetail(reason, outcome, cultures);
         _log.LogInformation("Post {PostId} v{Version}: {Decider} overrode the publish checks ({Detail})", post.Id, post.Version, decider, detail);

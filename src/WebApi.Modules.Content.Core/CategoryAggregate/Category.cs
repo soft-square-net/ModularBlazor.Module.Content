@@ -1,3 +1,4 @@
+using soft.square.net.WebApi.Modules.Content.Core;
 using soft.square.net.WebApi.Modules.Content.Core.Common;
 
 namespace soft.square.net.WebApi.Modules.Content.Core.CategoryAggregate;
@@ -25,7 +26,7 @@ public sealed class Category : AggregateRoot<string>, ITenantOwned
     /// <summary>A new category; without an Arabic name it takes the English one.</summary>
     public static Category Create(string id, string pressId, string nameEn, string? nameAr = null, int? termId = null)
     {
-        if (termId is <= 0) throw new DomainException("A term id is a positive number.");
+        if (termId is <= 0) throw new DomainException(Texts.T("A term id is a positive number."));
         var category = new Category { Id = Slugs.Require(id, "category"), PressId = Slugs.Require(pressId, "press"), TermId = termId };
         category.Rename(nameEn, nameAr);
         return category;
