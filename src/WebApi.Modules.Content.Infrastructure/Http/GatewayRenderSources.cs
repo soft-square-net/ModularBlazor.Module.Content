@@ -132,30 +132,60 @@ public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider
             var escaped = Uri.EscapeDataString(id);
             // A live post's pinned version (MD2): Storage answers with it, its paths under /v{n}, while it is held.
             var pinned = versions.TryGetValue(id, out var version) ? $"?fileVersion={version.ToString(CultureInfo.InvariantCulture)}" : "";
+            var infoFailed = false; // Storage's image information did not answer (an error, a timeout), as against "not an image"
             try
             {
                 using (var response = await http.GetAsync(anonymous ? $"api/storage/images/{tenant}/{escaped}{pinned}" : $"api/storage/items/{escaped}/image{pinned}", ct))
+                {
                     if (response.IsSuccessStatusCode && await response.Content.ReadFromJsonAsync<JsonElement>(Json, ct) is { ValueKind: JsonValueKind.Object } info)
                     {
+                        // Width and height come from Storage's stored size; 0 when Storage does not know it yet (the renderer then reserves a box).
                         images[id] = RenderImage.FromStorage(info) with { FileId = id };
                         continue;
                     }
-                // Not an image (or not one Storage shows this caller): the file itself, if the caller may read it.
-                using var response2 = await http.GetAsync($"api/storage/items/{escaped}", ct);
-                if (!response2.IsSuccessStatusCode) continue; // not readable, gone: left out
-                if ((await response2.Content.ReadFromJsonAsync<ItemDetailWire>(Json, ct))?.Item is { Name.Length: > 0 } file && file.IsClean)
-                    files[id] = new RenderFile(versions.TryGetValue(id, out var v)
-                        ? $"/api/storage/public/{tenant}/{escaped}/v{v.ToString(CultureInfo.InvariantCulture)}/{Uri.EscapeDataString(file.Name)}"
-                        : $"/api/storage/public/{tenant}/{escaped}/{Uri.EscapeDataString(file.Name)}", file.Name, file.ContentType);
+                    infoFailed = (int)response.StatusCode >= 500;
+                }
             }
             catch (Exception e) when (e is HttpRequestException or JsonException or NotSupportedException
                                           || (e is TaskCanceledException && !ct.IsCancellationRequested))
             {
-                log.LogDebug(e, "Storage did not answer for file {File}; it is left out of the page", id);
-                break;
+                log.LogDebug(e, "Storage did not answer the image information for file {File}; it is passed without sizes", id);
+                infoFailed = true;
+            }
+            try
+            {
+                if (!infoFailed)
+                {
+                    // Not an image (or not one Storage shows this caller): the file itself, if the caller may read it.
+                    using var response2 = await http.GetAsync($"api/storage/items/{escaped}", ct);
+                    if (!response2.IsSuccessStatusCode) continue; // not readable, gone: left out
+                    if ((await response2.Content.ReadFromJsonAsync<ItemDetailWire>(Json, ct))?.Item is { Name.Length: > 0 } file && file.IsClean)
+                        files[id] = new RenderFile(PublicPath(tenant, escaped, id, versions, file.Name), file.Name, file.ContentType);
+                }
+                else
+                {
+                    // The image information failed: the file still reaches the page, by its public address and without sizes
+                    // (the renderer reserves a 16:9 box), rather than being dropped.
+                    files[id] = new RenderFile(PublicPath(tenant, escaped, id, versions, null));
+                }
+            }
+            catch (Exception e) when (e is HttpRequestException or JsonException or NotSupportedException
+                                          || (e is TaskCanceledException && !ct.IsCancellationRequested))
+            {
+                log.LogDebug(e, "Storage did not answer for file {File}; it is passed without a name or sizes", id);
+                files.TryAdd(id, new RenderFile(PublicPath(tenant, escaped, id, versions, null)));
             }
         }
         return (images, files);
+    }
+
+    /// <summary>A file's public address (<c>/api/storage/public/{tenant}/{id}[/v{n}]/{name}</c>); the name is only for the reader's sake, "file" without one.</summary>
+    private static string PublicPath(string tenant, string escapedId, string id, IReadOnlyDictionary<string, int> versions, string? name)
+    {
+        var leaf = Uri.EscapeDataString(string.IsNullOrEmpty(name) ? "file" : name);
+        return versions.TryGetValue(id, out var v)
+            ? $"/api/storage/public/{tenant}/{escapedId}/v{v.ToString(CultureInfo.InvariantCulture)}/{leaf}"
+            : $"/api/storage/public/{tenant}/{escapedId}/{leaf}";
     }
 
     private async Task<List<(string Id, RenderConcept Concept)>> NamesAsync<T>(HttpClient http, string service, string path,
