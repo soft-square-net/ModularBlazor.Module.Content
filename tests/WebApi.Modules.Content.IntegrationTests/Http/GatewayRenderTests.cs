@@ -72,6 +72,31 @@ public sealed class GatewayRenderTests
     }
 
     [Fact]
+    public async Task AnImageCarriesStoragesWidthAndHeight()
+    {
+        var sources = await Lookups(Gateway("Bearer editor")).SourcesAsync(Needs(), "en", anonymous: false, Ct);
+
+        var image = sources.Images!["file-1"];
+        (image.Width, image.Height).ShouldBe((1920, 1080));
+    }
+
+    [Theory]
+    [InlineData("boom-5xx")]
+    [InlineData("boom-throw")]
+    public async Task AFileWhoseImageInformationFailsIsStillPassedWithoutSizes(string failing)
+    {
+        var needs = new RenderLookupNeeds(new HashSet<string> { failing, "file-1" }, new HashSet<string>(), new HashSet<string>(), new HashSet<string>());
+
+        var sources = await Lookups(Gateway("Bearer editor")).SourcesAsync(needs, "en", anonymous: false, Ct);
+
+        var file = sources.Files![failing];
+        file.Url.ShouldBe($"/api/storage/public/acme/{failing}/file");
+        file.Width.ShouldBeNull();
+        file.Height.ShouldBeNull();
+        sources.Images!.ShouldContainKey("file-1"); // the failure does not stop the files after it
+    }
+
+    [Fact]
     public async Task AnAnonymousReaderGetsPublicFilesNoMemberNamesAndTheServiceClientsToken()
     {
         _options.Render.ServiceAuthority = "http://identity:5090";
@@ -201,6 +226,11 @@ public sealed class GatewayRenderTests
             var path = request.RequestUri!.PathAndQuery;
             Requests.Add(new Seen(path, request.Headers.Authorization?.ToString(),
                 request.Headers.TryGetValues(TenancyNames.Header, out var t) ? t.Single() : null));
+            if (path.StartsWith("/api/storage/items/boom-", StringComparison.Ordinal) && path.EndsWith("/image", StringComparison.Ordinal))
+            {
+                if (path.Contains("boom-throw", StringComparison.Ordinal)) throw new HttpRequestException("connection refused");
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+            }
             var json = path switch
             {
                 "/connect/token" => """{ "access_token": "service-token", "expires_in": 3600 }""",
