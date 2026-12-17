@@ -290,25 +290,30 @@ public abstract class ContentPageBase : ComponentBase
     }
 
     /// <summary>
-    /// The values to save for what the dialog returned. The dialog builds its answer from the values its field version has,
-    /// so a value Content holds that the version no longer has (dropped by an earlier version, or by the newer one the
-    /// dialog answered) is in none of its answers, and saving the answer alone would delete it: it is added as Content
-    /// holds it. A value the version has and the answer leaves out was emptied, and stays out. DynamicFields is asked only
-    /// when the answer leaves something out, and nothing is saved while it cannot say.
-    /// <para>This belongs to the pages: Content's API takes the values as a whole, so a caller that means to remove such a
-    /// value does it by leaving it out.</para>
+    /// The values and the style to save for what the dialog returned. The dialog builds its answer from the values and
+    /// styles its field version has, so one that Content holds and the version no longer has (dropped by an earlier version,
+    /// or by the newer one the dialog answered) is in none of its answers, and saving the answer alone would delete it: it
+    /// is added as Content holds it. One the version has and the answer leaves out was emptied or cleared, and stays out.
+    /// DynamicFields is asked only when the answer leaves something out, and nothing is saved while it cannot say.
+    /// <para>This belongs to the pages: Content's API takes the values and the style as a whole, so a caller that means to
+    /// remove such a value or style does it by leaving it out.</para>
     /// </summary>
     /// <param name="field">The field the dialog edited.</param>
     /// <param name="values">What the dialog returned.</param>
-    /// <param name="heldField">The field of the values Content holds. Values of another field (a post's old root, made from
-    /// a title and a body) are not carried over.</param>
-    /// <param name="held">The values Content holds, at the version the save names.</param>
-    protected async Task<JsonElement> ValuesToSaveAsync(string field, EditedValues values, string heldField, JsonElement held)
+    /// <param name="heldField">The field of what Content holds. Values and styles of another field (a post's old root, made
+    /// from a title and a body) are not carried over.</param>
+    /// <param name="heldContent">The values Content holds, at the version the save names.</param>
+    /// <param name="heldStyle">The style Content holds, at the version the save names.</param>
+    protected async Task<EditedValues> ValuesToSaveAsync(string field, EditedValues values, string heldField,
+        JsonElement heldContent, JsonElement heldStyle)
     {
-        if (heldField != field || held.ValueKind != JsonValueKind.Object || values.Content.ValueKind != JsonValueKind.Object)
-            return values.Content;
-        var left = held.EnumerateObject().Where(v => !values.Content.TryGetProperty(v.Name, out _)).ToList();
-        if (left.Count == 0) return values.Content;
+        if (heldField != field) return values;
+        var leftValues = LeftOut(heldContent, values.Content);
+        var leftStyles = LeftOut(heldStyle, values.Style);
+        if (leftValues.Count == 0 && leftStyles.Count == 0) return values;
+
+        string NoStyles(string why) =>
+            L["Dynamic Fields could not say which styles this field has, and saving without that could delete some. Try again. ({0})", why];
 
         BlockKinds.Field version;
         try
@@ -317,13 +322,35 @@ public abstract class ContentPageBase : ComponentBase
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or NotSupportedException or TaskCanceledException)
         {
-            throw new InvalidOperationException(
-                L["Dynamic Fields could not say which values this field has, and saving without that could delete some. Try again. ({0})", ex.Message], ex);
+            throw new InvalidOperationException(leftValues.Count > 0
+                ? L["Dynamic Fields could not say which values this field has, and saving without that could delete some. Try again. ({0})", ex.Message]
+                : NoStyles(ex.Message), ex);
         }
 
-        var saved = JsonObject.Create(values.Content)!;
-        foreach (var value in left.Where(v => version.Properties.All(p => p.Key != v.Name)))
-            saved[value.Name] = JsonSerializer.SerializeToNode(value.Value);
+        // No list of styles is not a field without styles: read as one, it would bring back a style that was just cleared.
+        var styles = version.StyleKeys ?? [];
+        if (leftStyles.Count > 0 && version.StyleKeys is null)
+            throw new InvalidOperationException(NoStyles(L["Dynamic Fields answered without the field's styles."]));
+
+        return values with
+        {
+            Content = With(values.Content, leftValues.Where(v => version.Properties.All(p => p.Key != v.Name))),
+            Style = With(values.Style, leftStyles.Where(s => !styles.Contains(s.Name))),
+        };
+    }
+
+    /// <summary>What <paramref name="held"/> has and <paramref name="answered"/> does not; nothing unless both are objects.</summary>
+    private static List<JsonProperty> LeftOut(JsonElement held, JsonElement answered) =>
+        held.ValueKind == JsonValueKind.Object && answered.ValueKind == JsonValueKind.Object
+            ? [.. held.EnumerateObject().Where(p => !answered.TryGetProperty(p.Name, out _))]
+            : [];
+
+    private static JsonElement With(JsonElement answered, IEnumerable<JsonProperty> kept)
+    {
+        var add = kept.ToList();
+        if (add.Count == 0) return answered;
+        var saved = JsonObject.Create(answered)!;
+        foreach (var property in add) saved[property.Name] = JsonSerializer.SerializeToNode(property.Value);
         return JsonSerializer.SerializeToElement(saved);
     }
 
