@@ -214,7 +214,7 @@ field the tenant publishes. Its static URL prefix comes from that field.
   - `GET /posts/{id}` returns `urlPrefix` (the kind's prefix now, null while it has none), `urlPattern` (the kind's
     pattern now), `plannedPaths` (culture → the path a publication now would give it; `und` for the one path of every
     language) and `canonicalPath` (the live version's path).
-  - `GET /public/{publicId}` returns both without calling DynamicFields, so anonymous readers get them too. It also
+  - `GET /public/{publicId}` returns both as they were kept at publication, so anonymous readers get them too. It also
     returns the published `body`: a kind's root has no value for it.
   - Posts published before this release have no prefix until they're published again.
 - **Old kinds.** Until wave 4 the kind was an enum. The `PostKindsAsFieldKeys` migration maps its names to keys, in the
@@ -279,6 +279,16 @@ name or `X-Tenant`, as for `GET /public/{publicId}`.
 | `GET /public?page=&pageSize=&prefix=` | The published posts that have an address, oldest post first (for a sitemap): `publicId, postKind, title, urlPrefix, canonicalPath, addresses[{culture, path}], languages, publishedAt, updatedAt`, with `page, pageSize, total`. `pageSize` is 100, at most 500 |
 | `GET /public/{publicId}?culture=` | The published snapshot (404 when the post has no live version) |
 
+- **Value rules.** The snapshot is served as the post's page shows it, not as it is stored: a value that a DynamicFields
+  show-when rule hides is not in `document`, and a calculated value is the computed one. That holds for the root and
+  every content in it, in the language served. `body` follows the root's `body` rules, a hidden file's `$assets` pin
+  goes with it, and `concepts` and the concept lists count only the values that are shown. A content whose field
+  version DynamicFields no longer has comes without its values.
+- **When DynamicFields does not answer** (or has no field for the post's root), `GET /public/{publicId}` and a `found`
+  address answer 503: without the rules nobody knows which stored values are hidden. `moved`, `gone` and posts of a
+  title and a body only (`legacy.basic`) don't need it. Content asks with its service client (see **Anonymous
+  readers** under **Rendering a post's page**), so a public site needs `Content:Render:Service*` set. A published field
+  version is asked for once per tenant and kept.
 - **Addresses.** A live version's addresses are made by its kind's URL pattern: with `{urlPrefix}/{slug}`, one per
   slug (without slugs, one with the public id); with a `{publicId}` pattern such as news's
   `{urlPrefix}/{year}/{month}/{day}/{publicId}`, one for every language. `prefix` is then the dated part

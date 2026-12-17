@@ -95,6 +95,8 @@
   "Content {0} was not found.": "لم يُعثر على المحتوى {0}.",
   "Desk edits approved or scheduled Posts, not {0} ones.": "يحرّر المكتب المنشورات المعتمدة أو المجدولة، لا المنشورات {0}.",
   "DynamicFields could not be reached to render the post.": "تعذّر الوصول إلى DynamicFields لعرض المنشور.",
+  "DynamicFields could not be reached to read the post.": "تعذّر الوصول إلى DynamicFields لقراءة المنشور.",
+  "DynamicFields gave no field {0} version {1} to read the post with.": "لم يُعطِ DynamicFields الحقل {0} بالإصدار {1} لقراءة المنشور به.",
   "DynamicFields could not check the content ({0}); nothing was changed, try again later.": "تعذّر على DynamicFields التحقق من المحتوى ({0})؛ لم يتغير شيء، حاول لاحقاً.",
   "DynamicFields gave no field {0} version {1} to render the post with": "لم يعطِ DynamicFields الحقل {0} بالإصدار {1} لعرض المنشور به",
   "Every Post node needs a node id (at most 64 characters).": "تحتاج كل عقدة في المنشور إلى معرّف عقدة (حتى 64 حرفاً).",

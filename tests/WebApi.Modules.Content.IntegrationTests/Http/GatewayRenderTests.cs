@@ -136,6 +136,21 @@ public sealed class GatewayRenderTests
     }
 
     [Fact]
+    public async Task ThePublicPostsValueRulesAreReadWithTheServiceClientWhoeverAsks()
+    {
+        _options.Render.ServiceAuthority = "http://identity:5090";
+        _options.Render.ServiceClientId = "content-render";
+        _options.Render.ServiceClientSecret = "secret";
+
+        var field = await new GatewayPublishedFields(Gateway("Bearer reader")).FieldAsync("post.rules-test", 2, Ct);
+
+        field.ShouldNotBeNull().Key.ShouldBe("post.rules-test");
+        var asked = _gateway.Requests.Single(r => r.Path == "/api/dynamicfields/fields/post.rules-test/versions/2");
+        asked.Authorization.ShouldBe("Bearer service-token");
+        asked.Tenant.ShouldBe("acme");
+    }
+
+    [Fact]
     public async Task EmbedsGetTheirOembedTextAndTheTenantsProvidersFromDynamicFields()
     {
         const string youtube = "https://youtu.be/dQw4w9WgXcQ", tweet = "https://x.com/a/status/1234567890";
@@ -244,6 +259,8 @@ public sealed class GatewayRenderTests
                     """[{ "id": 5, "schemeKey": "sections", "name": "Politics", "slug": "politics" }, { "id": 9, "schemeKey": "sections", "name": "Culture", "slug": "culture" }]""",
                 "/api/dynamicfields/fields/post.render-test/versions/3" =>
                     """{ "field": { "key": "post.render-test", "version": 3, "title": "News", "schemaType": "NewsArticle", "properties": [] } }""",
+                "/api/dynamicfields/fields/post.rules-test/versions/2" =>
+                    """{ "field": { "key": "post.rules-test", "version": 2, "title": "News", "schemaType": "NewsArticle", "properties": [] } }""",
                 "/api/dynamicfields/embeds/settings" =>
                     """{ "providers": [{ "key": "x", "name": "X", "allowed": false }, { "key": "youtube", "name": "YouTube", "allowed": true }], "iframeHosts": [] }""",
                 _ when path.StartsWith("/api/dynamicfields/embeds/preview?url=https%3A%2F%2Fyoutu.be", StringComparison.Ordinal) =>

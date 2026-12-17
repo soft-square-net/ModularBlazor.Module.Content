@@ -42,9 +42,11 @@ public static class AddressStatus
 /// asked culture, else the old address's language, else the post's own.</item>
 /// <item>A language the post is not published in: not found. An unpublished post: gone.</item>
 /// </list>
-/// A found post carries its concepts and the keyword-link settings, as the public post does (<see cref="PublicPostLinking"/>).
+/// A found post is served as the public post is: its fields' value rules applied (<see cref="PublishedFieldRules"/>;
+/// unavailable without them), with its concepts and the keyword-link settings (<see cref="PublicPostLinking"/>).
 /// </summary>
-public sealed class ResolveAddressHandler(IReadRepository<Post> reader, IContentStore store, PublicPostLinking? linking = null)
+public sealed class ResolveAddressHandler(IReadRepository<Post> reader, IContentStore store, PublishedFieldRules rules,
+    PublicPostLinking? linking = null)
     : IQueryHandler<ResolveAddressQuery, Result<ResolvedAddress>>
 {
     public async ValueTask<Result<ResolvedAddress>> Handle(ResolveAddressQuery query, CancellationToken ct)
@@ -89,7 +91,12 @@ public sealed class ResolveAddressHandler(IReadRepository<Post> reader, IContent
         if (holder.IsLive && language is not null && location == $"/{language}/{rest}/{slug}")
         {
             var published = PublishedSnapshot.Of(post, target);
-            if (published is not null && linking is not null) published = await linking.AddAsync(published, ct);
+            if (published is not null)
+            {
+                var read = await rules.ReadAsync(published, ct);
+                if (!read.IsSuccess) return read.As<ResolvedAddress>();
+                published = linking is null ? read.Value : await linking.AddAsync(read.Value, ct);
+            }
             return new ResolvedAddress(AddressStatus.Found, post.StablePublicId, Post: published, Language: target);
         }
         return new ResolvedAddress(AddressStatus.Moved, post.StablePublicId, location, Language: target);

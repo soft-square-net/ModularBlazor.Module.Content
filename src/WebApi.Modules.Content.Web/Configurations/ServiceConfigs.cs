@@ -84,6 +84,7 @@ public static partial class ServiceConfigs
         services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render.PostRendering>();
         services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render.ChildPages>();
         services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.GetPublished.PublicPostLinking>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.GetPublished.PublishedFieldRules>();
         services.TryAddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Translate.ReleasePostTranslationHandler>(); // translate asks it after holding a live language
 
         // Live: a nudge on content:post:{id} once feed rows are committed, and the post's scopes for the hub's check.

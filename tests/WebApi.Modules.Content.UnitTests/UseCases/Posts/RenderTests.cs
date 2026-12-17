@@ -909,6 +909,32 @@ public class RenderTests
         Assert.DoesNotContain("Typed by hand", result.Value.Html, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task What_other_modules_add_to_the_page_is_made_from_the_values_the_page_shows()
+    {
+        var extras = new SeenByExtras();
+        _services.GetService(typeof(IEnumerable<IPostRenderExtras>)).Returns(new IPostRenderExtras[] { extras });
+
+        var result = await RenderPublicAsync(MatchReport(finished: false));
+
+        Assert.True(result.IsSuccess, string.Join("; ", result.Errors));
+        var values = Assert.IsType<RenderContent>(extras.Content).Content;
+        Assert.Equal("The Cairo derby", values.GetProperty("headline").GetString());
+        Assert.False(values.TryGetProperty("score", out _));
+        Assert.Equal("Goals in the match: 5", values.GetProperty("goals").GetString());
+    }
+
+    private sealed class SeenByExtras : IPostRenderExtras
+    {
+        public RenderContent? Content { get; private set; }
+
+        public Task BeforeRenderAsync(Post post, RenderContent content, string culture, CancellationToken ct)
+        {
+            Content = content;
+            return Task.CompletedTask;
+        }
+    }
+
     /// <summary>DynamicFields: the news kind, version 1, and no display of the tenant's own (the library's starters serve).</summary>
     private sealed class FakeCatalog : IRenderCatalogSource
     {

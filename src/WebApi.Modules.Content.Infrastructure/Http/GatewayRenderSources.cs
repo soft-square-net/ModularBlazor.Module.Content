@@ -7,6 +7,7 @@ using soft.square.net.DynamicFields.Rendering.Catalog;
 using soft.square.net.DynamicFields.Rendering.Host;
 using soft.square.net.WebApi.Contracts.Security;
 using soft.square.net.WebApi.Modules.Content.UseCases;
+using soft.square.net.WebApi.Modules.Content.UseCases.Posts.GetPublished;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render;
 
 namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Http;
@@ -29,6 +30,20 @@ public sealed class GatewayRenderCatalogSource(RenderGateway gateway) : IRenderC
     {
         var tenant = gateway.TenantId;
         return new HttpRenderCatalogSource(await gateway.ClientAsync(ct), () => tenant);
+    }
+}
+
+/// <summary>
+/// DynamicFields' published field versions for the value rules of the public post (<see cref="IPublishedFields"/>), asked
+/// with Content's service client when one is set, so what readers get does not depend on who asks; without one as
+/// <see cref="GatewayRenderCatalogSource"/> asks. The same cache: a published field version is read once per tenant.
+/// </summary>
+public sealed class GatewayPublishedFields(RenderGateway gateway) : IPublishedFields
+{
+    public async Task<DynamicFields.Rendering.Model.RenderField?> FieldAsync(string key, int version, CancellationToken ct)
+    {
+        var tenant = gateway.TenantId;
+        return await new HttpRenderCatalogSource(await gateway.ServiceClientAsync(ct), () => tenant).FieldAsync(key, version, ct);
     }
 }
 
