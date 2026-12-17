@@ -361,7 +361,7 @@
         await StepAsync(async (c, v) =>
         {
           var held = _item!.Values; // at the version this save names
-          var content = await ValuesToSaveAsync(node.SchemaId, values, held.SchemaId, held.Content);
+          var save = await ValuesToSaveAsync(node.SchemaId, values, held.SchemaId, held.Content, held.Style);
           return await c.EditContentAsync(Id, new ContentEdit
           {
             Version = v,
@@ -371,9 +371,9 @@
               NodeId = node.NodeId,
               PostKind = node.PostKind,
               SchemaId = node.SchemaId,
-              SchemaVersion = values.Version,
-              Content = content,
-              Style = values.Style,
+              SchemaVersion = save.Version,
+              Content = save.Content,
+              Style = save.Style,
               Children = held.Children,
             },
           });

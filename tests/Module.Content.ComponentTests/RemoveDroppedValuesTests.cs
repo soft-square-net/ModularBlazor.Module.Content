@@ -264,6 +264,20 @@ public abstract partial class DroppedValuesTests<TPage>
     }
 
     [Fact]
+    public void A_removal_saves_the_style_as_it_is_a_style_the_field_no_longer_defines_too()
+    {
+        const string style = """{"tone":"calm","bleed":"full"}""";
+        ContentHolds("""{"note":"kept","legacy":"drop me"}""", style);
+        FieldDefines(2, ["note"], ["tone"]);
+        var page = OpenListing("legacy");
+
+        Ask(page, "legacy");
+        Click(page, "Remove the value");
+
+        ShouldHaveSentStyle(TheSave(page), style);
+    }
+
+    [Fact]
     public void Each_removal_is_saved_on_the_version_the_one_before_left()
     {
         ContentHolds("""{"note":"x","legacy":"old","teaser":"older"}""");

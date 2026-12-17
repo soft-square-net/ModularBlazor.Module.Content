@@ -197,15 +197,19 @@ field the tenant publishes. Its static URL prefix comes from that field.
   DynamicFields' `edit-content` dialog. The dialog closes before Content is asked to save, so after a refused save the
   page opens it again with the typed values and the error in its title (and says so when someone else changed the values
   meanwhile: saving again replaces theirs).
-- **Values the field dropped.** The dialog answers only with the values its field version defines, so the post page and
-  a content item's page save any other value Content holds as it is; a value the version defines is still removed by
-  emptying it. DynamicFields reports a dropped value (`unknown-value`), so the checks before review and publishing refuse
-  it until it is removed. Both pages list such values under **Values the field no longer has**, and whoever may edit the
-  values removes one there with **Remove the value…**. The page first shows what the value holds (for a post, also the
-  translations that go with it) and what the removal does; once confirmed, it saves the other values as they are, at the
-  version on screen. If someone changed the post or the content item meanwhile, nothing is removed and the page reads it
-  again. Nothing is listed while the field version cannot be read from DynamicFields. The API itself takes the values as
-  a whole: `PUT /posts/{id}/root` and `PUT /contents/{id}` remove a value that is left out, a dropped one too.
+- **Values and styles the field dropped.** The dialog answers only with the values and styles its field version defines,
+  so the post page and a content item's page save any other value or style Content holds as it is; one the version
+  defines is still removed by emptying the value or clearing the style. They ask DynamicFields which the version defines
+  when the dialog leaves something out, and save nothing while it can't say. DynamicFields reports what was dropped
+  (`unknown-value`, `unknown-style`), so the checks before review and publishing refuse it until it is removed. The API
+  itself takes the values and the style as a whole: `PUT /posts/{id}/root` and `PUT /contents/{id}` remove what is left
+  out, a dropped value or style too.
+- **Removing a value the field dropped.** Both pages list such values under **Values the field no longer has**, and
+  whoever may edit the values removes one there with **Remove the value…**. The page first shows what the value holds
+  (for a post, also the translations that go with it) and what the removal does; once confirmed, it saves the other
+  values as they are, at the version on screen. If someone changed the post or the content item meanwhile, nothing is
+  removed and the page reads it again. Nothing is listed while the field version cannot be read from DynamicFields. A
+  dropped style isn't listed, and these pages have no Remove for it.
 - **Posts made before this** have the root `legacy.basic` (title and body), which is no DynamicFields field, so the
   designer's check fails on them. Nothing converts them silently, and there's no migration (the field versions are each
   tenant's). The post page marks such a post, and **Fill in the values** (the same `PUT .../root`) gives it its kind's

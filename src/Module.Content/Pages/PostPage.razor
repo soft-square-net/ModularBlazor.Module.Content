@@ -944,13 +944,13 @@
         await StepAsync(async (c, v) =>
         {
           var held = _post!.Document; // at the version this save names
-          var content = await ValuesToSaveAsync(parameters.Field, values, held.SchemaId, held.Content);
+          var save = await ValuesToSaveAsync(parameters.Field, values, held.SchemaId, held.Content, held.Style);
           return await c.SetPostRootAsync(Id, new PostRootEdit
           {
             Version = v,
-            FieldVersion = values.Version,
-            Content = content,
-            Style = values.Style,
+            FieldVersion = save.Version,
+            Content = save.Content,
+            Style = save.Style,
           });
         }, "Saved.");
       },
