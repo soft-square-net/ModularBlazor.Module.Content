@@ -37,8 +37,10 @@ public sealed class PostPageTests : ContentPageHost
         page.FindAll("button").Select(b => b.TextContent).ShouldContain("Edit values");
         page.FindAll("[role=alert]").ShouldBeEmpty();
 
-        Api.Calls.Select(c => c.Path).ShouldBe(
-            ["api/content/kinds", "api/content/categories", "api/content/presses", $"api/content/posts/{PostId}"], ignoreOrder: true);
+        // Plus the field version of its values, to tell the ones the field no longer has.
+        page.WaitForAssertion(() => Api.Calls.Select(c => c.Path).ShouldBe(
+            ["api/content/kinds", "api/content/categories", "api/content/presses", $"api/content/posts/{PostId}",
+                "api/dynamicfields/fields/news.article/versions/2"], ignoreOrder: true));
     }
 
     [Fact]

@@ -17,14 +17,15 @@ public static partial class NodeValues
     public sealed record Row(string Name, string Text);
 
     /// <summary>
-    /// The rows of <paramref name="content"/>: first the field's values in the field's order (those with a value), then
-    /// any value the field does not name, under its key and as stored. <paramref name="translate"/>: an English text
+    /// The rows of <paramref name="content"/>: first the field's values in the field's order (those with a value), then,
+    /// unless <paramref name="unnamed"/> is false, any value the field does not name, under its key and as stored.
+    /// <paramref name="translate"/>: an English text
     /// (a label, <c>option: {value}</c>, Yes, No) in the UI language, or null when there is no translation (the English
     /// shows); <paramref name="userName"/>: a member's name by id, or null. With no <paramref name="properties"/> (the field
     /// could not be read), every value shows under its key.
     /// </summary>
     public static IReadOnlyList<Row> Of(JsonElement content, IReadOnlyList<BlockKinds.Property>? properties,
-        Func<string, string?> translate, CultureInfo culture, Func<string, string?>? userName = null)
+        Func<string, string?> translate, CultureInfo culture, Func<string, string?>? userName = null, bool unnamed = true)
     {
         if (content.ValueKind != JsonValueKind.Object) return [];
         var rows = new List<Row>();
@@ -35,6 +36,7 @@ public static partial class NodeValues
             if (!content.TryGetProperty(property.Key, out var value) || !Has(value)) continue;
             rows.Add(new Row(translate(property.Label) ?? property.Label, Text(value, property.Kind, translate, culture, userName)));
         }
+        if (!unnamed) return rows;
         foreach (var value in content.EnumerateObject().Where(p => !named.Contains(p.Name)))
             rows.Add(new Row(value.Name, Text(value.Value, null, translate, culture, userName)));
         return rows;

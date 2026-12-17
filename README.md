@@ -200,8 +200,12 @@ field the tenant publishes. Its static URL prefix comes from that field.
 - **Values the field dropped.** The dialog answers only with the values its field version defines, so the post page and
   a content item's page save any other value Content holds as it is; a value the version defines is still removed by
   emptying it. DynamicFields reports a dropped value (`unknown-value`), so the checks before review and publishing refuse
-  it until it is removed. The API itself takes the values as a whole: `PUT /posts/{id}/root` and `PUT /contents/{id}`
-  remove a value that is left out, a dropped one too.
+  it until it is removed. Both pages list such values under **Values the field no longer has**, and whoever may edit the
+  values removes one there with **Remove the value…**. The page first shows what the value holds (for a post, also the
+  translations that go with it) and what the removal does; once confirmed, it saves the other values as they are, at the
+  version on screen. If someone changed the post or the content item meanwhile, nothing is removed and the page reads it
+  again. Nothing is listed while the field version cannot be read from DynamicFields. The API itself takes the values as
+  a whole: `PUT /posts/{id}/root` and `PUT /contents/{id}` remove a value that is left out, a dropped one too.
 - **Posts made before this** have the root `legacy.basic` (title and body), which is no DynamicFields field, so the
   designer's check fails on them. Nothing converts them silently, and there's no migration (the field versions are each
   tenant's). The post page marks such a post, and **Fill in the values** (the same `PUT .../root`) gives it its kind's
