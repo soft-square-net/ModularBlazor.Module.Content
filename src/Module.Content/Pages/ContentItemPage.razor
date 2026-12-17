@@ -350,21 +350,26 @@
       async values =>
       {
         seen = _item;
-        await StepAsync((c, v) => c.EditContentAsync(Id, new ContentEdit
+        await StepAsync(async (c, v) =>
         {
-          Version = v,
-          // The same node with the new values: its id, kind and nested parts stay.
-          Values = new PostNode
+          var held = _item!.Values; // at the version this save names
+          var content = await ValuesToSaveAsync(node.SchemaId, values, held.SchemaId, held.Content);
+          return await c.EditContentAsync(Id, new ContentEdit
           {
-            NodeId = node.NodeId,
-            PostKind = node.PostKind,
-            SchemaId = node.SchemaId,
-            SchemaVersion = values.Version,
-            Content = values.Content,
-            Style = values.Style,
-            Children = _item!.Values.Children,
-          },
-        }), "Saved.");
+            Version = v,
+            // The same node with the new values: its id, kind and nested parts stay.
+            Values = new PostNode
+            {
+              NodeId = node.NodeId,
+              PostKind = node.PostKind,
+              SchemaId = node.SchemaId,
+              SchemaVersion = values.Version,
+              Content = content,
+              Style = values.Style,
+              Children = held.Children,
+            },
+          });
+        }, "Saved.");
       },
       async () => await ReadAfterRefusalAsync(async () => Show(await Content.GetContentAsync(Id)))
         && _item is { } now && ValuesOf(now) != ValuesOf(seen!));
