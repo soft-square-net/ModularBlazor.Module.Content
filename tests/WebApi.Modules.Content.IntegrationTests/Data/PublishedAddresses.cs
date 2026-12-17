@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Ardalis.Result;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using soft.square.net.Content.Contracts;
 using soft.square.net.WebApi.Data;
 using soft.square.net.WebApi.Data.Messaging;
@@ -10,6 +11,7 @@ using soft.square.net.WebApi.Modules.Content.Core.PostAggregate.Specifications;
 using soft.square.net.WebApi.Modules.Content.Core.PressAggregate;
 using soft.square.net.WebApi.Modules.Content.Infrastructure.Data;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.ListPublished;
+using soft.square.net.WebApi.Modules.Content.UseCases.Posts.GetPublished;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Resolve;
 
 namespace soft.square.net.WebApi.Modules.Content.IntegrationTests.Data;
@@ -75,7 +77,8 @@ public sealed class PublishedAddresses : IDisposable
     private async Task<Result<ResolvedAddress>> ResolveAsync(string prefix, string slug, string? culture = null, string tenant = "acme")
     {
         await using var context = _database.For(tenant);
-        return await new ResolveAddressHandler(new EfRepository<Post>(context), new ContentStore(context))
+        return await new ResolveAddressHandler(new EfRepository<Post>(context), new ContentStore(context),
+                new PublishedFieldRules(Substitute.For<IPublishedFields>(), NullLogger<PublishedFieldRules>.Instance))
             .Handle(new ResolveAddressQuery(prefix, slug, culture), Ct);
     }
 

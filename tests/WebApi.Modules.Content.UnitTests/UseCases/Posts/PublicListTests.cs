@@ -58,7 +58,8 @@ public class PublicListTests
         var linking = new PublicPostLinking(_catalog, Substitute.For<IPostConceptSource>(), Substitute.For<IKeywordLinkingSource>(),
             NullLogger<PublicPostLinking>.Instance);
         return new ListPublicPostsHandler(_listings, _fixture.Reader, _categories, _subjects,
-            new ListingConcepts(_listings, _fixture.Reader, linking, NullLogger<ListingConcepts>.Instance), rendering);
+            new ListingConcepts(_listings, _fixture.Reader, linking, new PublishedFieldRules(_catalog, NullLogger<PublishedFieldRules>.Instance),
+                NullLogger<ListingConcepts>.Instance), rendering);
     }
 
     private ISeoSiteSettingsSource Seo()
@@ -273,6 +274,34 @@ public class PublicListTests
         Assert.Equal("egyptian-museum", result.Value.Concept!.Slug);
     }
 
+    [Theory]
+    [InlineData(false, new[] { "7" })]
+    [InlineData(true, new[] { "7", "34" })]
+    public async Task A_post_is_listed_under_a_concept_only_while_a_value_that_names_it_is_shown(bool withMentions, string[] indexed)
+    {
+        _catalog.Fields[(Kind, 1)] = _catalog.Fields[(Kind, 1)] with
+        {
+            Properties =
+            [
+                .. _catalog.Fields[(Kind, 1)].Properties,
+                new RenderProperty("keywords", "Keywords", PropertyKind.Keyword, SchemaProperty: "keywords"),
+                new RenderProperty("withMentions", "With mentions", PropertyKind.Boolean),
+                new RenderProperty("mentions", "Mentions", PropertyKind.Keyword, SchemaProperty: "mentions")
+                {
+                    Rules = new ValueRules(VisibleWhen: new ValueCondition([new ValueTest("withMentions", TestOperator.Is, ["true"])]))
+                }
+            ]
+        };
+        var post = Live(new { headline = "Museum", inLanguage = "en", withMentions, keywords = new[] { "7" }, mentions = new[] { "34" } });
+        _listings.Unindexed.Add(post.Id);
+        _subjects.ConceptAsync("34", "en", Arg.Any<CancellationToken>()).Returns(new ListSubject("34", "Museum", "museum", null, "en"));
+
+        var result = await ListAsync(new ListPublicPostsQuery("en", Concept: "34"));
+
+        Assert.True(result.IsSuccess, string.Join("; ", result.Errors));
+        Assert.Equal(indexed, _listings.Concepts[post.Id]);
+    }
+
     [Fact]
     public async Task When_DynamicFields_does_not_answer_the_concepts_wait()
     {
@@ -459,7 +488,7 @@ public class PublicListTests
     }
 
     /// <summary>DynamicFields: the news kind; no display of the tenant's own (the library's starter display or layout serves).</summary>
-    private sealed class FakeCatalog : IRenderCatalogSource
+    private sealed class FakeCatalog : IRenderCatalogSource, IPublishedFields
     {
         public List<DisplayRequest> Requests { get; } = [];
         public bool Fails { get; set; }

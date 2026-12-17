@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Microsoft.Extensions.Logging.Abstractions;
+using soft.square.net.DynamicFields.Rendering.Model;
 using soft.square.net.WebApi.Modules.Content.Core.CategoryAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UnitTests.Core.PostAggregate;
@@ -22,6 +24,15 @@ public class PostRootHandlers
     private CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private static JsonElement Json(object value) => JsonSerializer.SerializeToElement(value);
+
+    /// <summary>The public read, with a news kind that has no value rules.</summary>
+    private GetPublishedPostHandler PublicRead()
+    {
+        var fields = Substitute.For<IPublishedFields>();
+        fields.FieldAsync(PostKinds.News, 1, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<RenderField?>(new RenderField(PostKinds.News, 1, "News", "NewsArticle", [])));
+        return new GetPublishedPostHandler(_fixture.Reader, new PublishedFieldRules(fields, NullLogger<PublishedFieldRules>.Instance));
+    }
 
     private Task<Result<PostDetail>> CreateAsync(string kind, PostDocument? document = null)
     {
@@ -258,7 +269,7 @@ public class PostRootHandlers
         post.Publish(PostBuilder.Desk, now, urlPrefix: "news");
         _fixture.Reader.FirstOrDefaultAsync(Arg.Any<Ardalis.Specification.ISpecification<Post>>(), Arg.Any<CancellationToken>()).Returns(post);
 
-        var result = await new GetPublishedPostHandler(_fixture.Reader).Handle(new GetPublishedPostQuery(post.PublicId), Ct);
+        var result = await PublicRead().Handle(new GetPublishedPostQuery(post.PublicId), Ct);
 
         result.Value.Body.ShouldBe("The story");
         result.Value.Document.RootText("headline").ShouldBe("A title");
@@ -292,7 +303,7 @@ public class PostRootHandlers
         post.Publish(PostBuilder.Desk, now, urlPrefix: "news");
         _fixture.Reader.FirstOrDefaultAsync(Arg.Any<Ardalis.Specification.ISpecification<Post>>(), Arg.Any<CancellationToken>()).Returns(post);
 
-        var published = (await new GetPublishedPostHandler(_fixture.Reader).Handle(new GetPublishedPostQuery(post.PublicId), Ct)).Value;
+        var published = (await PublicRead().Handle(new GetPublishedPostQuery(post.PublicId), Ct)).Value;
 
         var root = published.Document.Content;
         root.GetProperty("seoTitle").GetString().ShouldBe("A title for search");

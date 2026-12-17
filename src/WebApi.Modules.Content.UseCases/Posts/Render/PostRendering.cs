@@ -145,9 +145,10 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
         if (await ReferencedPostsAsync(content, catalog, culture, ct) is { } referenced)
             sources = sources with { Posts = referenced };
         var page = Page(post, culture, original, liveLanguages, amp, working);
+        var shown = Shown(content, catalog);
         foreach (var extras in services.GetService<IEnumerable<IPostRenderExtras>>() ?? [])
         {
-            try { await extras.BeforeRenderAsync(post, content, culture, ct); }
+            try { await extras.BeforeRenderAsync(post, shown, culture, ct); }
             catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 log.LogWarning(e, "{Extras} failed before the render of post {Post}; the page renders without it", extras.GetType().Name, post.Id);
@@ -364,6 +365,18 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
         content.Children is not { Count: > 0 } children
             ? content
             : content with { Children = [.. children.Where(c => c.Field != PostListField).Select(WithoutPostLists)] };
+
+    /// <summary>
+    /// The tree as its page shows it: its fields' value rules applied, without the contents whose field is not in the
+    /// catalog (the renderer leaves those out). The renderer does both itself; this is for what reads the tree beside it.
+    /// </summary>
+    private static RenderContent Shown(RenderContent content, IRenderCatalog catalog)
+    {
+        RenderContent Known(RenderContent node) => node.Children is not { Count: > 0 } children
+            ? node
+            : node with { Children = [.. children.Where(c => catalog.Field(c.Field, c.FieldVersion) is not null).Select(Known)] };
+        return RenderLogic.Apply(Known(content), catalog);
+    }
 
     /// <summary>A post's document as the renderer's tree: each node's field (its schema id) and version, values, style and children.</summary>
     public static RenderContent Tree(PostDocument document) =>

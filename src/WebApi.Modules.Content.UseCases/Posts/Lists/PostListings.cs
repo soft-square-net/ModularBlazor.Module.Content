@@ -62,10 +62,12 @@ public sealed class PostListingWriter(IPostListings listings) : IDomainEventHand
 
 /// <summary>
 /// Fills the concepts of listed posts whose live version has not been read yet: the ids its Keyword values name (root and
-/// children, at most <see cref="PublicPostLinking.MaxConcepts"/>), which only DynamicFields' fields point out. Done before a
-/// concept's list is read, a batch at a time; when DynamicFields does not answer, the posts wait for the next time.
+/// children, at most <see cref="PublicPostLinking.MaxConcepts"/>), which only DynamicFields' fields point out, after their
+/// value rules (<see cref="PublishedFieldRules"/>): a post is not listed under a concept only a hidden value names. Done
+/// before a concept's list is read, a batch at a time; when DynamicFields does not answer, the posts wait for the next time.
 /// </summary>
-public sealed class ListingConcepts(IPostListings listings, IReadRepository<Post> reader, PublicPostLinking linking, ILogger<ListingConcepts> log)
+public sealed class ListingConcepts(IPostListings listings, IReadRepository<Post> reader, PublicPostLinking linking, PublishedFieldRules rules,
+    ILogger<ListingConcepts> log)
 {
     /// <summary>The most posts read per call.</summary>
     public const int Batch = 50;
@@ -84,10 +86,14 @@ public sealed class ListingConcepts(IPostListings listings, IReadRepository<Post
             IReadOnlyCollection<string> named;
             try
             {
-                named = document.SchemaId == PostDocument.LegacySchemaId ? [] : (await linking.NamedAsync(PostRendering.Tree(document), ct)).Keys;
+                if (document.SchemaId == PostDocument.LegacySchemaId) named = [];
+                else
+                {
+                    var read = await rules.ApplyAsync(document, post.PublishedBody ?? "", SitePaths.Original(post, document), ct);
+                    named = (await linking.NamedAsync(PostRendering.Tree(read.Document), ct)).Keys;
+                }
             }
-            catch (Exception e) when (e is HttpRequestException or JsonException or InvalidOperationException
-                                          || (e is TaskCanceledException && !ct.IsCancellationRequested))
+            catch (Exception e) when (PublishedFieldRules.Unanswered(e, ct))
             {
                 log.LogInformation(e, "DynamicFields did not answer: the concepts of {Count} listed posts are read later", ids.Count - done);
                 break;

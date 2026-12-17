@@ -53,7 +53,10 @@ public interface IRenderLookups
 /// </summary>
 public interface IPostRenderExtras
 {
-    /// <param name="content">The tree about to be rendered, in <paramref name="culture"/> (its translation applied).</param>
+    /// <param name="content">
+    /// The tree about to be rendered, in <paramref name="culture"/>: its translation and its fields' value rules applied, so
+    /// a value the page hides is not here.
+    /// </param>
     Task BeforeRenderAsync(soft.square.net.WebApi.Modules.Content.Core.PostAggregate.Post post, soft.square.net.DynamicFields.Rendering.Model.RenderContent content,
         string culture, CancellationToken ct);
 }

@@ -22,11 +22,15 @@ public class PublicPostLinkingTests
 
     private readonly PostFixture _fixture = new(PostBuilder.Owner);
     private readonly FakeFields _fields = new();
+    /// <summary>The fields the value rules are read from: they keep answering when <see cref="_fields"/> is made to fail.</summary>
+    private readonly FakeFields _ruleFields = new();
     private readonly FakeConcepts _concepts = new();
     private readonly FakePolicy _policy = new();
     private CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private PublicPostLinking Linking => new(_fields, _concepts, _policy, NullLogger<PublicPostLinking>.Instance);
+
+    private PublishedFieldRules Rules => new(_ruleFields, NullLogger<PublishedFieldRules>.Instance);
 
     private static JsonElement Json(object value) => JsonSerializer.SerializeToElement(value);
 
@@ -52,7 +56,7 @@ public class PublicPostLinkingTests
     }
 
     private Task<Result<PublishedPost>> GetAsync(Post post, PublicPostLinking? linking) =>
-        new GetPublishedPostHandler(_fixture.Reader, linking).Handle(new GetPublishedPostQuery(post.StablePublicId), Ct).AsTask();
+        new GetPublishedPostHandler(_fixture.Reader, Rules, linking).Handle(new GetPublishedPostQuery(post.StablePublicId), Ct).AsTask();
 
     [Fact]
     public async Task The_public_post_carries_its_concepts_and_the_linking_settings()
@@ -144,7 +148,7 @@ public class PublicPostLinkingTests
         var post = Published();
         var address = post.Addresses.First(a => a.IsLive);
 
-        var result = await new ResolveAddressHandler(_fixture.Reader, _fixture.Store, Linking)
+        var result = await new ResolveAddressHandler(_fixture.Reader, _fixture.Store, Rules, Linking)
             .Handle(new ResolveAddressQuery("en/" + address.Prefix, address.Slug), Ct);
 
         Assert.True(result.IsSuccess, string.Join("; ", result.Errors));
@@ -238,7 +242,7 @@ public class PublicPostLinkingTests
     }
 
     /// <summary>DynamicFields' fields: the news kind with Keyword values (<c>keywords</c>, <c>about</c>) and a text block with tags.</summary>
-    private sealed class FakeFields : IRenderCatalogSource
+    private sealed class FakeFields : IRenderCatalogSource, IPublishedFields
     {
         public Dictionary<(string, int), RenderField> Fields { get; } = new()
         {
