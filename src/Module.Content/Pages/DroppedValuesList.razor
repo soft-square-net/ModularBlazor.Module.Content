@@ -1,0 +1,154 @@
+@inherits ContentPageBase
+@using System.Text.Encodings.Web
+@using System.Text.Json
+
+@*
+  The values a content item or a post holds that its field version no longer has. DynamicFields' edit dialog shows only
+  the field's values and a save keeps these, while Content refuses to review or publish them. Each is listed with what it
+  holds. Where the values may be edited it can be removed, after a question that shows the value, its translations and
+  what taking it out does; the page does the removal. Nothing shows when there are none.
+*@
+
+@if (Values.Count > 0)
+{
+  <div class="ct-dropped">
+    <h3 class="mud-typography mud-typography-subtitle1" id="@_id">@L["Values the field no longer has"]</h3>
+    <p class="mud-typography mud-typography-body2 ct-muted">@Notice</p>
+    @if (CanRemove && Waits is not null)
+    {
+      <p class="mud-typography mud-typography-body2 ct-muted" id="@WaitsId" role="status">@Waits</p>
+    }
+    <ul class="ct-dropped-list" aria-labelledby="@_id">
+      @for (var i = 0; i < Values.Count; i++)
+      {
+        var value = Values[i];
+        var row = $"{_id}-{i}";
+        <li @key="value.Key" data-key="@value.Key">
+          <bdi class="ct-dropped-key" dir="ltr" id="@row">@value.Key</bdi>
+          @if (_asked?.Key == value.Key)
+          {
+            <div class="ct-dropped-ask" role="alertdialog" aria-labelledby="@(row)-ask">
+              <strong id="@(row)-ask">@L["Remove the value “{0}”?", value.Key]</strong>
+              <dl class="ct-dropped-holds">
+                <dt>@L["It holds"]</dt>
+                <dd dir="auto">@Holds(value.Value)</dd>
+                @foreach (var (language, text) in Translations?.Invoke(value) ?? [])
+                {
+                  <dt>@L["Translation ({0})", language]</dt>
+                  <dd dir="auto" lang="@language">@Holds(text)</dd>
+                }
+              </dl>
+              <ul class="ct-dropped-effects">
+                @foreach (var effect in Effects(value))
+                {
+                  <li>@effect</li>
+                }
+              </ul>
+              <div class="ct-row-actions">
+                <button type="button" class="mud-button-root mud-button-filled mud-button-error mud-button-small" disabled="@Blocked" @onclick="ConfirmAsync">@L["Remove the value"]</button>
+                <button type="button" class="mud-button-root mud-button-text mud-button-surface mud-button-small" @ref="_cancel" @onclick="() => _asked = null">@L["Cancel"]</button>
+              </div>
+            </div>
+          }
+          else
+          {
+            <span class="ct-dropped-holding" dir="auto">@Holds(value.Value)</span>
+            @if (CanRemove)
+            {
+              <button type="button" class="mud-button-root mud-button-text mud-button-error mud-button-small" disabled="@Blocked"
+                      aria-describedby="@(Waits is null ? row : $"{row} {WaitsId}")" @onclick="() => Ask(value.Key)">@L["Remove the value…"]</button>
+            }
+          }
+        </li>
+      }
+    </ul>
+  </div>
+}
+
+@code {
+  [Parameter, EditorRequired] public IReadOnlyList<DroppedValue> Values { get; set; } = [];
+
+  /// <summary>The version of the content item or post shown: a question asked about another version closes.</summary>
+  [Parameter, EditorRequired] public int Version { get; set; }
+
+  /// <summary>Whether the user may edit these values now. Without that nothing is offered.</summary>
+  [Parameter] public bool CanRemove { get; set; }
+
+  /// <summary>Whether the page is busy with a call of its own.</summary>
+  [Parameter] public bool Disabled { get; set; }
+
+  /// <summary>Why a removal has to wait for now, said above the values; null when it does not.</summary>
+  [Parameter] public string? Waits { get; set; }
+
+  /// <summary>What Content refuses while these values are there.</summary>
+  [Parameter, EditorRequired] public string Notice { get; set; } = "";
+
+  /// <summary>What taking a value out does, said in the question.</summary>
+  [Parameter, EditorRequired] public Func<DroppedValue, IReadOnlyList<string>> Effects { get; set; } = _ => [];
+
+  /// <summary>A value's translations, by language, where the page has them.</summary>
+  [Parameter] public Func<DroppedValue, IReadOnlyList<(string Language, JsonElement Value)>>? Translations { get; set; }
+
+  [Parameter] public EventCallback<DroppedValueRemoval> OnRemove { get; set; }
+
+  private const int Longest = 600;
+  private static readonly JsonSerializerOptions Readable = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+  private readonly string _id = "ct-dropped-" + Guid.NewGuid().ToString("N")[..8];
+
+  /// <summary>The value asked about, at the version shown when it was asked; null while nothing is asked.</summary>
+  private DroppedValueRemoval? _asked;
+
+  private ElementReference _cancel;
+  private bool _focusQuestion;
+
+  private string WaitsId => _id + "-waits";
+
+  private bool Blocked => Disabled || Waits is not null;
+
+  protected override void OnParametersSet()
+  {
+    if (_asked is { } asked && (asked.Version != Version || !CanRemove || Values.All(value => value.Key != asked.Key))) _asked = null;
+  }
+
+  private void Ask(string key)
+  {
+    _asked = new(key, Version);
+    _focusQuestion = true;
+  }
+
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (!_focusQuestion || _asked is null) return;
+    _focusQuestion = false;
+    // The button that asked is gone: the question takes its focus, on the answer that changes nothing.
+    try { await _cancel.FocusAsync(); }
+    catch (Exception e) when (e is InvalidOperationException or Microsoft.JSInterop.JSException) { /* not on the page now */ }
+  }
+
+  private async Task ConfirmAsync()
+  {
+    if (_asked is not { } asked) return;
+    _asked = null;
+    await OnRemove.InvokeAsync(asked);
+  }
+
+  /// <summary>What a value holds, as text: no field says any more what kind of value it is.</summary>
+  private string Holds(JsonElement value)
+  {
+    var text = AsText(value);
+    if (string.IsNullOrWhiteSpace(text)) return L["(empty)"];
+    return text.Length > Longest ? text[..Longest] + "…" : text;
+  }
+
+  private static string AsText(JsonElement value) => value.ValueKind switch
+  {
+    JsonValueKind.String => NodeValues.PlainText(value.GetString()!),
+    JsonValueKind.Null or JsonValueKind.Undefined => "",
+    JsonValueKind.Array => string.Join(", ", value.EnumerateArray().Select(AsText)),
+    // A picked item ({ key, text }) reads as its text.
+    JsonValueKind.Object when value.TryGetProperty("text", out var text) && text.ValueKind == JsonValueKind.String => NodeValues.PlainText(text.GetString()!),
+    JsonValueKind.Object => JsonSerializer.Serialize(value, Readable),
+    _ => value.GetRawText()
+  };
+}

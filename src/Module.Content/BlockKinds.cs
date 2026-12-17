@@ -36,6 +36,9 @@ public static class BlockKinds
         /// content could never pass DynamicFields' check.
         /// </summary>
         public bool NeedsParts => Children.Any(c => c.Min > 0);
+
+        /// <summary>Whether the answer had a list of values at all. Without one it cannot say that a value is not the field's.</summary>
+        public bool ListsValues { get; init; }
     }
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -53,6 +56,7 @@ public static class BlockKinds
         return new Field(field.Title, [.. (field.Children ?? []).Where(c => !string.IsNullOrWhiteSpace(c.FieldKey) && c.Version > 0)
             .Select(c => new Child(c.FieldKey!, c.Version, c.Min, c.Max))])
         {
+            ListsValues = field.Properties is not null,
             Properties = [.. (field.Properties ?? []).Where(p => !string.IsNullOrWhiteSpace(p.Key))
                 .Select(p => new Property(p.Key!, string.IsNullOrWhiteSpace(p.Label) ? p.Key! : p.Label!, p.Kind ?? "Text", p.Options ?? []))],
             StyleKeys = field.Style?.Where(s => !string.IsNullOrWhiteSpace(s.Key)).Select(s => s.Key!).ToList()

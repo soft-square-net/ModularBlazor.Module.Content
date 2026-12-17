@@ -14,8 +14,8 @@ namespace soft.square.net.Module.Content.ComponentTests;
 /// answers, and the page saves it as Content holds it. One the version does define is still removed by leaving it out. Run
 /// for both pages that save the dialog's answer: a content item's, and a post's root.
 /// </summary>
-public abstract class DroppedValuesTests<TPage> : ContentPageHost
-    where TPage : IComponent
+public abstract partial class DroppedValuesTests<TPage> : ContentPageHost
+    where TPage : class, IComponent
 {
     private const string EditContent = "Module.DynamicFields/edit-content";
 
@@ -468,7 +468,7 @@ public abstract class DroppedValuesTests<TPage> : ContentPageHost
 }
 
 /// <summary>A content item's values (PUT /contents/{id}).</summary>
-public sealed class ContentItemDroppedValuesTests : DroppedValuesTests<ContentItemPage>
+public sealed partial class ContentItemDroppedValuesTests : DroppedValuesTests<ContentItemPage>
 {
     private static readonly Guid ItemId = Guid.Parse("0f5d6f2e-3b0a-4c7e-9a51-2a0a3c6d9b14");
 
@@ -520,7 +520,7 @@ public sealed class ContentItemDroppedValuesTests : DroppedValuesTests<ContentIt
 }
 
 /// <summary>A post's root values, those of its kind (PUT /posts/{id}/root).</summary>
-public sealed class PostRootDroppedValuesTests : DroppedValuesTests<PostPage>
+public sealed partial class PostRootDroppedValuesTests : DroppedValuesTests<PostPage>
 {
     protected override string Field => "news.article";
     protected override string ReadPath => $"api/content/posts/{PostId}";
@@ -561,6 +561,8 @@ public sealed class PostRootDroppedValuesTests : DroppedValuesTests<PostPage>
         Click(page, "Fill in the values");
 
         ShouldHaveSent(TheSave(page), """{"headline":"Rain in Cairo"}""");
-        Api.Calls.ShouldNotContain(c => c.Path.StartsWith("api/dynamicfields/", StringComparison.Ordinal));
+        // Up to the save: the saved post is of its kind, so the page reads that field afterwards.
+        Api.Calls.TakeWhile(c => c.Method != HttpMethod.Put)
+            .ShouldNotContain(c => c.Path.StartsWith("api/dynamicfields/", StringComparison.Ordinal));
     }
 }
