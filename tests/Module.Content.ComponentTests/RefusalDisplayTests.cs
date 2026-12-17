@@ -160,7 +160,7 @@ public sealed class RefusalDisplayTests : ContentPageHost
         Dialogs.IsAvailable(editContent).Returns(true);
         var options = new List<DialogOptions?>();
         Dialogs.ShowAsync(editContent, Arg.Any<object?>(), Arg.Do<DialogOptions?>(options.Add), Arg.Any<CancellationToken>())
-            .Returns(DialogResult.Ok(new { version = 2, content = new { headline = "مطر" }, style = new { } }), DialogResult.Cancel());
+            .Returns(DialogResult.Ok(new { version = 2, content = new { headline = "مطر", summary = "شوارع مبتلة." }, style = new { } }), DialogResult.Cancel());
         ServePost(Post());
         Api.Answer(HttpMethod.Put, $"api/content/posts/{PostId}/root", _ => FakeContentApi.Problem(HttpStatusCode.Conflict,
             new { title = "تعارض", status = 409, detail = "المنشور قيد المراجعة." }));

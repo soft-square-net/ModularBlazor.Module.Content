@@ -930,13 +930,18 @@
       async values =>
       {
         seen = _post;
-        await StepAsync((c, v) => c.SetPostRootAsync(Id, new PostRootEdit
+        await StepAsync(async (c, v) =>
         {
-          Version = v,
-          FieldVersion = values.Version,
-          Content = values.Content,
-          Style = values.Style,
-        }), "Saved.");
+          var held = _post!.Document; // at the version this save names
+          var content = await ValuesToSaveAsync(parameters.Field, values, held.SchemaId, held.Content);
+          return await c.SetPostRootAsync(Id, new PostRootEdit
+          {
+            Version = v,
+            FieldVersion = values.Version,
+            Content = content,
+            Style = values.Style,
+          });
+        }, "Saved.");
       },
       async () => await ReadAfterRefusalAsync(async () => Show(await Content.GetPostAsync(Id)))
         && _post is { } now && ValuesOf(now) != ValuesOf(seen!));

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.WebAssembly.Authentication;
@@ -286,6 +287,44 @@ public abstract class ContentPageBase : ComponentBase
                 CloseOnOverlayClick = false, // a stray click must not drop the typed values
             };
         }
+    }
+
+    /// <summary>
+    /// The values to save for what the dialog returned. The dialog builds its answer from the values its field version has,
+    /// so a value Content holds that the version no longer has (dropped by an earlier version, or by the newer one the
+    /// dialog answered) is in none of its answers, and saving the answer alone would delete it: it is added as Content
+    /// holds it. A value the version has and the answer leaves out was emptied, and stays out. DynamicFields is asked only
+    /// when the answer leaves something out, and nothing is saved while it cannot say.
+    /// <para>This belongs to the pages: Content's API takes the values as a whole, so a caller that means to remove such a
+    /// value does it by leaving it out.</para>
+    /// </summary>
+    /// <param name="field">The field the dialog edited.</param>
+    /// <param name="values">What the dialog returned.</param>
+    /// <param name="heldField">The field of the values Content holds. Values of another field (a post's old root, made from
+    /// a title and a body) are not carried over.</param>
+    /// <param name="held">The values Content holds, at the version the save names.</param>
+    protected async Task<JsonElement> ValuesToSaveAsync(string field, EditedValues values, string heldField, JsonElement held)
+    {
+        if (heldField != field || held.ValueKind != JsonValueKind.Object || values.Content.ValueKind != JsonValueKind.Object)
+            return values.Content;
+        var left = held.EnumerateObject().Where(v => !values.Content.TryGetProperty(v.Name, out _)).ToList();
+        if (left.Count == 0) return values.Content;
+
+        BlockKinds.Field version;
+        try
+        {
+            version = await ReadFieldAsync(field, values.Version);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or NotSupportedException or TaskCanceledException)
+        {
+            throw new InvalidOperationException(
+                L["Dynamic Fields could not say which values this field has, and saving without that could delete some. Try again. ({0})", ex.Message], ex);
+        }
+
+        var saved = JsonObject.Create(values.Content)!;
+        foreach (var value in left.Where(v => version.Properties.All(p => p.Key != v.Name)))
+            saved[value.Name] = JsonSerializer.SerializeToNode(value.Value);
+        return JsonSerializer.SerializeToElement(saved);
     }
 
     /// <summary>

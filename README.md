@@ -197,6 +197,11 @@ field the tenant publishes. Its static URL prefix comes from that field.
   DynamicFields' `edit-content` dialog. The dialog closes before Content is asked to save, so after a refused save the
   page opens it again with the typed values and the error in its title (and says so when someone else changed the values
   meanwhile: saving again replaces theirs).
+- **Values the field dropped.** The dialog answers only with the values its field version defines, so the post page and
+  a content item's page save any other value Content holds as it is; a value the version defines is still removed by
+  emptying it. DynamicFields reports a dropped value (`unknown-value`), so the checks before review and publishing refuse
+  it until it is removed. The API itself takes the values as a whole: `PUT /posts/{id}/root` and `PUT /contents/{id}`
+  remove a value that is left out, a dropped one too.
 - **Posts made before this** have the root `legacy.basic` (title and body), which is no DynamicFields field, so the
   designer's check fails on them. Nothing converts them silently, and there's no migration (the field versions are each
   tenant's). The post page marks such a post, and **Fill in the values** (the same `PUT .../root`) gives it its kind's
