@@ -19,12 +19,12 @@ public abstract partial class DroppedValuesTests<TPage>
     protected abstract object AtFieldVersion(int fieldVersion, object held);
 
     /// <summary><see cref="ContentHolds"/>, with what the page reads changed by <paramref name="change"/>.</summary>
-    protected void ContentHoldsAs(string values, Action<object> change)
+    protected void ContentHoldsAs(string values, Action<object> change, string style = "{}")
     {
-        ContentHolds(values);
+        ContentHolds(values, style);
         Api.Answer(HttpMethod.Get, ReadPath, _ =>
         {
-            var held = Holding(3, Values(values));
+            var held = Holding(3, Values(values), Values(style));
             change(held);
             return FakeContentApi.Ok(held);
         });
@@ -43,8 +43,11 @@ public abstract partial class DroppedValuesTests<TPage>
 
     private string FieldPath => $"api/dynamicfields/fields/{Field}/versions/2";
 
+    /// <summary>The list of the values the field no longer has; the styles it no longer has are listed beside them.</summary>
+    private const string OfValues = ".ct-dropped[data-kind=value]";
+
     protected static string[] Listed(IRenderedComponent<TPage> page) =>
-        [.. page.FindAll(".ct-dropped-list > li").Select(row => row.GetAttribute("data-key")!)];
+        [.. page.FindAll($"{OfValues} .ct-dropped-list > li").Select(row => row.GetAttribute("data-key")!)];
 
     /// <summary>The page, once it lists these values as ones their field no longer has.</summary>
     protected IRenderedComponent<TPage> OpenListing(params string[] keys)
@@ -55,24 +58,26 @@ public abstract partial class DroppedValuesTests<TPage>
     }
 
     protected static IElement RemoveButton(IRenderedComponent<TPage> page, string key) =>
-        page.Find($".ct-dropped-list > li[data-key='{key}'] > button");
+        page.Find($"{OfValues} .ct-dropped-list > li[data-key='{key}'] > button");
 
     protected static void Ask(IRenderedComponent<TPage> page, string key) => RemoveButton(page, key).Click();
 
-    protected static IElement Question(IRenderedComponent<TPage> page) => page.Find(".ct-dropped [role=alertdialog]");
+    protected static IElement Question(IRenderedComponent<TPage> page) => page.Find($"{OfValues} [role=alertdialog]");
 
     protected static string[] Effects(IRenderedComponent<TPage> page) =>
         [.. Question(page).QuerySelectorAll(".ct-dropped-effects li").Select(line => line.TextContent)];
 
     private static string Holds(IRenderedComponent<TPage> page, string key) =>
-        page.Find($".ct-dropped-list > li[data-key='{key}'] .ct-dropped-holding").TextContent;
+        page.Find($"{OfValues} .ct-dropped-list > li[data-key='{key}'] .ct-dropped-holding").TextContent;
 
     private static string Refusal(IRenderedComponent<TPage> page) => page.Find(".ct-error[role=alert]").TextContent;
 
     /// <summary>The user's yes to a question about this value, at this version of the page's subject.</summary>
-    protected static Task Confirmed(IRenderedComponent<TPage> page, string key, int version)
+    protected static Task Confirmed(IRenderedComponent<TPage> page, string key, int version) => Confirmed(page, DroppedKind.Value, key, version);
+
+    private static Task Confirmed(IRenderedComponent<TPage> page, DroppedKind kind, string key, int version)
     {
-        var list = page.FindComponent<DroppedValuesList>().Instance;
+        var list = page.FindComponents<DroppedValuesList>().Single(l => l.Instance.Kind == kind).Instance;
         return page.InvokeAsync(() => list.OnRemove.InvokeAsync(new DroppedValueRemoval(key, version)));
     }
 

@@ -204,12 +204,14 @@ field the tenant publishes. Its static URL prefix comes from that field.
   (`unknown-value`, `unknown-style`), so the checks before review and publishing refuse it until it is removed. The API
   itself takes the values and the style as a whole: `PUT /posts/{id}/root` and `PUT /contents/{id}` remove what is left
   out, a dropped value or style too.
-- **Removing a value the field dropped.** Both pages list such values under **Values the field no longer has**, and
-  whoever may edit the values removes one there with **Remove the value…**. The page first shows what the value holds
-  (for a post, also the translations that go with it) and what the removal does; once confirmed, it saves the other
-  values as they are, at the version on screen. If someone changed the post or the content item meanwhile, nothing is
-  removed and the page reads it again. Nothing is listed while the field version cannot be read from DynamicFields. A
-  dropped style isn't listed, and these pages have no Remove for it.
+- **Removing a value or a style the field dropped.** Both pages list such values under **Values the field no longer
+  has** and such styles under **Styles the field no longer has**. Whoever may edit the values removes one there with
+  **Remove the value…** or **Remove the style…**. The page first shows what the value holds or what the style is set to
+  (for a post's value, also the translations that go with it) and what the removal does; once confirmed, it saves every
+  other value and style as it is, at the version on screen. A value and a style of the same name are listed and removed
+  separately. If someone changed the post or the content item meanwhile, nothing is removed and the page reads it
+  again. Nothing is listed while the field version cannot be read from DynamicFields, and no style is listed when
+  DynamicFields answers without the field's list of styles.
 - **Posts made before this** have the root `legacy.basic` (title and body), which is no DynamicFields field, so the
   designer's check fails on them. Nothing converts them silently, and there's no migration (the field versions are each
   tenant's). The post page marks such a post, and **Fill in the values** (the same `PUT .../root`) gives it its kind's
