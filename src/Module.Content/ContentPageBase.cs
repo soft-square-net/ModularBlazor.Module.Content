@@ -14,10 +14,13 @@ using soft.square.net.WebApi.Modules.Content.Client;
 
 namespace soft.square.net.Module.Content;
 
-/// <summary>A value Content holds for a content item or a post that its field version no longer has.</summary>
+/// <summary>What a field version can drop while Content still holds it: one of its values, or one of its styles.</summary>
+public enum DroppedKind { Value, Style }
+
+/// <summary>A value or a style Content holds for a content item or a post that its field version no longer has.</summary>
 public sealed record DroppedValue(string Key, JsonElement Value);
 
-/// <summary>A removal of such a value that the user confirmed: its key, and the version of the content or post they were asked about.</summary>
+/// <summary>A removal of such a value or style that the user confirmed: its key, and the version of the content or post they were asked about.</summary>
 public sealed record DroppedValueRemoval(string Key, int Version);
 
 /// <summary>
@@ -360,31 +363,39 @@ public abstract class ContentPageBase : ComponentBase
         return JsonSerializer.SerializeToElement(saved);
     }
 
-    // ------------------------------------------------------------ values their field no longer has
+    // ------------------------------------------------------------ values and styles their field no longer has
 
     /// <summary>DynamicFields' own key beside the values (what a publication pins of the files): no field has it, and it is no value to remove.</summary>
     private const string AssetPins = "$assets";
 
     /// <summary>
-    /// The values of <paramref name="held"/> that a field version with these <paramref name="properties"/> does not have,
-    /// which are the ones DynamicFields reports as <c>unknown-value</c>. None while the properties are not known.
+    /// The values of <paramref name="held"/> that <paramref name="field"/> does not have, which are the ones DynamicFields
+    /// reports as <c>unknown-value</c>. None while the field's values are not known.
     /// </summary>
-    protected static IReadOnlyList<DroppedValue> DroppedValuesIn(JsonElement held, IReadOnlyList<BlockKinds.Property>? properties) =>
-        properties is null || held.ValueKind != JsonValueKind.Object ? []
-        : [.. held.EnumerateObject()
-            .Where(value => value.Name != AssetPins && properties.All(p => p.Key != value.Name))
-            .Select(value => new DroppedValue(value.Name, value.Value))];
+    protected static IReadOnlyList<DroppedValue> DroppedValuesIn(JsonElement held, BlockKinds.Field? field) =>
+        field is not { ListsValues: true } ? []
+        : NotIn(held, key => key == AssetPins || field.Properties.Any(p => p.Key == key));
 
     /// <summary>
-    /// The values a field version has (<see cref="ReadFieldAsync"/>); null when DynamicFields refuses, cannot be reached or
-    /// answers without the field's list of values.
+    /// The styles of <paramref name="held"/> that <paramref name="field"/> does not have, which are the ones DynamicFields
+    /// reports as <c>unknown-style</c>. None while the field's styles are not known.
     /// </summary>
-    protected async Task<IReadOnlyList<BlockKinds.Property>?> ReadFieldValuesAsync(string key, int version)
+    protected static IReadOnlyList<DroppedValue> DroppedStylesIn(JsonElement held, BlockKinds.Field? field) =>
+        field?.StyleKeys is not { } styles ? [] : NotIn(held, key => styles.Contains(key));
+
+    private static IReadOnlyList<DroppedValue> NotIn(JsonElement held, Func<string, bool> has) =>
+        held.ValueKind != JsonValueKind.Object ? []
+        : [.. held.EnumerateObject().Where(p => !has(p.Name)).Select(p => new DroppedValue(p.Name, p.Value))];
+
+    /// <summary>
+    /// The field version of what Content holds (<see cref="ReadFieldAsync"/>), which says what of it the field no longer
+    /// has; null when DynamicFields refuses or cannot be reached.
+    /// </summary>
+    protected async Task<BlockKinds.Field?> ReadHeldFieldAsync(string key, int version)
     {
         try
         {
-            var field = await ReadFieldAsync(key, version);
-            return field.ListsValues ? field.Properties : null;
+            return await ReadFieldAsync(key, version);
         }
         catch (AccessTokenNotAvailableException ex) { ex.Redirect(); }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or NotSupportedException or TaskCanceledException) { }
@@ -392,28 +403,31 @@ public abstract class ContentPageBase : ComponentBase
     }
 
     /// <summary>
-    /// Takes a value its field no longer has out of what Content holds, once the user has confirmed it. Content's saves take
-    /// the values as a whole, so <paramref name="save"/> is given the values without this one. It does not go through
-    /// <see cref="ValuesToSaveAsync"/>, which would put the value back.
+    /// Takes a value or a style its field no longer has out of what Content holds, once the user has confirmed it. Content's
+    /// saves take the values and the style as a whole, so <paramref name="save"/> is given the values (or the style) without
+    /// this one. It does not go through <see cref="ValuesToSaveAsync"/>, which would put it back.
     /// </summary>
-    /// <param name="asked">The value, and the version of the content or post the user was asked about. Nothing is sent once
+    /// <param name="kind">Whether it is a value or a style: there can be one of each with the same key.</param>
+    /// <param name="asked">Its key, and the version of the content or post the user was asked about. Nothing is sent once
     /// the page shows another version, and a 409 is not tried again: what changed meanwhile is not what the user agreed to remove.</param>
-    /// <param name="shown">What the page shows now: the version, its values, and those of them their field no longer has.</param>
-    /// <param name="save">Saves these values at the version asked about, and shows what Content answers.</param>
+    /// <param name="shown">What the page shows now: the version, its values or its style, and what of that the field no longer has.</param>
+    /// <param name="save">Saves these values or this style at the version asked about, and shows what Content answers.</param>
     /// <param name="read">Reads the content or post again and shows it.</param>
     /// <param name="changedMeanwhile">What to say when somebody changed the content or post meanwhile.</param>
-    protected Task<bool> RemoveValueAsync(DroppedValueRemoval asked,
-        Func<(int Version, JsonElement Values, IReadOnlyList<DroppedValue> Dropped)> shown,
+    protected Task<bool> RemoveHeldAsync(DroppedKind kind, DroppedValueRemoval asked,
+        Func<(int Version, JsonElement Held, IReadOnlyList<DroppedValue> Dropped)> shown,
         Func<JsonElement, Task> save, Func<Task> read, string changedMeanwhile) => RunAsync(async () =>
     {
+        var style = kind == DroppedKind.Style;
         var now = shown();
         if (now.Version != asked.Version) throw new InvalidOperationException(changedMeanwhile);
-        if (now.Dropped.All(value => value.Key != asked.Key)) throw new InvalidOperationException(L["This value is not there any more."]);
-        var values = JsonObject.Create(now.Values)!;
-        values.Remove(asked.Key);
+        if (now.Dropped.All(dropped => dropped.Key != asked.Key))
+            throw new InvalidOperationException(style ? L["This style is not there any more."] : L["This value is not there any more."]);
+        var left = JsonObject.Create(now.Held)!;
+        left.Remove(asked.Key);
         try
         {
-            await save(JsonSerializer.SerializeToElement(values));
+            await save(JsonSerializer.SerializeToElement(left));
         }
         catch (ContentApiException refused) when (refused.StatusCode == 409)
         {
@@ -421,7 +435,7 @@ public abstract class ContentPageBase : ComponentBase
             if (await CouldReadAsync(read) && shown().Version != asked.Version) throw new InvalidOperationException(changedMeanwhile, refused);
             throw;
         }
-        await MudTail.ToastAsync(L["The value is removed."], "success");
+        await MudTail.ToastAsync(style ? L["The style is removed."] : L["The value is removed."], "success");
     });
 
     private static async Task<bool> CouldReadAsync(Func<Task> read)

@@ -3,16 +3,16 @@
 @using System.Text.Json
 
 @*
-  The values a content item or a post holds that its field version no longer has. DynamicFields' edit dialog shows only
-  the field's values and a save keeps these, while Content refuses to review or publish them. Each is listed with what it
-  holds. Where the values may be edited it can be removed, after a question that shows the value, its translations and
-  what taking it out does; the page does the removal. Nothing shows when there are none.
+  The values, or the styles, that a content item or a post holds and its field version no longer has. DynamicFields' edit
+  dialog shows only what the field has and a save keeps these, while Content refuses to review or publish them. Each is
+  listed with what it holds. Where the values may be edited it can be removed, after a question that shows what it holds
+  (a value's translations too) and what taking it out does; the page does the removal. Nothing shows when there are none.
 *@
 
 @if (Values.Count > 0)
 {
-  <div class="ct-dropped">
-    <h3 class="mud-typography mud-typography-subtitle1" id="@_id">@L["Values the field no longer has"]</h3>
+  <div class="ct-dropped" data-kind="@(IsStyle ? "style" : "value")">
+    <h3 class="mud-typography mud-typography-subtitle1" id="@_id">@(IsStyle ? L["Styles the field no longer has"] : L["Values the field no longer has"])</h3>
     <p class="mud-typography mud-typography-body2 ct-muted">@Notice</p>
     @if (CanRemove && Waits is not null)
     {
@@ -28,9 +28,9 @@
           @if (_asked?.Key == value.Key)
           {
             <div class="ct-dropped-ask" role="alertdialog" aria-labelledby="@(row)-ask">
-              <strong id="@(row)-ask">@L["Remove the value “{0}”?", value.Key]</strong>
+              <strong id="@(row)-ask">@(IsStyle ? L["Remove the style “{0}”?", value.Key] : L["Remove the value “{0}”?", value.Key])</strong>
               <dl class="ct-dropped-holds">
-                <dt>@L["It holds"]</dt>
+                <dt>@(IsStyle ? L["It is set to"] : L["It holds"])</dt>
                 <dd dir="auto">@Holds(value.Value)</dd>
                 @foreach (var (language, text) in Translations?.Invoke(value) ?? [])
                 {
@@ -45,7 +45,7 @@
                 }
               </ul>
               <div class="ct-row-actions">
-                <button type="button" class="mud-button-root mud-button-filled mud-button-error mud-button-small" disabled="@Blocked" @onclick="ConfirmAsync">@L["Remove the value"]</button>
+                <button type="button" class="mud-button-root mud-button-filled mud-button-error mud-button-small" disabled="@Blocked" @onclick="ConfirmAsync">@(IsStyle ? L["Remove the style"] : L["Remove the value"])</button>
                 <button type="button" class="mud-button-root mud-button-text mud-button-surface mud-button-small" @ref="_cancel" @onclick="() => _asked = null">@L["Cancel"]</button>
               </div>
             </div>
@@ -56,7 +56,7 @@
             @if (CanRemove)
             {
               <button type="button" class="mud-button-root mud-button-text mud-button-error mud-button-small" disabled="@Blocked"
-                      aria-describedby="@(Waits is null ? row : $"{row} {WaitsId}")" @onclick="() => Ask(value.Key)">@L["Remove the value…"]</button>
+                      aria-describedby="@(Waits is null ? row : $"{row} {WaitsId}")" @onclick="() => Ask(value.Key)">@(IsStyle ? L["Remove the style…"] : L["Remove the value…"])</button>
             }
           }
         </li>
@@ -66,6 +66,10 @@
 }
 
 @code {
+  /// <summary>Whether what is listed are values or styles of the field.</summary>
+  [Parameter] public DroppedKind Kind { get; set; }
+
+  /// <summary>The values, or the styles, with what each holds.</summary>
   [Parameter, EditorRequired] public IReadOnlyList<DroppedValue> Values { get; set; } = [];
 
   /// <summary>The version of the content item or post shown: a question asked about another version closes.</summary>
@@ -104,6 +108,8 @@
 
   private string WaitsId => _id + "-waits";
 
+  private bool IsStyle => Kind == DroppedKind.Style;
+
   private bool Blocked => Disabled || Waits is not null;
 
   protected override void OnParametersSet()
@@ -133,13 +139,22 @@
     await OnRemove.InvokeAsync(asked);
   }
 
-  /// <summary>What a value holds, as text: no field says any more what kind of value it is.</summary>
+  /// <summary>What a value or a style holds, as text: no field says any more what kind of value or style it is.</summary>
   private string Holds(JsonElement value)
   {
-    var text = AsText(value);
-    if (string.IsNullOrWhiteSpace(text)) return L["(empty)"];
+    var text = IsStyle ? StyleText(value) : AsText(value);
+    if (string.IsNullOrWhiteSpace(text)) return IsStyle ? L["(not set)"] : L["(empty)"];
     return text.Length > Longest ? text[..Longest] + "…" : text;
   }
+
+  /// <summary>A style as it is kept: one choice ("full"), or one per screen width, each named ("base: full, md: half").</summary>
+  private static string StyleText(JsonElement value) => value.ValueKind switch
+  {
+    JsonValueKind.String => value.GetString()!,
+    JsonValueKind.Null or JsonValueKind.Undefined => "",
+    JsonValueKind.Object => string.Join(", ", value.EnumerateObject().Select(width => $"{width.Name}: {StyleText(width.Value)}")),
+    _ => value.GetRawText()
+  };
 
   private static string AsText(JsonElement value) => value.ValueKind switch
   {
