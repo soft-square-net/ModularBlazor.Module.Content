@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using soft.square.net.DynamicFields.Rendering;
 using soft.square.net.DynamicFields.Rendering.Catalog;
 using soft.square.net.DynamicFields.Rendering.Host;
+using soft.square.net.DynamicFields.Rendering.Logic;
 using soft.square.net.DynamicFields.Rendering.Model;
 using soft.square.net.DynamicFields.Rendering.Starters;
 using soft.square.net.WebApi.Contracts.Messaging;
@@ -833,6 +834,79 @@ public class RenderTests
         Assert.Contains("Never published", html, StringComparison.Ordinal);
         Assert.DoesNotContain(">Picked headline<", html, StringComparison.Ordinal);
         Assert.Contains("\"citation\"", html, StringComparison.Ordinal);
+    }
+
+    // ---- Value rules (DynamicFields' docs/field-rules.md): what readers get, whatever is stored ----
+
+    /// <summary>A published match report: the score shows once the match has finished, the goals are calculated.</summary>
+    private Post MatchReport(bool finished)
+    {
+        var news = _catalog.Fields[(Kind, 1)];
+        _catalog.Fields[(Kind, 1)] = news with
+        {
+            Properties =
+            [
+                .. news.Properties,
+                new RenderProperty("home", "Home goals", PropertyKind.Integer),
+                new RenderProperty("away", "Away goals", PropertyKind.Integer),
+                new RenderProperty("finished", "Finished", PropertyKind.Boolean),
+                new RenderProperty("score", "Final score", PropertyKind.Text)
+                {
+                    Rules = new ValueRules(VisibleWhen: new ValueCondition([new ValueTest("finished", TestOperator.Is, ["true"])]))
+                },
+                new RenderProperty("goals", "Goals", PropertyKind.Text)
+                {
+                    Rules = new ValueRules(Formula: "concat(\"Goals in the match: \", home + away)")
+                }
+            ]
+        };
+        _catalog.Displays[(Kind, 1, "full")] = new ResolvedDisplay("full", 1, null, null, new DisplayTrees(new DisplayNode
+        {
+            Kind = "stack",
+            Nodes =
+            [
+                new DisplayNode { Kind = "value", Id = "title", Property = "headline", As = "heading" },
+                new DisplayNode { Kind = "value", Id = "score", Property = "score", As = "text" },
+                new DisplayNode { Kind = "value", Id = "goals", Property = "goals", As = "text" }
+            ]
+        }));
+        var document = new PostDocument(Kind, 1, Json(new
+        {
+            headline = "The Cairo derby", inLanguage = "en",
+            home = 3, away = 2, finished, score = "Ahly three, Zamalek two", goals = "Typed by hand"
+        }), Json(new { }), []);
+        var post = GoLive(WithId(Post.Create(PostBuilder.Owner, PostBuilder.Category(), "The Cairo derby", "", _fixture.Clock.Now, Kind, document), 7));
+        _fixture.Stored(post);
+        return post;
+    }
+
+    [Fact]
+    public async Task A_value_its_show_when_rule_hides_is_not_on_the_published_page()
+    {
+        var result = await RenderPublicAsync(MatchReport(finished: false));
+
+        Assert.True(result.IsSuccess, string.Join("; ", result.Errors));
+        Assert.Contains("The Cairo derby", result.Value.Html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Ahly three, Zamalek two", result.Value.Html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_value_is_on_the_published_page_when_its_show_when_rule_holds()
+    {
+        var result = await RenderPublicAsync(MatchReport(finished: true));
+
+        Assert.True(result.IsSuccess, string.Join("; ", result.Errors));
+        Assert.Contains("Ahly three, Zamalek two", result.Value.Html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_calculated_value_is_the_computed_one_on_the_published_page()
+    {
+        var result = await RenderPublicAsync(MatchReport(finished: true));
+
+        Assert.True(result.IsSuccess, string.Join("; ", result.Errors));
+        Assert.Contains("Goals in the match: 5", result.Value.Html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Typed by hand", result.Value.Html, StringComparison.Ordinal);
     }
 
     /// <summary>DynamicFields: the news kind, version 1, and no display of the tenant's own (the library's starters serve).</summary>

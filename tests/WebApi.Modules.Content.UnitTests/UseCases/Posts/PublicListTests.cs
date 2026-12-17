@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using soft.square.net.DynamicFields.Rendering;
 using soft.square.net.DynamicFields.Rendering.Catalog;
 using soft.square.net.DynamicFields.Rendering.Host;
+using soft.square.net.DynamicFields.Rendering.Logic;
 using soft.square.net.DynamicFields.Rendering.Model;
 using soft.square.net.WebApi.Contracts.Tenancy;
 using soft.square.net.WebApi.Modules.Content.Core.CategoryAggregate;
@@ -144,6 +145,50 @@ public class PublicListTests
         Assert.False(item.CanonicalElsewhere);
         Assert.False(item.NoIndex);
         Assert.Null(item.LeadImage);
+    }
+
+    // ---- Value rules (DynamicFields' docs/field-rules.md): a list shows what the post's page shows ----
+
+    /// <summary>The news kind with these rules on its summary, a city, and whether a summary is wanted.</summary>
+    private void SummaryRules(ValueRules rules)
+    {
+        var news = _catalog.Fields[(Kind, 1)];
+        _catalog.Fields[(Kind, 1)] = news with
+        {
+            Properties =
+            [
+                .. news.Properties.Select(p => p.Key == "description" ? p with { Rules = rules } : p),
+                new RenderProperty("city", "City", PropertyKind.Text),
+                new RenderProperty("withSummary", "With a summary", PropertyKind.Boolean)
+            ]
+        };
+    }
+
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(true, "The hall is open.")]
+    public async Task A_summary_is_listed_only_while_its_show_when_rule_holds(bool withSummary, string? listed)
+    {
+        SummaryRules(new ValueRules(VisibleWhen: new ValueCondition([new ValueTest("withSummary", TestOperator.Is, ["true"])])));
+        var post = Live(new { headline = "Museum", description = "The hall is open.", inLanguage = "en", withSummary });
+        _listings.Page = new ListingPage(1, [post.Id]);
+
+        var item = Assert.Single((await ListAsync(new ListPublicPostsQuery("en"))).Value.Items);
+
+        Assert.Equal("Museum", item.Title);
+        Assert.Equal(listed, item.Summary);
+    }
+
+    [Fact]
+    public async Task A_calculated_summary_is_listed_as_computed()
+    {
+        SummaryRules(new ValueRules(Formula: "concat(city, \" opens its museum.\")"));
+        var post = Live(new { headline = "Museum", description = "Typed by hand", inLanguage = "en", city = "Cairo" });
+        _listings.Page = new ListingPage(1, [post.Id]);
+
+        var item = Assert.Single((await ListAsync(new ListPublicPostsQuery("en"))).Value.Items);
+
+        Assert.Equal("Cairo opens its museum.", item.Summary);
     }
 
     [Fact]

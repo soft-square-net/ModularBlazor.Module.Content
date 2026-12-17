@@ -8,6 +8,7 @@ using soft.square.net.DynamicFields.Rendering;
 using soft.square.net.DynamicFields.Rendering.Catalog;
 using soft.square.net.DynamicFields.Rendering.Head;
 using soft.square.net.DynamicFields.Rendering.Host;
+using soft.square.net.DynamicFields.Rendering.Logic;
 using soft.square.net.DynamicFields.Rendering.Model;
 using soft.square.net.WebApi.Contracts.Indexing;
 using soft.square.net.WebApi.Contracts.Tenancy;
@@ -193,13 +194,16 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
         }
         // The lead image's alt left empty is Media's, pinned at publish (MD2).
         if (field is not null && PublishedAssetTexts.Fill(content.Content, field, culture) is { } filled) content = content with { Content = filled };
+        // The item's values as the post's page shows them (DynamicFields' value rules): what a show-when rule hides is not
+        // listed, and a calculated value is the computed one. The list display's render applies the rules itself.
+        var values = field is null ? content.Content : RenderLogic.Apply(content, new RenderCatalog().Add(field)).Content;
         string? Text(RenderProperty? p) =>
-            p is not null && content.Content.ValueKind == JsonValueKind.Object && content.Content.TryGetProperty(p.Key, out var v)
+            p is not null && values.ValueKind == JsonValueKind.Object && values.TryGetProperty(p.Key, out var v)
             && v.ValueKind == JsonValueKind.String && v.GetString()?.Trim() is { Length: > 0 } t ? t : null;
 
         var title = (field is null ? null : Text(SeoRoles.TitleOf(field))) ?? snapshot.Title;
         var summary = field is null ? null : Text(field.BySchema("description"));
-        var noindex = content.Content.ValueKind == JsonValueKind.Object && content.Content.TryGetProperty("noindex", out var n)
+        var noindex = values.ValueKind == JsonValueKind.Object && values.TryGetProperty("noindex", out var n)
                       && n.ValueKind == JsonValueKind.True;
         var canonical = field is null ? null : Text(field.Property("canonical"));
         var own = site + path;
