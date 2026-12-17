@@ -187,6 +187,8 @@
   "{0} (the post has as many as it takes)": "{0} (بلغ المنشور الحد الأقصى منه)",
   "Dynamic Fields answered {0}.": "ردت وحدة الحقول الديناميكية بالرمز {0}.",
   "Dynamic Fields could not say which values this field has, and saving without that could delete some. Try again. ({0})": "تعذّرت معرفة قيم هذا الحقل من وحدة الحقول الديناميكية، والحفظ دون ذلك قد يحذف بعضها. حاول مرة أخرى. ({0})",
+  "Dynamic Fields could not say which styles this field has, and saving without that could delete some. Try again. ({0})": "تعذّرت معرفة خيارات التنسيق في هذا الحقل من وحدة الحقول الديناميكية، والحفظ دون ذلك قد يحذف بعضها. حاول مرة أخرى. ({0})",
+  "Dynamic Fields answered without the field's styles.": "ردت وحدة الحقول الديناميكية دون خيارات التنسيق في الحقل.",
   "Heading": "عنوان فرعي",
   "Text": "نص",
   "Paragraph": "فقرة",

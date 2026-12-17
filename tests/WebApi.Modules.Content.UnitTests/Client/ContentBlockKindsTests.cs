@@ -27,6 +27,24 @@ public class ContentBlockKindsTests
     [Fact]
     public void AnAnswerWithoutAFieldIsNone() => BlockKinds.Read("{}").ShouldBeNull();
 
+    [Fact]
+    public void AFieldVersionGivesTheKeysOfItsStyles() =>
+        BlockKinds.Read("""
+            {"field":{"title":"Image","style":[
+              {"key":"width","label":"Width","values":["full","half"],"responsive":true,"default":"full","type":"Token"},
+              {"key":"tone","label":"Tone","values":["calm","urgent"]}]}}
+            """)!.StyleKeys.ShouldBe(["width", "tone"]);
+
+    [Fact]
+    public void AFieldWithoutStylesSaysSo() =>
+        BlockKinds.Read("""{"field":{"title":"Note","style":[]}}""")!.StyleKeys.ShouldNotBeNull().ShouldBeEmpty();
+
+    [Theory]
+    [InlineData("""{"field":{"title":"Note"}}""")]
+    [InlineData("""{"field":{"title":"Note","style":null}}""")]
+    public void AnAnswerWithoutAListOfStylesDoesNotSayWhichTheFieldHas(string json) =>
+        BlockKinds.Read(json)!.StyleKeys.ShouldBeNull();
+
     [Theory]
     [InlineData(2, 1, false)]
     [InlineData(2, 2, true)]
