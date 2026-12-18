@@ -79,14 +79,15 @@ public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider
         foreach (var (id, concept) in await NamesAsync<ConceptWire>(http, "Keywords", "api/keywords/concepts/lookup", needs.Keywords,
                      "&language=" + Uri.EscapeDataString(culture), c => (Id(c.Id), new RenderConcept(c.Name, Url: Page(o.KeywordUrlTemplate, c.Id, c.Slug, null))), ct))
             concepts[id] = concept;
-        // One map for both (the library's): a term never hides a concept of the same id.
+        // Terms apart from concepts: both modules number from 1, so one id can name a keyword and a term.
+        var terms = new Dictionary<string, RenderConcept>(StringComparer.Ordinal);
         foreach (var (id, term) in await TermsAsync(http, needs.Terms, culture, ct))
-            concepts.TryAdd(id, term);
+            terms[id] = term;
         var users = anonymous ? null : await UsersAsync(needs.Users, culture, ct);
         var authors = AuthorPages(needs.Authors, culture);
         var (embeds, providers) = await EmbedsAsync(http, needs.Embeds, ct);
-        return new RenderSources { Images = images, Files = files, Concepts = concepts, Users = users, Authors = authors, AssetOrigin = origin,
-            Embeds = embeds, EmbedProviders = providers };
+        return new RenderSources { Images = images, Files = files, Concepts = concepts, Terms = terms, Users = users, Authors = authors,
+            AssetOrigin = origin, Embeds = embeds, EmbedProviders = providers };
     }
 
     /// <summary>The most embeds whose oEmbed text one page asks DynamicFields for; the rest show the provider's name.</summary>
