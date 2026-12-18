@@ -2,6 +2,7 @@ using Carter;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using soft.square.net.WebApi.Modules.Content.Web.Extensions;
+using Authors = soft.square.net.WebApi.Modules.Content.Web.Authors;
 using Categories = soft.square.net.WebApi.Modules.Content.Web.Categories;
 using Contents = soft.square.net.WebApi.Modules.Content.Web.Contents;
 using Fields = soft.square.net.WebApi.Modules.Content.Web.Fields;
@@ -26,6 +27,10 @@ public sealed class ContentRoutes : ICarterModule
         Presses.Add.Map(content);
         Categories.List.Map(content);
         Categories.Add.Map(content);
+        Authors.List.Map(content);
+        Authors.Add.Map(content);
+        Authors.Change.Map(content);
+        Authors.ListPublic.Map(content);
         Posts.ListKinds.Map(content);
         Posts.SetKindUrlPattern.Map(content);
         Posts.MigratePostBodies.Map(content);

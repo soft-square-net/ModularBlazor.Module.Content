@@ -275,17 +275,7 @@ public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider
     /// A name as a slug, as Storage makes them for renditions: letters and digits of any script in lower case, single
     /// hyphens between words, at most 80 characters.
     /// </summary>
-    public static string Slug(string text)
-    {
-        var slug = new System.Text.StringBuilder();
-        foreach (var c in text.Normalize(System.Text.NormalizationForm.FormC))
-        {
-            if (char.IsLetterOrDigit(c)) slug.Append(char.ToLowerInvariant(c));
-            else if (slug.Length > 0 && slug[^1] != '-') slug.Append('-');
-            if (slug.Length >= 80) break;
-        }
-        return slug.ToString().Trim('-');
-    }
+    public static string Slug(string text) => soft.square.net.WebApi.Modules.Content.Core.AuthorAggregate.AuthorSlug.From(text);
 
     private static string Id(int id) => id.ToString(CultureInfo.InvariantCulture);
 

@@ -277,5 +277,14 @@
   "It was not found.": "لم يُعثر عليه.",
   "It changed meanwhile.": "تغيّر في أثناء ذلك.",
   "A service it needs is not available.": "خدمة يحتاجها غير متاحة.",
-  "Something went wrong on the server.": "حدث خطأ في الخادم."
+  "Something went wrong on the server.": "حدث خطأ في الخادم.",
+  "Give a name in at least one language, each language once; a name has at most 200 characters and a biography 2000.": "أدخل اسماً بلغة واحدة على الأقل، وكل لغة مرة واحدة؛ للاسم 200 حرف على الأكثر وللسيرة 2000.",
+  "A link has a label and an http or https address; at most 10 links.": "للرابط اسم وعنوان http أو https؛ 10 روابط على الأكثر.",
+  "The photo is an http or https address, or a path starting with /.": "الصورة عنوان http أو https، أو مسار يبدأ بـ /.",
+  "The member id is too long.": "معرّف العضو طويل جداً.",
+  "The address needs a letter or a digit.": "يحتاج العنوان إلى حرف أو رقم.",
+  "No author has this id.": "لا يوجد كاتب بهذا المعرّف.",
+  "Another author has the address '{0}'.": "كاتب آخر يستخدم العنوان «{0}».",
+  "This member has an author record already.": "لهذا العضو سجل كاتب بالفعل.",
+  "No author has this address.": "لا يوجد كاتب بهذا العنوان."
 }

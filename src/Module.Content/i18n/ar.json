@@ -492,5 +492,18 @@
   "Someone changed this content meanwhile; it is reloaded. Look at the style again.": "غيّر شخص ما هذا المحتوى في هذه الأثناء؛ أُعيد تحميله. راجع خيار التنسيق من جديد.",
   "Someone changed this post meanwhile; it is reloaded. Look at the style again.": "غيّر شخص ما هذا المنشور في هذه الأثناء؛ أُعيد تحميله. راجع خيار التنسيق من جديد.",
   "This style is not there any more.": "لم يعد خيار التنسيق هذا موجودًا.",
-  "The style is removed.": "أُزيل خيار التنسيق."
+  "The style is removed.": "أُزيل خيار التنسيق.",
+  "Authors": "الكُتّاب",
+  "An author record is what readers see, apart from the user's own profile. A guest writer can have one too. Readers see only published records.": "سجل الكاتب هو ما يراه القراء، وهو منفصل عن الملف الشخصي للمستخدم. ويمكن أن يكون للكاتب الضيف سجل أيضاً. لا يرى القراء إلا السجلات المنشورة.",
+  "No authors yet.": "لا يوجد كُتّاب بعد.",
+  "Hidden": "مخفي",
+  "New author": "كاتب جديد",
+  "Edit author": "تعديل الكاتب",
+  "Arabic biography": "السيرة بالعربية",
+  "English biography": "السيرة بالإنجليزية",
+  "Address (empty: from the name)": "العنوان (فارغ: من الاسم)",
+  "Photo address": "عنوان الصورة",
+  "Links, one per line: label | address": "الروابط، رابط في كل سطر: الاسم | العنوان",
+  "Published (readers can see it)": "منشور (يمكن للقراء رؤيته)",
+  "Author saved.": "تم حفظ الكاتب."
 }
