@@ -5346,6 +5346,21 @@
             "items": {
               "type": "string"
             }
+          },
+          "image": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "links": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/AuthorLink"
+            }
           }
         }
       },
