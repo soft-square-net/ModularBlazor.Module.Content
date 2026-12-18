@@ -52,6 +52,14 @@ public sealed class CreatePostHandler(IReadRepository<Category> categories, IRep
         var kind = await kinds.ForNewPostAsync(command.PostKind, ct);
         if (!kind.IsSuccess) return kind.As<PostDetail>();
 
+        var settings = (await store.PostKindSettingsAsync(ct)).FirstOrDefault(s => s.Kind == kind.Value.Key);
+        if (settings is not null && !settings.OfferedBy(category.PressId))
+            return Result<PostDetail>.Invalid(new ValidationError(nameof(command.PostKind),
+                Texts.T("The press of this category does not offer the content type '{0}'.", kind.Value.Key)));
+
+        if (command.Document is { } sent && KindMismatch.Of(sent, kind.Value.Key) is { } mismatch)
+            return Result<PostDetail>.Invalid(mismatch);
+
         // Without a document of its own, the post gets a root of its kind (the title as its headline; its text in the body
         // when the kind takes one, so it is rendered and checked like any other value, not kept beside the document).
         var given = command.Document;

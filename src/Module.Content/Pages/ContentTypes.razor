@@ -1,0 +1,220 @@
+@page "/contents/types"
+@using soft.square.net.ModularBlazor.Abstractions.Menus
+@using soft.square.net.Share.All
+@inherits ContentPageBase
+@inject IServiceProvider HostServices
+
+@*
+  Content types: every post kind with what it has and where each part is edited. The kinds are DynamicFields' published
+  root post fields (GET /api/content/kinds); the list page, the names and the presses are Content's own settings
+  (GET /api/content/kinds/settings, PUT /api/content/kinds/{kind}/settings; content.manage for the whole tenant). A link to
+  another module's page shows only while that module's menu entry does: not installed, or not for this user.
+*@
+
+<PageHeader Title="@L["Content types"]" />
+
+<div class="mud-container ct-page">
+  <a href="contents" class="mud-button-root mud-button-text mud-button-primary mud-button-small ct-back">@L["← Contents Management"]</a>
+
+  <header class="ct-header">
+    <div>
+      <p class="mud-typography mud-typography-body1 ct-muted">
+        @L["A content type is the kind of a post. Its fields are made in Dynamic Fields; here you set whether the site lists it, what it is called and which presses offer it. Changing these needs the content.manage permission for the whole tenant."]
+      </p>
+    </div>
+    <div class="ct-actions">
+      <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="LoadAsync" disabled="@Busy">@L["Refresh"]</button>
+      @if (Has("dynamicfields"))
+      {
+        <a href="dynamicfields/build" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium">@L["New content type"]</a>
+      }
+    </div>
+  </header>
+
+  @if (Error is not null)
+  {
+    <p class="mud-typography mud-typography-body2 ct-error" role="alert">@Error</p>
+  }
+  @if (KindsError is not null)
+  {
+    <p class="mud-typography mud-typography-body2 ct-error" role="alert">@L["The tenant's post kinds could not be read. ({0})", KindsError]</p>
+  }
+  else if (_loaded && _types.Count == 0)
+  {
+    <p class="mud-typography mud-typography-body2 ct-muted" role="status">@L["No post kind is published yet: publish a root post field in Dynamic Fields first."]</p>
+  }
+
+  @foreach (var type in _types)
+  {
+    var key = type.Key;
+    var draft = type.Draft;
+    var id = "ct-type-" + key.Replace('.', '-');
+    <section class="mud-paper mud-elevation-1 ct-card ct-type" id="@id">
+      <div class="ct-card-head">
+        <h2 class="mud-typography mud-typography-h6">@TypeName(type) <span class="ct-muted ct-kind-key" dir="ltr">@key</span></h2>
+        @if (type.Kind is null)
+        {
+          <span class="ct-chip">@L["Not published"]</span>
+        }
+      </div>
+
+      <ul class="ct-type-facets">
+        @if (type.Kind is { } kind)
+        {
+          <li class="ct-facet-fields">
+            @L["Fields: version {0}", kind.Version]
+            @if (Has("dynamicfields"))
+            {
+              <a href="@($"dynamicfields/build?key={Uri.EscapeDataString(key)}")">@L["Edit the fields"]</a>
+            }
+          </li>
+          <li class="ct-facet-address">
+            @L["Address"]: <bdi dir="ltr"><code>@kind.UrlExample</code></bdi>
+            <a href="contents/kinds">@L["Post kinds & addresses"]</a>
+          </li>
+        }
+        @if (Has("newsroom/admin/workflows"))
+        {
+          <li class="ct-facet-workflow"><a href="newsroom/admin/workflows">@L["Post workflows"]</a></li>
+        }
+        @if (Has("contentdesigner"))
+        {
+          <li class="ct-facet-design"><a href="contentdesigner">@L["Design templates"]</a></li>
+        }
+        @if (Has("seo/policy"))
+        {
+          <li class="ct-facet-seo"><a href="seo/policy">@L["SEO policy"]</a></li>
+        }
+      </ul>
+
+      <form class="ct-form" @onsubmit="() => SaveAsync(type)" @onsubmit:preventDefault>
+        <label class="ct-check">
+          <input type="checkbox" class="ct-list-page" checked="@draft.ListPage" @onchange="e => draft.ListPage = e.Value is true" />
+          @L["The site has a list page of this type"]
+          @if ((type.Kind?.UrlPrefix ?? type.Saved?.UrlPrefix) is { Length: > 0 } prefix)
+          {
+            <bdi dir="ltr"><code>/{language}/@prefix</code></bdi>
+          }
+        </label>
+        <div class="ct-grid">
+          <div class="mud-input-control">
+            <label class="mud-input-label" for="@($"{id}-ar")">@L["Arabic name"]</label>
+            <div class="mud-input-wrapper">
+              <input id="@($"{id}-ar")" class="mud-input-slot" dir="rtl" lang="ar" maxlength="100" value="@draft.NameAr"
+                     @oninput="e => draft.NameAr = e.Value?.ToString() ?? string.Empty" />
+            </div>
+          </div>
+          <div class="mud-input-control">
+            <label class="mud-input-label" for="@($"{id}-en")">@L["English name"]</label>
+            <div class="mud-input-wrapper">
+              <input id="@($"{id}-en")" class="mud-input-slot" dir="ltr" lang="en" maxlength="100" value="@draft.NameEn"
+                     @oninput="e => draft.NameEn = e.Value?.ToString() ?? string.Empty" />
+            </div>
+          </div>
+        </div>
+        @if (_presses.Count > 0)
+        {
+          <fieldset class="ct-type-presses">
+            <legend class="mud-input-label">@L["Presses that offer it (none checked: every press)"]</legend>
+            @foreach (var press in _presses)
+            {
+              <label class="ct-check">
+                <input type="checkbox" data-press="@press.Id" checked="@draft.Presses.Contains(press.Id)"
+                       @onchange="e => draft.Choose(press.Id, e.Value is true)" />
+                @press.Name
+              </label>
+            }
+          </fieldset>
+        }
+        <div class="ct-actions">
+          <button type="submit" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" disabled="@Busy">@L["Save"]</button>
+        </div>
+      </form>
+    </section>
+  }
+</div>
+
+@code {
+  private sealed class TypeDraft
+  {
+    public bool ListPage { get; set; }
+    public string NameAr { get; set; } = "";
+    public string NameEn { get; set; } = "";
+    public HashSet<string> Presses { get; } = new(StringComparer.Ordinal);
+
+    public void Choose(string press, bool offered)
+    {
+      if (offered) Presses.Add(press);
+      else Presses.Remove(press);
+    }
+  }
+
+  private sealed record ContentType(string Key, PostKindInfo? Kind, PostKindSettingsDto? Saved, TypeDraft Draft);
+
+  private List<ContentType> _types = [];
+  private List<PressDto> _presses = [];
+  private bool _loaded;
+
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (firstRender) await LoadAsync();
+  }
+
+  private async Task LoadAsync()
+  {
+    await RunAsync(async () =>
+    {
+      await LoadKindsAsync();
+      var client = Content;
+      var saved = (await client.ListPostKindSettingsAsync()).ToDictionary(s => s.Kind, StringComparer.Ordinal);
+      _presses = (await client.ListPressesAsync()).ToList();
+      var keys = (Kinds?.Select(k => k.Key) ?? []).Concat(saved.Keys.Order(StringComparer.Ordinal)).Distinct(StringComparer.Ordinal);
+      _types = [.. keys.Select(key => Type(key, Kinds?.FirstOrDefault(k => k.Key == key), saved.GetValueOrDefault(key)))];
+      _loaded = true;
+    });
+  }
+
+  private static ContentType Type(string key, PostKindInfo? kind, PostKindSettingsDto? saved)
+  {
+    var draft = new TypeDraft { ListPage = saved?.ListPage == true };
+    if (saved is not null)
+    {
+      draft.NameAr = saved.Names.TryGetValue("ar", out var ar) ? ar : "";
+      draft.NameEn = saved.Names.TryGetValue("en", out var en) ? en : "";
+      draft.Presses.UnionWith(saved.PressIds);
+    }
+    return new ContentType(key, kind, saved, draft);
+  }
+
+  /// <summary>The name set for the UI language, else the kind's name as the other pages show it.</summary>
+  private string TypeName(ContentType type) =>
+    type.Saved?.Names.TryGetValue(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, out var name) == true
+      ? name
+      : KindName(type.Key);
+
+  private async Task SaveAsync(ContentType type)
+  {
+    var draft = type.Draft;
+    // Names in other languages (set through the API) stay.
+    var names = type.Saved?.Names.ToDictionary(n => n.Key, n => n.Value) ?? [];
+    names["ar"] = draft.NameAr.Trim();
+    names["en"] = draft.NameEn.Trim();
+    await RunAsync(async () =>
+    {
+      await Content.SetPostKindSettingsAsync(type.Key, new KindSettings
+      {
+        ListPage = draft.ListPage,
+        Names = names.Where(n => n.Value.Length > 0).ToDictionary(n => n.Key, n => n.Value),
+        PressIds = draft.Presses.Order(StringComparer.Ordinal).ToList(),
+      });
+      await MudTail.ToastAsync(L["The content type {0} is saved.", TypeName(type)], "success");
+    }, then: LoadAsync);
+  }
+
+  /// <summary>Whether a menu entry leads to this page: its module is installed and the user may use it.</summary>
+  private bool Has(string href) =>
+    HostServices.GetService(typeof(IMenuService)) is IMenuService menus && MenuZones.All.Any(zone => Leads(menus.Zone(zone), href));
+
+  private static bool Leads(IReadOnlyList<MenuNode> nodes, string href) =>
+    nodes.Any(n => n.Item.Href?.Trim('/') == href || Leads(n.Children, href));
+}

@@ -19,11 +19,12 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.Lists;
 /// its title a heading at <paramref name="HeadingLevel"/>, through the display's tree for <paramref name="Device"/>
 /// (<c>mobile</c>, <c>tablet</c>, <c>desktop</c>, <c>amp</c>; empty: the default tree; <c>amp</c> writes AMP elements
 /// when the tenant has AMP on). With <paramref name="Post"/> (a public id) the list is that one post, when it is live in
-/// the language, and else empty: a page that shows one post as a card. Anonymous: only published data.
+/// the language, and else empty: a page that shows one post as a card. With <paramref name="Kind"/> (a root field key) only
+/// the posts of that kind. Anonymous: only published data.
 /// </summary>
 public sealed record ListPublicPostsQuery(string Language, int Page = 1, int PageSize = ListPublicPostsQuery.DefaultPageSize,
     string? Term = null, string? Concept = null, string? Display = null, int HeadingLevel = ListPublicPostsQuery.DefaultHeadingLevel,
-    string? Device = null, string? Post = null, string? Author = null)
+    string? Device = null, string? Post = null, string? Author = null, string? Kind = null)
     : IQuery<Result<PublicList>>
 {
     public const int DefaultPageSize = 20;
@@ -116,6 +117,10 @@ public sealed class ListPublicPostsHandler(IPostListings listings, IReadReposito
         var device = read.Value.Device;
         if (!string.IsNullOrWhiteSpace(query.Post) && (!string.IsNullOrWhiteSpace(query.Term) || !string.IsNullOrWhiteSpace(query.Concept)))
             return Result<PublicList>.Invalid(new ValidationError(nameof(query.Post), Texts.T("Ask for one post, or for a term's or concept's list.")));
+        var kind = string.IsNullOrWhiteSpace(query.Kind) ? null : PostKinds.Normalize(query.Kind);
+        if (kind is not null && !PostKinds.IsKey(kind))
+            return Result<PublicList>.Invalid(new ValidationError(nameof(query.Kind),
+                Texts.T("'{0}' is not a post kind: a DynamicFields root post field key such as {1}.", query.Kind, PostKinds.Article)));
         language = SitePaths.Segment(language);
         var amp = await rendering.ListAmpAsync(device, ct);
 
@@ -168,7 +173,7 @@ public sealed class ListPublicPostsHandler(IPostListings listings, IReadReposito
         {
             // One post, as the lists would hold it: live under a prefix, and in this language.
             var one = (await reader.ListAsync(new PublishedPostByPublicIdSpec(query.Post.Trim()), ct)).FirstOrDefault();
-            var listed = one is { PublishedUrlPrefix: not null } && PostListingWriter.Languages(one).Contains(language, StringComparer.Ordinal);
+            var listed = one is { PublishedUrlPrefix: not null } && (kind is null || one.PostKind == kind) && PostListingWriter.Languages(one).Contains(language, StringComparer.Ordinal);
             posts = listed ? new() { [one!.Id] = one } : [];
             page = new ListingPage(posts.Count, query.Page == 1 ? [.. posts.Keys] : []);
         }
@@ -176,7 +181,7 @@ public sealed class ListPublicPostsHandler(IPostListings listings, IReadReposito
         {
             if (concept is not null) await concepts.IndexAsync(ct);
             if (authorKeys is not null) await bylines.IndexAsync(ct);
-            var filter = new ListingFilter(language, term is null ? null : int.Parse(term.Id, CultureInfo.InvariantCulture), concept?.Id, authorKeys);
+            var filter = new ListingFilter(language, term is null ? null : int.Parse(term.Id, CultureInfo.InvariantCulture), concept?.Id, authorKeys, kind);
             var skip = (long)(query.Page - 1) * query.PageSize;
             page = await listings.PageAsync(filter, (int)Math.Min(skip, int.MaxValue), query.PageSize, ct);
             posts = page.PostIds.Count == 0 ? [] : (await reader.ListAsync(new ListedPostsSpec(page.PostIds), ct)).ToDictionary(p => p.Id);

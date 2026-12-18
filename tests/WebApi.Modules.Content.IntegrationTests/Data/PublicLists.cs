@@ -196,6 +196,33 @@ public sealed class PublicLists : IDisposable
     }
 
     [Fact]
+    public async Task AKindsListHasItsPostsOnlyAndTheTypesSettingsAreKeptPerTenant()
+    {
+        await SeedAsync();
+        var budget = await LiveAsync("Budget"); // an article
+        var vote = await LiveAsync("Vote");
+
+        (await PageAsync(new ListingFilter("en", PostKind: PostKinds.Article))).PostIds.ShouldBe([vote, budget]);
+        (await PageAsync(new ListingFilter("en", PostKind: PostKinds.News))).Total.ShouldBe(0);
+
+        await using (var context = _database.For("acme"))
+        {
+            var row = PostKindSettings.Create(PostKinds.News);
+            row.Set(true, new Dictionary<string, string> { ["ar"] = "أخبار" }, "news", ["daily"], "admin", Now);
+            var store = new ContentStore(context);
+            store.Add(row);
+            await store.SaveChangesAsync(Ct);
+        }
+        await using (var context = _database.For("acme"))
+        {
+            var row = (await new ContentStore(context).PostKindSettingsAsync(Ct)).ShouldHaveSingleItem();
+            (row.ListPage, row.UrlPrefix, row.Names["ar"], row.PressIds.Single()).ShouldBe((true, "news", "أخبار", "daily"));
+        }
+        await using (var other = _database.For("globex"))
+            (await new ContentStore(other).PostKindSettingsAsync(Ct)).ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task EachTenantListsItsOwnPosts()
     {
         await SeedAsync();

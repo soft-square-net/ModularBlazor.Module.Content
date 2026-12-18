@@ -179,6 +179,11 @@ public sealed class ContentStore(ContentDbContext db) : IContentStore
     public async Task<IReadOnlyList<PostKindUrl>> PostKindUrlsAsync(CancellationToken ct) =>
         await db.PostKindUrls.OrderBy(r => r.Kind).ToListAsync(ct);
 
+    public async Task<IReadOnlyList<PostKindSettings>> PostKindSettingsAsync(CancellationToken ct) =>
+        await db.PostKindSettings.OrderBy(r => r.Kind).ToListAsync(ct);
+
+    public void Add(PostKindSettings row) => db.PostKindSettings.Add(row);
+
     public void Add(PostKindUrl row) => db.PostKindUrls.Add(row);
 
     public void Remove(PostKindUrl row) => db.PostKindUrls.Remove(row);

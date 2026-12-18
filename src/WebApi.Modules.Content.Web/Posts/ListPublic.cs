@@ -10,7 +10,7 @@ namespace soft.square.net.WebApi.Modules.Content.Web.Posts;
 /// <c>?device=</c> (<c>mobile</c>, <c>tablet</c>, <c>desktop</c>, <c>amp</c>). <c>?post={publicId}</c> lists that one post.
 /// See <see cref="ListPublicPostsQuery"/>.
 /// <list type="bullet">
-/// <item><c>GET /public/lists/{language}</c>: every post.</item>
+/// <item><c>GET /public/lists/{language}</c>: every post; with <c>?kind={key}</c> those of one post kind.</item>
 /// <item><c>GET /public/lists/{language}/terms/{term}</c>: those filed under a section term (a Taxonomies id or slug), with
 /// the term's name, slug and description.</item>
 /// <item><c>GET /public/lists/{language}/concepts/{concept}</c>: those naming a Keywords concept (id or slug), with the
@@ -41,8 +41,8 @@ public sealed class ListPublic : IEndpoint
     }
 
     private static async Task<Results<Ok<PublicList>, ProblemHttpResult>> AllAsync(string language, int? page, int? pageSize,
-        string? display, int? heading, string? device, string? post, ISender sender, CancellationToken ct) =>
-        (await sender.Send(Query(language, page, pageSize, display, heading, device) with { Post = post }, ct)).ToOkResult();
+        string? display, int? heading, string? device, string? post, string? kind, ISender sender, CancellationToken ct) =>
+        (await sender.Send(Query(language, page, pageSize, display, heading, device) with { Post = post, Kind = kind }, ct)).ToOkResult();
 
     private static async Task<Results<Ok<PublicList>, ProblemHttpResult>> TermAsync(string language, string term, int? page, int? pageSize,
         string? display, int? heading, string? device, ISender sender, CancellationToken ct) =>

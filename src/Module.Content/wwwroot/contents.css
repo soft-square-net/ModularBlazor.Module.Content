@@ -130,3 +130,7 @@
 .ct-migration-problems h4 { margin: 8px 0 4px; }
 .ct-migration-problems ul { margin: 0; padding-inline-start: 20px; }
 .ct-migration-problems li { overflow-wrap: anywhere; }
+
+/* Content types */
+.ct-type-facets { list-style: none; margin: 8px 0 16px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 24px; }
+.ct-type-presses { border: 0; padding: 0; margin: 8px 0; display: flex; flex-wrap: wrap; gap: 6px 16px; }

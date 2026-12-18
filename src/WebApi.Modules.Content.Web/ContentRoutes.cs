@@ -33,6 +33,9 @@ public sealed class ContentRoutes : ICarterModule
         Authors.ListPublic.Map(content);
         Posts.ListKinds.Map(content);
         Posts.SetKindUrlPattern.Map(content);
+        Posts.ListKindSettings.Map(content);
+        Posts.SetKindSettings.Map(content);
+        Posts.ListPublicKinds.Map(content);
         Posts.MigratePostBodies.Map(content);
         Posts.RevertPostBodies.Map(content);
         Fields.ListFieldMigrations.Map(content);

@@ -14,6 +14,7 @@
 (انظر [docs/revisions.ar.md](docs/revisions.ar.md)).
 
 هذا الملف ملخص عربي. المرجع التقني الكامل (التخطيط، وواجهة البرمجة، والأحداث، والترحيلات) هو [README.md](README.md).
+كل نوع منشور هو **نوع محتوى** له صفحة قائمة وأسماء وصحف: انظر [docs/content-types.ar.md](docs/content-types.ar.md).
 
 ## البناء والتشغيل
 

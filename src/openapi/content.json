@@ -354,6 +354,95 @@
         }
       }
     },
+    "/api/content/kinds/settings": {
+      "get": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "The content type settings of post kinds: list page, names, presses.",
+        "operationId": "Content_ListPostKindSettings",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PostKindSettingsDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content/kinds/{kind}/settings": {
+      "put": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Set a post kind's list page, names by language and presses (none: every press).",
+        "operationId": "Content_SetPostKindSettings",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KindSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostKindSettingsDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content/public/kinds": {
+      "get": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "The post kinds with a list page: key, URL prefix and names.",
+        "operationId": "Content_ListPublicPostKinds",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PublicPostKind"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/content/body-migration": {
       "post": {
         "tags": [
@@ -824,6 +913,13 @@
           },
           {
             "name": "post",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
             "in": "query",
             "schema": {
               "type": "string"
@@ -5240,6 +5336,37 @@
           }
         }
       },
+      "KindSettings": {
+        "required": [
+          "listPage",
+          "names",
+          "pressIds"
+        ],
+        "type": "object",
+        "properties": {
+          "listPage": {
+            "type": "boolean"
+          },
+          "names": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "pressIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "KindUrlPatternSetting": {
         "required": [
           "urlPattern"
@@ -6492,6 +6619,48 @@
           }
         }
       },
+      "PostKindSettingsDto": {
+        "required": [
+          "kind",
+          "listPage",
+          "names",
+          "urlPrefix",
+          "pressIds",
+          "updatedBy",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "listPage": {
+            "type": "boolean"
+          },
+          "names": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "urlPrefix": {
+            "type": "string"
+          },
+          "pressIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "updatedBy": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "PostKindUrlPatternDto": {
         "required": [
           "kind",
@@ -7202,6 +7371,28 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "PublicPostKind": {
+        "required": [
+          "key",
+          "urlPrefix",
+          "names"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "urlPrefix": {
+            "type": "string"
+          },
+          "names": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
           }
         }
       },
