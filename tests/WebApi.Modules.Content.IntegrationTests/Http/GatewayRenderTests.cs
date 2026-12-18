@@ -65,10 +65,77 @@ public sealed class GatewayRenderTests
         _gateway.Requests.ShouldContain(r => r.Path == "/api/keywords/concepts/lookup?ids=5&language=ar");
         sources.Images!["file-1"].Width.ShouldBe(1920);
         sources.Image("file-1")!.Path.ShouldBe("https://api.example.com/api/storage/public/acme/file-1");
-        // A term never hides the keyword of the same id; the keyword's page comes from the template.
+        // The keyword's page comes from the template.
         sources.Concepts!["5"].ShouldBe(new DynamicFields.Rendering.Host.RenderConcept("Cairo", Url: "https://news.example.com/en/tags/cairo"));
-        sources.Concepts["9"].Name.ShouldBe("Culture");
+        sources.Terms!["9"].Name.ShouldBe("Culture");
         sources.Users!["u-1"].Name.ShouldBe("Mona Editor");
+    }
+
+    [Fact]
+    public async Task AKeywordAndATermOfTheSameNumberEachKeepTheirOwnName()
+    {
+        // Keywords and Taxonomies both number from 1: here keyword 5 is Cairo and term 5 is Politics.
+        var sources = await Lookups(Gateway("Bearer editor")).SourcesAsync(Needs(), "en", anonymous: false, Ct);
+
+        sources.Concept("5")!.Name.ShouldBe("Cairo");
+        sources.Term("5")!.Name.ShouldBe("Politics");
+    }
+
+    [Fact]
+    public async Task APageInAnotherLanguageNamesATermByItsConceptsNameInThatLanguage()
+    {
+        _gateway.Terms = """
+            [{ "id": 11, "schemeKey": "sections", "name": "Sport", "slug": "sport", "conceptId": 21, "language": "en" },
+             { "id": 12, "schemeKey": "sections", "name": "Economy", "slug": "economy", "conceptId": 22, "language": "en" },
+             { "id": 13, "schemeKey": "sections", "name": "Weather", "slug": "weather", "language": "en" },
+             { "id": 14, "schemeKey": "sections", "name": "Old", "slug": "old", "conceptId": 23 }]
+            """;
+        // 21 has an Arabic name, 22 only an English one (its name in the asked language falls back to it).
+        _gateway.Concepts = """
+            [{ "id": 21, "slug": "sport", "name": "رياضة", "languages": ["en", "ar"] },
+             { "id": 22, "slug": "economics", "name": "Economics", "languages": ["en"] }]
+            """;
+        var needs = new RenderLookupNeeds(new HashSet<string>(), new HashSet<string>(), new HashSet<string> { "11", "12", "13", "14" }, new HashSet<string>());
+
+        var sources = await Lookups(Gateway("Bearer editor")).SourcesAsync(needs, "ar-EG", anonymous: false, Ct);
+
+        sources.Terms!["11"].Name.ShouldBe("رياضة");
+        sources.Terms["12"].Name.ShouldBe("Economy");
+        sources.Terms["13"].Name.ShouldBe("Weather");
+        sources.Terms["14"].Name.ShouldBe("Old"); // no language known: the term's own name
+        var asked = _gateway.Requests.Where(r => r.Path.StartsWith("/api/keywords/", StringComparison.Ordinal)).ShouldHaveSingleItem();
+        asked.Path.ShouldBe("/api/keywords/concepts/lookup?ids=21&ids=22&language=ar-EG");
+
+        _gateway.Requests.Clear();
+        sources = await Lookups(Gateway("Bearer editor")).SourcesAsync(needs, "en", anonymous: false, Ct);
+
+        sources.Terms!["11"].Name.ShouldBe("Sport");
+        _gateway.Requests.ShouldNotContain(r => r.Path.StartsWith("/api/keywords/", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AnImageCarriesStoragesWidthAndHeight()
+    {
+        var sources = await Lookups(Gateway("Bearer editor")).SourcesAsync(Needs(), "en", anonymous: false, Ct);
+
+        var image = sources.Images!["file-1"];
+        (image.Width, image.Height).ShouldBe((1920, 1080));
+    }
+
+    [Theory]
+    [InlineData("boom-5xx")]
+    [InlineData("boom-throw")]
+    public async Task AFileWhoseImageInformationFailsIsStillPassedWithoutSizes(string failing)
+    {
+        var needs = new RenderLookupNeeds(new HashSet<string> { failing, "file-1" }, new HashSet<string>(), new HashSet<string>(), new HashSet<string>());
+
+        var sources = await Lookups(Gateway("Bearer editor")).SourcesAsync(needs, "en", anonymous: false, Ct);
+
+        var file = sources.Files![failing];
+        file.Url.ShouldBe($"/api/storage/public/acme/{failing}/file");
+        file.Width.ShouldBeNull();
+        file.Height.ShouldBeNull();
+        sources.Images!.ShouldContainKey("file-1"); // the failure does not stop the files after it
     }
 
     [Fact]
@@ -108,6 +175,21 @@ public sealed class GatewayRenderTests
         displays.ShouldHaveSingleItem().FieldFound.ShouldBeTrue();
         _gateway.Requests.ShouldContain(r => r.Path == "/api/dynamicfields/fields/post.render-test/versions/3");
         _gateway.Requests.ShouldContain(r => r.Path == "/api/dynamicfields/displays/resolve");
+    }
+
+    [Fact]
+    public async Task ThePublicPostsValueRulesAreReadWithTheServiceClientWhoeverAsks()
+    {
+        _options.Render.ServiceAuthority = "http://identity:5090";
+        _options.Render.ServiceClientId = "content-render";
+        _options.Render.ServiceClientSecret = "secret";
+
+        var field = await new GatewayPublishedFields(Gateway("Bearer reader")).FieldAsync("post.rules-test", 2, Ct);
+
+        field.ShouldNotBeNull().Key.ShouldBe("post.rules-test");
+        var asked = _gateway.Requests.Single(r => r.Path == "/api/dynamicfields/fields/post.rules-test/versions/2");
+        asked.Authorization.ShouldBe("Bearer service-token");
+        asked.Tenant.ShouldBe("acme");
     }
 
     [Fact]
@@ -196,11 +278,20 @@ public sealed class GatewayRenderTests
 
         public List<Seen> Requests { get; } = [];
 
+        public string Concepts { get; set; } = """[{ "id": 5, "slug": "cairo", "name": "Cairo" }]""";
+        public string Terms { get; set; } =
+            """[{ "id": 5, "schemeKey": "sections", "name": "Politics", "slug": "politics" }, { "id": 9, "schemeKey": "sections", "name": "Culture", "slug": "culture" }]""";
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var path = request.RequestUri!.PathAndQuery;
             Requests.Add(new Seen(path, request.Headers.Authorization?.ToString(),
                 request.Headers.TryGetValues(TenancyNames.Header, out var t) ? t.Single() : null));
+            if (path.StartsWith("/api/storage/items/boom-", StringComparison.Ordinal) && path.EndsWith("/image", StringComparison.Ordinal))
+            {
+                if (path.Contains("boom-throw", StringComparison.Ordinal)) throw new HttpRequestException("connection refused");
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+            }
             var json = path switch
             {
                 "/connect/token" => """{ "access_token": "service-token", "expires_in": 3600 }""",
@@ -209,11 +300,12 @@ public sealed class GatewayRenderTests
                 "/api/storage/items/bad-1" => """{ "item": { "name": "evil.exe", "contentType": "application/octet-stream", "scan": "Infected" }, "path": [], "versions": [] }""",
                 _ when path.StartsWith("/api/storage/", StringComparison.Ordinal) =>
                     """{ "fileId": "file-1", "width": 1920, "height": 1080, "version": "3", "slug": "museum", "formats": ["webp","jpg"], "path": "/api/storage/public/acme/file-1", "crops": [] }""",
-                _ when path.StartsWith("/api/keywords/concepts/lookup", StringComparison.Ordinal) => """[{ "id": 5, "slug": "cairo", "name": "Cairo" }]""",
-                _ when path.StartsWith("/api/taxonomies/terms/lookup", StringComparison.Ordinal) =>
-                    """[{ "id": 5, "schemeKey": "sections", "name": "Politics", "slug": "politics" }, { "id": 9, "schemeKey": "sections", "name": "Culture", "slug": "culture" }]""",
+                _ when path.StartsWith("/api/keywords/concepts/lookup", StringComparison.Ordinal) => Concepts,
+                _ when path.StartsWith("/api/taxonomies/terms/lookup", StringComparison.Ordinal) => Terms,
                 "/api/dynamicfields/fields/post.render-test/versions/3" =>
                     """{ "field": { "key": "post.render-test", "version": 3, "title": "News", "schemaType": "NewsArticle", "properties": [] } }""",
+                "/api/dynamicfields/fields/post.rules-test/versions/2" =>
+                    """{ "field": { "key": "post.rules-test", "version": 2, "title": "News", "schemaType": "NewsArticle", "properties": [] } }""",
                 "/api/dynamicfields/embeds/settings" =>
                     """{ "providers": [{ "key": "x", "name": "X", "allowed": false }, { "key": "youtube", "name": "YouTube", "allowed": true }], "iframeHosts": [] }""",
                 _ when path.StartsWith("/api/dynamicfields/embeds/preview?url=https%3A%2F%2Fyoutu.be", StringComparison.Ordinal) =>

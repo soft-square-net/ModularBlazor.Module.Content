@@ -109,8 +109,9 @@ if (mode == "dev")
     var fields = Path.GetFullPath(builder.Configuration["Playground:DynamicFields"] ?? Path.Combine(Metadata("RepoRoot"), "..", "Module.DynamicFields"));
     var fieldsWeb = Path.Combine(fields, "src", "WebApi.Modules.DynamicFields.Web", "bin", "Debug", "net10.0");
     var fieldsApiClient = Path.Combine(fields, "src", "WebApi.Modules.DynamicFields.Client", "bin", "Debug", "net10.0", "soft.square.net.WebApi.Modules.DynamicFields.Client.dll");
-    var fieldsUi = Path.Combine(fields, "src", "Module.DynamicFields", "bin", "Debug", "net10.0", "soft.square.net.Module.DynamicFields.dll");
-    if (File.Exists(Path.Combine(fieldsWeb, "soft.square.net.WebApi.Modules.DynamicFields.Web.dll")) && File.Exists(fieldsApiClient) && File.Exists(fieldsUi))
+    // The folder, not the UI's dll alone: it holds the libraries the UI needs too (DynamicFields.Rendering).
+    var fieldsUi = Path.Combine(fields, "src", "Module.DynamicFields", "bin", "Debug", "net10.0", "client-module");
+    if (File.Exists(Path.Combine(fieldsWeb, "soft.square.net.WebApi.Modules.DynamicFields.Web.dll")) && File.Exists(fieldsApiClient) && File.Exists(Path.Combine(fieldsUi, "soft.square.net.Module.DynamicFields.dll")))
     {
         Console.WriteLine($"DynamicFields: loading the module built in {fields}.");
         webApi.WithEnvironment("Modules__Local__dynamicfields", fieldsWeb + Path.DirectorySeparatorChar)

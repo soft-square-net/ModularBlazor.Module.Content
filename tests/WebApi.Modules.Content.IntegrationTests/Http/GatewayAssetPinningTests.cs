@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using soft.square.net.DynamicFields.Rendering.Logic;
 using soft.square.net.WebApi.Contracts.Tenancy;
 using soft.square.net.WebApi.Modules.Content.Infrastructure.Http;
 using soft.square.net.WebApi.Modules.Content.UseCases;
@@ -53,6 +54,18 @@ public sealed class GatewayAssetPinningTests
         field.SchemaType.ShouldBe("ImageObject");
         field.Values.Single(v => v.Key == "image").IsAsset.ShouldBeTrue();
         field.Values.Single(v => v.Key == "alt").ShouldBe(new UseCases.Contents.AssetFieldValue("alt", false, true, false, true, "description", "Alternative text"));
+    }
+
+    [Fact]
+    public async Task AFieldsValueRulesAreReadToo()
+    {
+        var field = await Ports().FieldAsync("post.photo", 1, Ct);
+
+        var rules = field!.Rules.ShouldNotBeNull();
+        field.Values.Single(v => v.Key == "imageAlt").Required.ShouldBeFalse();
+        ValueLogic.Evaluate(rules, JsonDocument.Parse($$"""{ "image": "{{File}}" }""").RootElement).IsRequired("imageAlt").ShouldBeTrue();
+        ValueLogic.Evaluate(rules, JsonDocument.Parse("{}").RootElement).IsRequired("imageAlt").ShouldBeFalse();
+        (await Ports().FieldAsync("block.image", 2, Ct))!.Rules.ShouldBeNull();
     }
 
     [Fact]
@@ -122,6 +135,12 @@ public sealed class GatewayAssetPinningTests
                       { "key": "image", "label": "Image", "kind": "Asset", "required": true, "schemaProperty": "contentUrl" },
                       { "key": "alt", "label": "Alternative text", "kind": "Text", "required": true, "schemaProperty": "description" },
                       { "key": "caption", "label": "Caption", "kind": "Text", "schemaProperty": "caption" } ] } }
+                    """,
+                "/api/dynamicfields/fields/post.photo/versions/1" => """
+                    { "field": { "key": "post.photo", "version": 1, "title": "Photo report", "schemaType": "NewsArticle", "properties": [
+                      { "key": "image", "label": "Image", "kind": "Asset" },
+                      { "key": "imageAlt", "label": "Alternative text", "kind": "Text",
+                        "rules": { "requiredWhen": { "tests": [ { "key": "image", "op": "isSet" } ] } } } ] } }
                     """,
                 $"/api/storage/items/{File}" => """{ "item": { "name": "platform.jpg", "currentVersion": 3 }, "path": [], "versions": [] }""",
                 "/api/media/files" => $$"""[{ "fileId": "{{File}}", "texts": [{ "language": "en", "altText": "A crowded platform", "caption": "" }] }]""",

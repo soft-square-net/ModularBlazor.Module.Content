@@ -3,6 +3,8 @@ using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
+using soft.square.net.DynamicFields.Rendering.Logic;
+using soft.square.net.DynamicFields.Rendering.Model;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 
 namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Http;
@@ -43,7 +45,8 @@ public sealed class GatewayAssetPinning(RenderGateway gateway, ILogger<GatewayAs
             if (at.ValueKind != JsonValueKind.Object || at.Deserialize<FieldWire>(Json) is not { } wire) return null;
             var field = new AssetField(wire.SchemaType ?? "", [.. (wire.Properties ?? []).Where(p => p.Key is { Length: > 0 }).Select(p =>
                 new AssetFieldValue(p.Key!, Is(p.Kind, "Asset"), Is(p.Kind, "Text") || Is(p.Kind, "RichText"), p.Multiple == true,
-                    p.Required == true, p.SchemaProperty, p.Label))]);
+                    p.Required == true, p.SchemaProperty, p.Label))])
+            { Rules = RulesOf(at) };
             Fields[(tenant, key, version)] = field;
             return field;
         }
@@ -166,6 +169,17 @@ public sealed class GatewayAssetPinning(RenderGateway gateway, ILogger<GatewayAs
         {
             return null;
         }
+    }
+
+    /// <summary>The field's values as its value rules read them; null when it has no rules, or they cannot be read.</summary>
+    private static IReadOnlyList<LogicValue>? RulesOf(JsonElement field)
+    {
+        try
+        {
+            var values = field.Deserialize<RenderField>(RenderJson.Options) is { Properties: not null } read ? RenderLogic.ValuesOf(read) : null;
+            return values is not null && ValueLogic.HasRules(values) ? values : null;
+        }
+        catch (JsonException) { return null; } // the static "required" still applies
     }
 
     private static bool Is(string? kind, string name) => string.Equals(kind, name, StringComparison.OrdinalIgnoreCase);

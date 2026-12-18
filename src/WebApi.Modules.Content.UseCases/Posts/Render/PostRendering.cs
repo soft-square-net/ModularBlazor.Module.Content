@@ -8,6 +8,7 @@ using soft.square.net.DynamicFields.Rendering;
 using soft.square.net.DynamicFields.Rendering.Catalog;
 using soft.square.net.DynamicFields.Rendering.Head;
 using soft.square.net.DynamicFields.Rendering.Host;
+using soft.square.net.DynamicFields.Rendering.Logic;
 using soft.square.net.DynamicFields.Rendering.Model;
 using soft.square.net.WebApi.Contracts.Indexing;
 using soft.square.net.WebApi.Contracts.Tenancy;
@@ -61,6 +62,12 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
 {
     /// <summary>The language posts are written in when nothing says (<see cref="SitePaths.Original(Post)"/>).</summary>
     public const string FallbackLanguage = SitePaths.FallbackLanguage;
+
+    /// <summary>A path of the gateway (<c>/api/storage/…</c>) as readers ask for it; an address is left as it is.</summary>
+    public async Task<string?> PublicAddressAsync(string? url, string culture, CancellationToken ct) =>
+        url is not ['/', ..] ? url
+        : (await lookups.SourcesAsync(new RenderLookupNeeds(new HashSet<string>(), new HashSet<string>(), new HashSet<string>(), new HashSet<string>()),
+            culture, anonymous: true, ct)).AssetOrigin + url;
 
     /// <summary>The post's live version (its published snapshot and published translations).</summary>
     public Task<Result<RenderedPost>> PublishedAsync(Post post, PostRenderAsk ask, bool anonymous, CancellationToken ct)
@@ -144,9 +151,10 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
         if (await ReferencedPostsAsync(content, catalog, culture, ct) is { } referenced)
             sources = sources with { Posts = referenced };
         var page = Page(post, culture, original, liveLanguages, amp, working);
+        var shown = Shown(content, catalog);
         foreach (var extras in services.GetService<IEnumerable<IPostRenderExtras>>() ?? [])
         {
-            try { await extras.BeforeRenderAsync(post, content, culture, ct); }
+            try { await extras.BeforeRenderAsync(post, shown, culture, ct); }
             catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 log.LogWarning(e, "{Extras} failed before the render of post {Post}; the page renders without it", extras.GetType().Name, post.Id);
@@ -193,13 +201,16 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
         }
         // The lead image's alt left empty is Media's, pinned at publish (MD2).
         if (field is not null && PublishedAssetTexts.Fill(content.Content, field, culture) is { } filled) content = content with { Content = filled };
+        // The item's values as the post's page shows them (DynamicFields' value rules): what a show-when rule hides is not
+        // listed, and a calculated value is the computed one. The list display's render applies the rules itself.
+        var values = field is null ? content.Content : RenderLogic.Apply(content, new RenderCatalog().Add(field)).Content;
         string? Text(RenderProperty? p) =>
-            p is not null && content.Content.ValueKind == JsonValueKind.Object && content.Content.TryGetProperty(p.Key, out var v)
+            p is not null && values.ValueKind == JsonValueKind.Object && values.TryGetProperty(p.Key, out var v)
             && v.ValueKind == JsonValueKind.String && v.GetString()?.Trim() is { Length: > 0 } t ? t : null;
 
         var title = (field is null ? null : Text(SeoRoles.TitleOf(field))) ?? snapshot.Title;
         var summary = field is null ? null : Text(field.BySchema("description"));
-        var noindex = content.Content.ValueKind == JsonValueKind.Object && content.Content.TryGetProperty("noindex", out var n)
+        var noindex = values.ValueKind == JsonValueKind.Object && values.TryGetProperty("noindex", out var n)
                       && n.ValueKind == JsonValueKind.True;
         var canonical = field is null ? null : Text(field.Property("canonical"));
         var own = site + path;
@@ -360,6 +371,18 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
         content.Children is not { Count: > 0 } children
             ? content
             : content with { Children = [.. children.Where(c => c.Field != PostListField).Select(WithoutPostLists)] };
+
+    /// <summary>
+    /// The tree as its page shows it: its fields' value rules applied, without the contents whose field is not in the
+    /// catalog (the renderer leaves those out). The renderer does both itself; this is for what reads the tree beside it.
+    /// </summary>
+    private static RenderContent Shown(RenderContent content, IRenderCatalog catalog)
+    {
+        RenderContent Known(RenderContent node) => node.Children is not { Count: > 0 } children
+            ? node
+            : node with { Children = [.. children.Where(c => catalog.Field(c.Field, c.FieldVersion) is not null).Select(Known)] };
+        return RenderLogic.Apply(Known(content), catalog);
+    }
 
     /// <summary>A post's document as the renderer's tree: each node's field (its schema id) and version, values, style and children.</summary>
     public static RenderContent Tree(PostDocument document) =>

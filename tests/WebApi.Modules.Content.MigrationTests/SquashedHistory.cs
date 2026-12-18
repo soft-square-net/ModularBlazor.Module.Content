@@ -32,7 +32,8 @@ public abstract partial class MigrationHarness
         var outcome = await SquashedMigrations.UpgradeHistoryAsync(context, "acme", Ct);
         outcome.Rewritten.ShouldBeFalse();
         await context.Database.MigrateAsync(Ct);
-        (await context.Database.GetAppliedMigrationsAsync(Ct)).ShouldBe([outcome.BaselineId]);
+        (await context.Database.GetAppliedMigrationsAsync(Ct)).ShouldBe(context.Database.GetMigrations()); // the baseline, then the later ones
+        context.Database.GetMigrations().First().ShouldBe(outcome.BaselineId);
 
         // Again, on the baseline: nothing to do.
         (await SquashedMigrations.UpgradeHistoryAsync(context, "acme", Ct)).Rewritten.ShouldBeFalse();
@@ -46,8 +47,8 @@ public abstract partial class MigrationHarness
         string baseline;
         await using (var context = Context(connection))
         {
-            await context.Database.MigrateAsync(Ct);
-            baseline = context.Database.GetMigrations().Single();
+            baseline = context.Database.GetMigrations().First();
+            await context.GetService<IMigrator>().MigrateAsync(baseline, Ct); // the schema the old chain left
         }
         await SeedAsync(connection);
         await SetHistoryAsync(connection, OldChain);
@@ -55,14 +56,14 @@ public abstract partial class MigrationHarness
 
         await using (var context = Context(connection))
         {
-            (await context.Database.GetPendingMigrationsAsync(Ct)).ShouldBe([baseline]); // without the rewrite it would run
+            (await context.Database.GetPendingMigrationsAsync(Ct)).First().ShouldBe(baseline); // without the rewrite it would run
 
             var outcome = await SquashedMigrations.UpgradeHistoryAsync(context, "acme", Ct);
             outcome.BaselineId.ShouldBe(baseline);
             outcome.Removed.ShouldBe(OldChain, ignoreOrder: true);
             (await context.Database.GetAppliedMigrationsAsync(Ct)).ShouldBe([baseline]);
-            (await context.Database.GetPendingMigrationsAsync(Ct)).ShouldBeEmpty();
-            await context.Database.MigrateAsync(Ct); // nothing to run
+            (await context.Database.GetPendingMigrationsAsync(Ct)).ShouldBe(context.Database.GetMigrations().Skip(1));
+            await context.Database.MigrateAsync(Ct); // only what came after the squash
         }
         await using (var context = Context(connection))
         {

@@ -13,6 +13,7 @@ Every change of a content's values and of a post's root is kept as a revision; a
 and restored as a new revision: see [docs/revisions.md](docs/revisions.md).
 When a field gets a new version with a migration spec in DynamicFields, the tenant's stored values move to it with a
 dry run first and a revision per change: see [docs/field-migrations.md](docs/field-migrations.md).
+Each post kind is a **content type** with a list page, names and presses: see [docs/content-types.md](docs/content-types.md).
 
 ## Layout
 
@@ -197,6 +198,21 @@ field the tenant publishes. Its static URL prefix comes from that field.
   DynamicFields' `edit-content` dialog. The dialog closes before Content is asked to save, so after a refused save the
   page opens it again with the typed values and the error in its title (and says so when someone else changed the values
   meanwhile: saving again replaces theirs).
+- **Values and styles the field dropped.** The dialog answers only with the values and styles its field version defines,
+  so the post page and a content item's page save any other value or style Content holds as it is; one the version
+  defines is still removed by emptying the value or clearing the style. They ask DynamicFields which the version defines
+  when the dialog leaves something out, and save nothing while it can't say. DynamicFields reports what was dropped
+  (`unknown-value`, `unknown-style`), so the checks before review and publishing refuse it until it is removed. The API
+  itself takes the values and the style as a whole: `PUT /posts/{id}/root` and `PUT /contents/{id}` remove what is left
+  out, a dropped value or style too.
+- **Removing a value or a style the field dropped.** Both pages list such values under **Values the field no longer
+  has** and such styles under **Styles the field no longer has**. Whoever may edit the values removes one there with
+  **Remove the value…** or **Remove the style…**. The page first shows what the value holds or what the style is set to
+  (for a post's value, also the translations that go with it) and what the removal does; once confirmed, it saves every
+  other value and style as it is, at the version on screen. A value and a style of the same name are listed and removed
+  separately. If someone changed the post or the content item meanwhile, nothing is removed and the page reads it
+  again. Nothing is listed while the field version cannot be read from DynamicFields, and no style is listed when
+  DynamicFields answers without the field's list of styles.
 - **Posts made before this** have the root `legacy.basic` (title and body), which is no DynamicFields field, so the
   designer's check fails on them. Nothing converts them silently, and there's no migration (the field versions are each
   tenant's). The post page marks such a post, and **Fill in the values** (the same `PUT .../root`) gives it its kind's
@@ -214,7 +230,7 @@ field the tenant publishes. Its static URL prefix comes from that field.
   - `GET /posts/{id}` returns `urlPrefix` (the kind's prefix now, null while it has none), `urlPattern` (the kind's
     pattern now), `plannedPaths` (culture → the path a publication now would give it; `und` for the one path of every
     language) and `canonicalPath` (the live version's path).
-  - `GET /public/{publicId}` returns both without calling DynamicFields, so anonymous readers get them too. It also
+  - `GET /public/{publicId}` returns both as they were kept at publication, so anonymous readers get them too. It also
     returns the published `body`: a kind's root has no value for it.
   - Posts published before this release have no prefix until they're published again.
 - **Old kinds.** Until wave 4 the kind was an enum. The `PostKindsAsFieldKeys` migration maps its names to keys, in the
@@ -279,6 +295,16 @@ name or `X-Tenant`, as for `GET /public/{publicId}`.
 | `GET /public?page=&pageSize=&prefix=` | The published posts that have an address, oldest post first (for a sitemap): `publicId, postKind, title, urlPrefix, canonicalPath, addresses[{culture, path}], languages, publishedAt, updatedAt`, with `page, pageSize, total`. `pageSize` is 100, at most 500 |
 | `GET /public/{publicId}?culture=` | The published snapshot (404 when the post has no live version) |
 
+- **Value rules.** The snapshot is served as the post's page shows it, not as it is stored: a value that a DynamicFields
+  show-when rule hides is not in `document`, and a calculated value is the computed one. That holds for the root and
+  every content in it, in the language served. `body` follows the root's `body` rules, a hidden file's `$assets` pin
+  goes with it, and `concepts` and the concept lists count only the values that are shown. A content whose field
+  version DynamicFields no longer has comes without its values.
+- **When DynamicFields does not answer** (or has no field for the post's root), `GET /public/{publicId}` and a `found`
+  address answer 503: without the rules nobody knows which stored values are hidden. `moved`, `gone` and posts of a
+  title and a body only (`legacy.basic`) don't need it. Content asks with its service client (see **Anonymous
+  readers** under **Rendering a post's page**), so a public site needs `Content:Render:Service*` set. A published field
+  version is asked for once per tenant and kept.
 - **Addresses.** A live version's addresses are made by its kind's URL pattern: with `{urlPrefix}/{slug}`, one per
   slug (without slugs, one with the public id); with a `{publicId}` pattern such as news's
   `{urlPrefix}/{year}/{month}/{day}/{publicId}`, one for every language. `prefix` is then the dated part
@@ -676,6 +702,18 @@ the host's). The value sent is still the user id; the API is unchanged. Where a 
 creator, lock holder, history), it shows the person's name (`IUserNameService`), or the id when there is no name to
 show (`system`, a former member). Email addresses appear only in the user field, and only for holders of
 `users.email.read`.
+
+## Authors
+
+An **author record** is what readers see of an author. It is published content, not a user's profile: a guest writer
+can have one. `/contents/authors` (content.manage) edits the name and biography per language, a photo address, links
+and the address (`slug`, made from the name as a byline's is). Nothing is public until it is marked published.
+
+- `GET/POST /api/content/authors`, `PUT …/authors/{id}`: content.manage for the whole tenant.
+- `GET /api/content/public/authors/{language}` and `…/{language}/{slug}`: anonymous, published records only; a
+  language without its own text gets the first one.
+- Not yet: the author's posts, the Site's author pages, and structured data. A member named on a record (`userId`, API
+  only) is kept for those. The photo is an address, not a file picker.
 
 ## Migrations
 

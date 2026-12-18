@@ -7,9 +7,10 @@
 
 @*
   One content item (GET /api/content/contents/{id}): see it, edit its values with DynamicFields' edit-content dialog,
-  move it through the content pipeline (start, submit, review, accept, return) and assign it. A button is offered when the
-  item says you can (its "actions", "canEdit" and "canAssign": the API's own checks); the API checks every step again, and
-  every step sends the version you see (409 if it changed). The route is stable: other pages link to it.
+  remove the values and the styles its field no longer has, move it through the content pipeline (start, submit, review,
+  accept, return) and assign it. A button is offered when the item says you can (its "actions", "canEdit" and
+  "canAssign": the API's own checks); the API checks every step again, and every step sends the version you see (409 if
+  it changed). The route is stable: other pages link to it.
 *@
 
 <PageHeader Title="@(_item?.Title ?? L["Content item"].Value)" />
@@ -113,11 +114,7 @@
 
     <section class="mud-paper mud-elevation-1 ct-card">
       <h2 class="mud-typography mud-typography-h6">@L["Values"]</h2>
-      @if (ValueRows.Count == 0)
-      {
-        <p class="mud-typography mud-typography-body2 ct-muted">@L["No values yet."]</p>
-      }
-      else
+      @if (ValueRows.Count > 0)
       {
         <dl class="ct-values">
           @foreach (var (name, text) in ValueRows)
@@ -126,6 +123,10 @@
             <dd dir="auto">@text</dd>
           }
         </dl>
+      }
+      else if (Dropped.Count == 0)
+      {
+        <p class="mud-typography mud-typography-body2 ct-muted">@L["No values yet."]</p>
       }
       @if (_item.Values.Children.Count > 0)
       {
@@ -145,6 +146,12 @@
       {
         <p class="mud-typography mud-typography-body2 ct-muted">@L["Editing the values needs the Dynamic Fields module (its edit-content dialog)."]</p>
       }
+      <DroppedValuesList Values="Dropped" Version="_item.Version" CanRemove="@_item.CanEdit" Disabled="@Busy"
+                         Notice="@L["Content does not send this content for review, or publish its post, while it holds a value its field no longer has. Saving the values keeps them."]"
+                         Effects="RemovalEffects" OnRemove="RemoveDroppedAsync" />
+      <DroppedValuesList Kind="DroppedKind.Style" Values="DroppedStyles" Version="_item.Version" CanRemove="@_item.CanEdit" Disabled="@Busy"
+                         Notice="@L["Content does not send this content for review, or publish its post, while it holds a style its field no longer has. Saving the values keeps the style."]"
+                         Effects="StyleRemovalEffects" OnRemove="RemoveDroppedStyleAsync" />
     </section>
 
     <section class="mud-paper mud-elevation-1 ct-card">
@@ -172,8 +179,8 @@
   private List<PressDto> _presses = [];
   private string? _note;
   private string? _assigneeId;
-  /// <summary>The values of the item's field version (labels, kinds, options); null until read, or when it cannot be.</summary>
-  private (string Key, int Version, IReadOnlyList<BlockKinds.Property>? Properties)? _field;
+  /// <summary>The item's field version (its values' labels, kinds and options, and its styles); null until read, or when it cannot be.</summary>
+  private (string Key, int Version, BlockKinds.Field? Read)? _field;
   private IStringLocalizer? _fieldTexts;
   private bool _fieldTextsTried;
 
@@ -238,32 +245,41 @@
 
   /// <summary>
   /// The node's values under their field's labels, in the UI language, each as its kind reads (<see cref="NodeValues"/>);
-  /// under their keys when the field version could not be read.
+  /// under their keys when the field version could not be read. Once it is read, a value it does not have is no row
+  /// here: it is listed with the values the field no longer has (<see cref="Dropped"/>).
   /// </summary>
   private List<(string Name, string Text)> ValueRows =>
     _item is { } item
-      ? [.. NodeValues.Of(item.Values.Content, FieldProperties(item), FieldText, CultureInfo.CurrentUICulture, UserName)
+      ? [.. NodeValues.Of(item.Values.Content, FieldProperties(item), FieldText, CultureInfo.CurrentUICulture, UserName,
+            unnamed: FieldProperties(item) is null)
           .Select(r => (r.Name, r.Text))]
       : [];
 
+  /// <summary>The values the item holds that its field version no longer has; none until that version is read.</summary>
+  private IReadOnlyList<DroppedValue> Dropped => _item is { } item ? DroppedValuesIn(item.Values.Content, FieldOf(item)) : [];
+
+  /// <summary>The styles the item holds that its field version no longer has; none until that version is read.</summary>
+  private IReadOnlyList<DroppedValue> DroppedStyles => _item is { } item ? DroppedStylesIn(item.Values.Style, FieldOf(item)) : [];
+
+  private BlockKinds.Field? FieldOf(ContentDetail item) =>
+    _field is { } field && field.Key == item.Values.SchemaId && field.Version == item.Values.SchemaVersion ? field.Read : null;
+
   private IReadOnlyList<BlockKinds.Property>? FieldProperties(ContentDetail item) =>
-    _field is { } field && field.Key == item.Values.SchemaId && field.Version == item.Values.SchemaVersion ? field.Properties : null;
+    FieldOf(item) is { ListsValues: true } field ? field.Properties : null;
 
   /// <summary>
   /// Reads the item's field version once per key and version, for its labels, kinds and options (the edit dialog reads it
-  /// too, with the same right). Not readable (no right, DynamicFields away): the values show under their keys.
+  /// too, with the same right) and for which of its values and styles the field no longer has. Not readable (no right,
+  /// DynamicFields away): the values show under their keys, and it is asked again with the next read of the item.
   /// </summary>
   private async Task LoadFieldAsync()
   {
     if (_item is not { Values: { SchemaId: { Length: > 0 } key, SchemaVersion: var version } }) return;
-    if (_field is { } known && known.Key == key && known.Version == version) return;
+    if (_field is { Read.ListsValues: true } known && known.Key == key && known.Version == version) return;
     var texts = LoadFieldTextsAsync();
-    IReadOnlyList<BlockKinds.Property>? properties = null;
-    try { properties = (await ReadFieldAsync(key, version)).Properties; }
-    catch (AccessTokenNotAvailableException ex) { ex.Redirect(); }
-    catch (Exception ex) when (ex is HttpRequestException or JsonException or NotSupportedException or TaskCanceledException) { }
+    var read = await ReadHeldFieldAsync(key, version);
     await texts;
-    _field = (key, version, properties);
+    _field = (key, version, read);
     StateHasChanged();
   }
 
@@ -323,6 +339,7 @@
       Show(await step(Content, version));
       await MudTail.ToastAsync(L[done], "success");
     });
+    await LoadFieldAsync();
     await LoadUnitNameAsync(_item?.UnitId);
     return ok;
   }
@@ -350,25 +367,102 @@
       async values =>
       {
         seen = _item;
-        await StepAsync((c, v) => c.EditContentAsync(Id, new ContentEdit
+        await StepAsync(async (c, v) =>
         {
-          Version = v,
-          // The same node with the new values: its id, kind and nested parts stay.
-          Values = new PostNode
+          var held = _item!.Values; // at the version this save names
+          var save = await ValuesToSaveAsync(node.SchemaId, values, held.SchemaId, held.Content, held.Style);
+          return await c.EditContentAsync(Id, new ContentEdit
           {
-            NodeId = node.NodeId,
-            PostKind = node.PostKind,
-            SchemaId = node.SchemaId,
-            SchemaVersion = values.Version,
-            Content = values.Content,
-            Style = values.Style,
-            Children = _item!.Values.Children,
-          },
-        }), "Saved.");
+            Version = v,
+            // The same node with the new values: its id, kind and nested parts stay.
+            Values = new PostNode
+            {
+              NodeId = node.NodeId,
+              PostKind = node.PostKind,
+              SchemaId = node.SchemaId,
+              SchemaVersion = save.Version,
+              Content = save.Content,
+              Style = save.Style,
+              Children = held.Children,
+            },
+          });
+        }, "Saved.");
       },
       async () => await ReadAfterRefusalAsync(async () => Show(await Content.GetContentAsync(Id)))
         && _item is { } now && ValuesOf(now) != ValuesOf(seen!));
+    await LoadFieldAsync(); // a refused save read the item again, which may be at another field version
   }
 
   private static string ValuesOf(ContentDetail item) => JsonSerializer.Serialize(item.Values);
+
+  /// <summary>Takes a value the item's field no longer has out of its values, as confirmed.</summary>
+  private Task RemoveDroppedAsync(DroppedValueRemoval asked) => RemoveAsync(DroppedKind.Value, asked,
+    () => (_item!.Version, _item.Values.Content, Dropped),
+    values => SaveNodeAsync(asked.Version, values, _item!.Values.Style),
+    L["Someone changed this content meanwhile; it is reloaded. Look at the value again."]);
+
+  /// <summary>Takes a style the item's field no longer has out of its style, as confirmed.</summary>
+  private Task RemoveDroppedStyleAsync(DroppedValueRemoval asked) => RemoveAsync(DroppedKind.Style, asked,
+    () => (_item!.Version, _item.Values.Style, DroppedStyles),
+    style => SaveNodeAsync(asked.Version, _item!.Values.Content, style),
+    L["Someone changed this content meanwhile; it is reloaded. Look at the style again."]);
+
+  private async Task RemoveAsync(DroppedKind kind, DroppedValueRemoval asked,
+    Func<(int Version, JsonElement Held, IReadOnlyList<DroppedValue> Dropped)> shown, Func<JsonElement, Task> save, string changedMeanwhile)
+  {
+    if (_item is not { CanEdit: true }) return;
+    await RemoveHeldAsync(kind, asked, shown, save, async () => Show(await Content.GetContentAsync(Id)), changedMeanwhile);
+    await LoadFieldAsync();
+    await LoadUnitNameAsync(_item?.UnitId);
+  }
+
+  /// <summary>Saves the item's node with these values and this style: its id, kind, field version and nested parts stay.</summary>
+  private async Task SaveNodeAsync(int version, JsonElement content, JsonElement style)
+  {
+    var node = _item!.Values;
+    Show(await Content.EditContentAsync(Id, new ContentEdit
+    {
+      Version = version,
+      Values = new PostNode
+      {
+        NodeId = node.NodeId,
+        PostKind = node.PostKind,
+        SchemaId = node.SchemaId,
+        SchemaVersion = node.SchemaVersion,
+        Content = content,
+        Style = style,
+        Children = node.Children,
+      },
+    }));
+  }
+
+  /// <summary>What taking <paramref name="value"/> out of the content does, for the question before it is taken out.</summary>
+  private IReadOnlyList<string> RemovalEffects(DroppedValue value) => EffectsOf(
+    // Its translations are the posts' (only a text has any), and go with it.
+    IsText(value.Value)
+      ? L["It is taken out of the content with any translations of it, in every post that uses the content."]
+      : L["It is taken out of the content, in every post that uses the content."],
+    L["A published page keeps it until its post is published again. Content keeps it in the content's earlier revisions."]);
+
+  /// <summary>What taking a style out of the content does, for the question before it is taken out. A style has no translations.</summary>
+  private IReadOnlyList<string> StyleRemovalEffects(DroppedValue style) => EffectsOf(
+    L["The style is taken out of the content, in every post that uses the content."],
+    L["A published page keeps the style until its post is published again. Content keeps it in the content's earlier revisions."]);
+
+  private IReadOnlyList<string> EffectsOf(string taken, string kept)
+  {
+    if (_item is not { } item) return [];
+    List<string> effects = [taken];
+    if (_pipeline?.Stages.FirstOrDefault(s => s.Key == item.Stage) is { Kind: StageKind.Accepted, OnEdit: { Length: > 0 } moved } && moved != item.Stage)
+      effects.Add(L["The content goes back to the Desk: it has to be accepted again."]);
+    effects.Add(kept);
+    return effects;
+  }
+
+  private static bool IsText(JsonElement value) => value.ValueKind switch
+  {
+    JsonValueKind.String => !string.IsNullOrWhiteSpace(value.GetString()),
+    JsonValueKind.Array => value.GetArrayLength() > 0 && value.EnumerateArray().All(v => v.ValueKind == JsonValueKind.String),
+    _ => false,
+  };
 }

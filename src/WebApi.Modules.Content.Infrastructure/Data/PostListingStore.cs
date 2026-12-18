@@ -35,6 +35,7 @@ public sealed class PostListingStore(ContentDbContext db) : IPostListings
         db.PostListings.RemoveRange(await db.PostListings.Where(l => l.PostId == postId).ToListAsync(ct));
         db.PostListingLanguages.RemoveRange(await db.PostListingLanguages.Where(l => l.PostId == postId).ToListAsync(ct));
         db.PostListingConcepts.RemoveRange(await db.PostListingConcepts.Where(l => l.PostId == postId).ToListAsync(ct));
+        db.PostListingAuthors.RemoveRange(await db.PostListingAuthors.Where(l => l.PostId == postId).ToListAsync(ct));
     }
 
     public async Task<IReadOnlyList<int>> UnindexedAsync(int take, CancellationToken ct) =>
@@ -62,6 +63,30 @@ public sealed class PostListingStore(ContentDbContext db) : IPostListings
         }
     }
 
+    public async Task<IReadOnlyList<int>> UnindexedAuthorsAsync(int take, CancellationToken ct) =>
+        await db.PostListings.AsNoTracking().Where(l => !l.AuthorsIndexed).OrderBy(l => l.Id).Select(l => l.PostId).Take(take).ToListAsync(ct);
+
+    public async Task<bool> IndexAuthorsAsync(int postId, IReadOnlyCollection<string> authorKeys, CancellationToken ct)
+    {
+        var listing = await db.PostListings.FirstOrDefaultAsync(l => l.PostId == postId && !l.AuthorsIndexed, ct);
+        if (listing is null) return false;
+        var rows = await db.PostListingAuthors.Where(a => a.PostId == postId).ToListAsync(ct);
+        db.PostListingAuthors.RemoveRange(rows.Where(r => !authorKeys.Contains(r.AuthorKey)));
+        foreach (var key in authorKeys.Distinct(StringComparer.Ordinal).Where(k => rows.All(r => r.AuthorKey != k)))
+            db.PostListingAuthors.Add(new PostListingAuthor(postId, key));
+        listing.MarkAuthorsIndexed();
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return true;
+        }
+        catch (DbUpdateException)
+        {
+            db.ChangeTracker.Clear();
+            return false;
+        }
+    }
+
     public async Task<ListingPage> PageAsync(ListingFilter filter, int skip, int take, CancellationToken ct)
     {
         var rows = db.PostListingLanguages.AsNoTracking().Where(l => l.Language == filter.Language);
@@ -69,6 +94,10 @@ public sealed class PostListingStore(ContentDbContext db) : IPostListings
             rows = rows.Where(l => db.PostCategories.Any(c => c.PostId == l.PostId && c.TermId == term));
         if (filter.ConceptId is { } concept)
             rows = rows.Where(l => db.PostListingConcepts.Any(c => c.PostId == l.PostId && c.ConceptId == concept));
+        if (filter.AuthorKeys is { } keys)
+            rows = rows.Where(l => db.PostListingAuthors.Any(a => a.PostId == l.PostId && keys.Contains(a.AuthorKey)));
+        if (filter.PostKind is { } kind)
+            rows = rows.Where(l => db.Posts.Any(p => p.Id == l.PostId && p.PostKind == kind));
         var total = await rows.CountAsync(ct);
         var ids = skip >= total ? [] : await rows.OrderByDescending(l => l.SortAt).ThenByDescending(l => l.PostId)
             .Skip(skip).Take(take).Select(l => l.PostId).ToListAsync(ct);

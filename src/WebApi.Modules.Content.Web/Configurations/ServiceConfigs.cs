@@ -76,6 +76,7 @@ public static partial class ServiceConfigs
         services.AddScoped<IFeedCommitObserver, AssetHoldsAfterWithdrawal>();
         services.AddScoped<WithdrawalViews>();
         services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Lists.ListingConcepts>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Lists.ListingAuthors>();
         services.AddScoped<ContentValidation>(); // DynamicFields' checks before review, acceptance and publication
         services.AddScoped<PublishGate>(); // the publish checks (IPublishChecks, the host's) before publish and schedule
         // The post render through DynamicFields' displays (the shared library's DisplayPageRenderer), and its page cache.
@@ -84,6 +85,7 @@ public static partial class ServiceConfigs
         services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render.PostRendering>();
         services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render.ChildPages>();
         services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.GetPublished.PublicPostLinking>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.GetPublished.PublishedFieldRules>();
         services.TryAddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Translate.ReleasePostTranslationHandler>(); // translate asks it after holding a live language
 
         // Live: a nudge on content:post:{id} once feed rows are committed, and the post's scopes for the hub's check.

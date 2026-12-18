@@ -54,6 +54,23 @@
 .ct-values dt { color: var(--mud-palette-text-secondary); }
 .ct-values dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 600px) { .ct-values { grid-template-columns: 1fr; } .ct-values dd { margin-bottom: 8px; } }
+/* The values a content item or a post holds that its field no longer has, and the question before one is removed. */
+.ct-dropped { margin-top: 16px; }
+.ct-dropped h3 { margin: 0 0 4px; }
+.ct-dropped > p { margin: 0 0 8px; max-width: 72ch; }
+.ct-dropped-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ct-dropped-list > li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding-block-start: 8px; border-block-start: 1px solid var(--mud-palette-lines-default); }
+.ct-dropped-key { font-weight: 600; overflow-wrap: anywhere; }
+.ct-dropped-holding { flex: 1 1 200px; min-width: 0; max-block-size: 6em; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--mud-palette-text-secondary); }
+.ct-dropped-ask { flex-basis: 100%; min-width: 0; display: grid; gap: 8px; padding: 12px; overflow-wrap: anywhere;
+  border: 1px solid var(--mud-palette-error); border-radius: var(--mud-default-borderradius, 8px); }
+.ct-dropped-ask .ct-row-actions { margin-top: 0; }
+.ct-dropped-holds { display: grid; gap: 2px; margin: 0; }
+.ct-dropped-holds dt { color: var(--mud-palette-text-secondary); font-size: .75rem; }
+.ct-dropped-holds dd + dt { margin-block-start: 4px; }
+.ct-dropped-holds dd { margin: 0; max-block-size: 8em; overflow-y: auto; white-space: pre-wrap; }
+.ct-dropped-effects { margin: 0; padding-inline-start: 1.25em; display: grid; gap: 2px; font-size: .8125rem; }
+
 /* What the publish checks (SEO, ...) found when they stopped a publish or a schedule. */
 .ct-checks { border-inline-start: 4px solid var(--mud-palette-error); padding-inline-start: 12px; margin-top: 12px; }
 .ct-checks > p { margin: 0 0 8px; }
@@ -113,3 +130,7 @@
 .ct-migration-problems h4 { margin: 8px 0 4px; }
 .ct-migration-problems ul { margin: 0; padding-inline-start: 20px; }
 .ct-migration-problems li { overflow-wrap: anywhere; }
+
+/* Content types */
+.ct-type-facets { list-style: none; margin: 8px 0 16px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 24px; }
+.ct-type-presses { border: 0; padding: 0; margin: 8px 0; display: flex; flex-wrap: wrap; gap: 6px 16px; }

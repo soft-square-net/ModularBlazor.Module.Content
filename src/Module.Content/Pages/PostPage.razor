@@ -12,6 +12,7 @@
   return, schedule, unschedule, publish, unpublish), open its content items, add one ("New content") and read its history. Every step and every edit is
   offered when the post's "actions" say you can (the API's own checks: the state, your content permissions and your
   shift). The API checks every step again, and every step sends the version you see (409 if it changed).
+  Values and styles the post holds that its kind's field version no longer has are listed with its values, to remove.
   When the publish checks (SEO, ...) stop a publish or a schedule, what they found is listed under the steps; whoever may
   override them (actions.publishOverride, content.publish-override) can publish or schedule anyway, with a reason.
   With Module.Seo, its SEO panel beside the page hears about the post through the page context (SeoPanelHost): the post,
@@ -226,6 +227,14 @@
       {
         <p class="mud-typography mud-typography-body2 ct-muted">@L["Editing the values needs the Dynamic Fields module (its edit-content dialog)."]</p>
       }
+      <DroppedValuesList Values="Dropped" Version="_post.Version" CanRemove="@Actions.EditValues" Disabled="@Busy"
+                         Waits="@(HasUnsavedChanges ? L["Save your changes to this post first, or press Refresh to drop them."].Value : null)"
+                         Notice="@L["Content does not approve, schedule or publish this post while it holds a value its field no longer has. Saving the values keeps them."]"
+                         Effects="RemovalEffects" Translations="TranslationsOf" OnRemove="RemoveDroppedAsync" />
+      <DroppedValuesList Kind="DroppedKind.Style" Values="DroppedStyles" Version="_post.Version" CanRemove="@Actions.EditValues" Disabled="@Busy"
+                         Waits="@(HasUnsavedChanges ? L["Save your changes to this post first, or press Refresh to drop them."].Value : null)"
+                         Notice="@L["Content does not approve, schedule or publish this post while it holds a style its field no longer has. Saving the values keeps the style."]"
+                         Effects="StyleRemovalEffects" OnRemove="RemoveDroppedStyleAsync" />
     </section>
 
     <section class="mud-paper mud-elevation-1 ct-card ct-goto" tabindex="-1" @ref="_itemsRef">
@@ -751,7 +760,11 @@
     });
     if (done && created is { } item) Nav.NavigateTo($"contents/items/{item:D}");
     // Refused: most often the post changed meanwhile, so read it again and keep showing why.
-    else if (!done) await ReadAfterRefusalAsync(async () => Show(await Content.GetPostAsync(Id)));
+    else if (!done)
+    {
+      await ReadAfterRefusalAsync(async () => Show(await Content.GetPostAsync(Id)));
+      await LoadRootFieldAsync();
+    }
   }
 
   private List<PressDto> _presses = [];
@@ -768,6 +781,7 @@
       _presses = (await client.ListPressesAsync()).ToList();
       Show(await client.GetPostAsync(Id));
     });
+    await LoadRootFieldAsync();
     await LoadUnitNameAsync(_post?.UnitId);
   }
 
@@ -824,6 +838,7 @@
   private async Task ReadAfterPanelSaveAsync()
   {
     await RunAsync(async () => Show(await Content.GetPostAsync(Id)), toast: false);
+    await LoadRootFieldAsync();
     StateHasChanged();
   }
 
@@ -930,20 +945,116 @@
       async values =>
       {
         seen = _post;
-        await StepAsync((c, v) => c.SetPostRootAsync(Id, new PostRootEdit
+        await StepAsync(async (c, v) =>
         {
-          Version = v,
-          FieldVersion = values.Version,
-          Content = values.Content,
-          Style = values.Style,
-        }), "Saved.");
+          var held = _post!.Document; // at the version this save names
+          var save = await ValuesToSaveAsync(parameters.Field, values, held.SchemaId, held.Content, held.Style);
+          return await c.SetPostRootAsync(Id, new PostRootEdit
+          {
+            Version = v,
+            FieldVersion = save.Version,
+            Content = save.Content,
+            Style = save.Style,
+          });
+        }, "Saved.");
       },
       async () => await ReadAfterRefusalAsync(async () => Show(await Content.GetPostAsync(Id)))
         && _post is { } now && ValuesOf(now) != ValuesOf(seen!));
+    await LoadRootFieldAsync(); // a refused save read the post again, which may be at another field version
   }
 
   private static string ValuesOf(PostDetail post) =>
     $"{post.Document.SchemaId}/{post.Document.SchemaVersion}/{JsonSerializer.Serialize(post.Document.Content)}/{JsonSerializer.Serialize(post.Document.Style)}";
+
+  // ------------------------------------------------------------ values and styles the kind's field no longer has
+
+  /// <summary>The field version the post's own values and style are of; null until read, or when it cannot be.</summary>
+  private (string Key, int Version, BlockKinds.Field? Read)? _rootField;
+
+  private BlockKinds.Field? RootField =>
+    _post is { } post && !IsLegacy && _rootField is { } root
+      && root.Key == post.Document.SchemaId && root.Version == post.Document.SchemaVersion ? root.Read : null;
+
+  /// <summary>The values the post holds that its field version no longer has; none until that version is read.</summary>
+  private IReadOnlyList<DroppedValue> Dropped => _post is { } post ? DroppedValuesIn(post.Document.Content, RootField) : [];
+
+  /// <summary>The styles the post holds that its field version no longer has; none until that version is read.</summary>
+  private IReadOnlyList<DroppedValue> DroppedStyles => _post is { } post ? DroppedStylesIn(post.Document.Style, RootField) : [];
+
+  /// <summary>
+  /// Reads the field version of the post's values once per key and version, to tell which of its values and styles the
+  /// field no longer has. Not readable (no right, DynamicFields away): none are listed, and it is asked again with the next
+  /// read of the post. A post made from a title and a body has no field's values.
+  /// </summary>
+  private async Task LoadRootFieldAsync()
+  {
+    if (_post is not { Document: { SchemaId: { Length: > 0 } key, SchemaVersion: var version } } || IsLegacy) return;
+    if (_rootField is { Read.ListsValues: true } known && known.Key == key && known.Version == version) return;
+    _rootField = (key, version, await ReadHeldFieldAsync(key, version));
+    StateHasChanged();
+  }
+
+  /// <summary>Takes a value the post's field no longer has out of the post's values, as confirmed.</summary>
+  private Task RemoveDroppedAsync(DroppedValueRemoval asked) => RemoveAsync(DroppedKind.Value, asked,
+    () => (_post!.Version, _post.Document.Content, Dropped),
+    values => SaveRootAsync(asked.Version, values, _post!.Document.Style),
+    L["Someone changed this post meanwhile; it is reloaded. Look at the value again."]);
+
+  /// <summary>Takes a style the post's field no longer has out of the post's style, as confirmed.</summary>
+  private Task RemoveDroppedStyleAsync(DroppedValueRemoval asked) => RemoveAsync(DroppedKind.Style, asked,
+    () => (_post!.Version, _post.Document.Style, DroppedStyles),
+    style => SaveRootAsync(asked.Version, _post!.Document.Content, style),
+    L["Someone changed this post meanwhile; it is reloaded. Look at the style again."]);
+
+  /// <summary>Not while the forms have unsaved changes: the post is shown again afterwards, without them.</summary>
+  private async Task RemoveAsync(DroppedKind kind, DroppedValueRemoval asked,
+    Func<(int Version, JsonElement Held, IReadOnlyList<DroppedValue> Dropped)> shown, Func<JsonElement, Task> save, string changedMeanwhile)
+  {
+    if (_post is null || !Actions.EditValues || HasUnsavedChanges) return;
+    await RemoveHeldAsync(kind, asked, shown, save, async () => Show(await Content.GetPostAsync(Id)), changedMeanwhile);
+    await LoadRootFieldAsync();
+    await LoadUnitNameAsync(_post?.UnitId);
+  }
+
+  private async Task SaveRootAsync(int version, JsonElement content, JsonElement style) =>
+    Show(await Content.SetPostRootAsync(Id, new PostRootEdit
+    {
+      Version = version,
+      FieldVersion = _post!.Document.SchemaVersion,
+      Content = content,
+      Style = style,
+    }));
+
+  /// <summary>
+  /// The translations that go with a value of the post's own, by language. A "body" beside a plain body leaves its
+  /// translated text behind, as the plain body's.
+  /// </summary>
+  private IReadOnlyList<(string Language, JsonElement Value)> TranslationsOf(DroppedValue value) =>
+    _post is not { } post ? []
+    : [.. post.Translations.OrderBy(t => t.Language)
+        .Where(t => t.Nodes.TryGetValue(BodyTranslation.RootId, out var root) && root.ContainsKey(value.Key))
+        .Select(t => (t.Language, t.Nodes[BodyTranslation.RootId][value.Key].Value))
+        .Where(t => value.Key != BodyTranslation.Key || string.IsNullOrWhiteSpace(post.Body) || t.Value.ValueKind != JsonValueKind.String)];
+
+  /// <summary>What taking <paramref name="value"/> out of the post does, for the question before it is taken out.</summary>
+  private IReadOnlyList<string> RemovalEffects(DroppedValue value) => EffectsOf(
+    TranslationsOf(value).Count > 0 ? L["It is taken out of the post with its translations."] : L["It is taken out of the post."],
+    L["A published page keeps it until the post is published again. Content keeps it in the post's earlier revisions."]);
+
+  /// <summary>What taking a style out of the post does, for the question before it is taken out. A style has no translations.</summary>
+  private IReadOnlyList<string> StyleRemovalEffects(DroppedValue style) => EffectsOf(
+    L["The style is taken out of the post."],
+    L["A published page keeps the style until the post is published again. Content keeps it in the post's earlier revisions."]);
+
+  private IReadOnlyList<string> EffectsOf(string taken, string kept)
+  {
+    if (_post is not { } post) return [];
+    List<string> effects = [taken];
+    if (post.State == PostState.Scheduled) effects.Add(L["Its schedule is cancelled, and the Desk has to approve the post again."]);
+    else if (post.State is PostState.Approved or PostState.Published) effects.Add(L["The Desk has to approve the post again."]);
+    effects.Add(kept);
+    return effects;
+  }
 
   private string CategoryLabel(string id) => _categories.FirstOrDefault(c => c.Id == id) is { } category ? CategoryName(category) : id;
 
@@ -1001,6 +1112,7 @@
       Show(await step(Content, version));
       await MudTail.ToastAsync(L[done], "success");
     });
+    await LoadRootFieldAsync();
     await LoadUnitNameAsync(_post?.UnitId);
   }
 

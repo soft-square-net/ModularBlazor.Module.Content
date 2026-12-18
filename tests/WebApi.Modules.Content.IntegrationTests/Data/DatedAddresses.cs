@@ -12,6 +12,7 @@ using soft.square.net.WebApi.Modules.Content.Infrastructure.Data;
 using Microsoft.Extensions.Logging.Abstractions;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Kinds;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.ListPublished;
+using soft.square.net.WebApi.Modules.Content.UseCases.Posts.GetPublished;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Resolve;
 
 namespace soft.square.net.WebApi.Modules.Content.IntegrationTests.Data;
@@ -79,7 +80,8 @@ public sealed class DatedAddresses : IDisposable
     private async Task<Result<ResolvedAddress>> ResolveAsync(string prefix, string slug, string? culture = null)
     {
         await using var context = _database.For(_tenant);
-        return await new ResolveAddressHandler(new EfRepository<Post>(context), new ContentStore(context))
+        return await new ResolveAddressHandler(new EfRepository<Post>(context), new ContentStore(context),
+                new PublishedFieldRules(Substitute.For<IPublishedFields>(), NullLogger<PublishedFieldRules>.Instance))
             .Handle(new ResolveAddressQuery(prefix, slug, culture), Ct);
     }
 

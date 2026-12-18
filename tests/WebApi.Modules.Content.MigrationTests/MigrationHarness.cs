@@ -95,7 +95,7 @@ public abstract partial class MigrationHarness
         await using (var context = Context(connection))
         {
             var all = context.Database.GetMigrations().ToList();
-            all.ShouldHaveSingleItem().ShouldEndWith("_" + SquashedMigrations.Baseline);
+            all[0].ShouldEndWith("_" + SquashedMigrations.Baseline); // the migrations after the squash follow it
             await context.Database.MigrateAsync(Ct);
             (await context.Database.GetAppliedMigrationsAsync(Ct)).ShouldBe(all);
             (await context.Database.GetPendingMigrationsAsync(Ct)).ShouldBeEmpty();

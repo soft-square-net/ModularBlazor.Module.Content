@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.WebAssembly.Authentication;
@@ -12,6 +13,15 @@ using soft.square.net.ModularBlazor.Abstractions.Users;
 using soft.square.net.WebApi.Modules.Content.Client;
 
 namespace soft.square.net.Module.Content;
+
+/// <summary>What a field version can drop while Content still holds it: one of its values, or one of its styles.</summary>
+public enum DroppedKind { Value, Style }
+
+/// <summary>A value or a style Content holds for a content item or a post that its field version no longer has.</summary>
+public sealed record DroppedValue(string Key, JsonElement Value);
+
+/// <summary>A removal of such a value or style that the user confirmed: its key, and the version of the content or post they were asked about.</summary>
+public sealed record DroppedValueRemoval(string Key, int Version);
 
 /// <summary>
 /// What every Contents Management page shares: the Content API client on the host's "WebApi" HttpClient (the gateway,
@@ -285,6 +295,159 @@ public abstract class ContentPageBase : ComponentBase
                     : L["Not saved: {0}", refusal],
                 CloseOnOverlayClick = false, // a stray click must not drop the typed values
             };
+        }
+    }
+
+    /// <summary>
+    /// The values and the style to save for what the dialog returned. The dialog builds its answer from the values and
+    /// styles its field version has, so one that Content holds and the version no longer has (dropped by an earlier version,
+    /// or by the newer one the dialog answered) is in none of its answers, and saving the answer alone would delete it: it
+    /// is added as Content holds it. One the version has and the answer leaves out was emptied or cleared, and stays out.
+    /// DynamicFields is asked only when the answer leaves something out, and nothing is saved while it cannot say.
+    /// <para>This belongs to the pages: Content's API takes the values and the style as a whole, so a caller that means to
+    /// remove such a value or style does it by leaving it out.</para>
+    /// </summary>
+    /// <param name="field">The field the dialog edited.</param>
+    /// <param name="values">What the dialog returned.</param>
+    /// <param name="heldField">The field of what Content holds. Values and styles of another field (a post's old root, made
+    /// from a title and a body) are not carried over.</param>
+    /// <param name="heldContent">The values Content holds, at the version the save names.</param>
+    /// <param name="heldStyle">The style Content holds, at the version the save names.</param>
+    protected async Task<EditedValues> ValuesToSaveAsync(string field, EditedValues values, string heldField,
+        JsonElement heldContent, JsonElement heldStyle)
+    {
+        if (heldField != field) return values;
+        var leftValues = LeftOut(heldContent, values.Content);
+        var leftStyles = LeftOut(heldStyle, values.Style);
+        if (leftValues.Count == 0 && leftStyles.Count == 0) return values;
+
+        string NoStyles(string why) =>
+            L["Dynamic Fields could not say which styles this field has, and saving without that could delete some. Try again. ({0})", why];
+
+        BlockKinds.Field version;
+        try
+        {
+            version = await ReadFieldAsync(field, values.Version);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or NotSupportedException or TaskCanceledException)
+        {
+            throw new InvalidOperationException(leftValues.Count > 0
+                ? L["Dynamic Fields could not say which values this field has, and saving without that could delete some. Try again. ({0})", ex.Message]
+                : NoStyles(ex.Message), ex);
+        }
+
+        // No list of styles is not a field without styles: read as one, it would bring back a style that was just cleared.
+        var styles = version.StyleKeys ?? [];
+        if (leftStyles.Count > 0 && version.StyleKeys is null)
+            throw new InvalidOperationException(NoStyles(L["Dynamic Fields answered without the field's styles."]));
+
+        return values with
+        {
+            Content = With(values.Content, leftValues.Where(v => version.Properties.All(p => p.Key != v.Name))),
+            Style = With(values.Style, leftStyles.Where(s => !styles.Contains(s.Name))),
+        };
+    }
+
+    /// <summary>What <paramref name="held"/> has and <paramref name="answered"/> does not; nothing unless both are objects.</summary>
+    private static List<JsonProperty> LeftOut(JsonElement held, JsonElement answered) =>
+        held.ValueKind == JsonValueKind.Object && answered.ValueKind == JsonValueKind.Object
+            ? [.. held.EnumerateObject().Where(p => !answered.TryGetProperty(p.Name, out _))]
+            : [];
+
+    private static JsonElement With(JsonElement answered, IEnumerable<JsonProperty> kept)
+    {
+        var add = kept.ToList();
+        if (add.Count == 0) return answered;
+        var saved = JsonObject.Create(answered)!;
+        foreach (var property in add) saved[property.Name] = JsonSerializer.SerializeToNode(property.Value);
+        return JsonSerializer.SerializeToElement(saved);
+    }
+
+    // ------------------------------------------------------------ values and styles their field no longer has
+
+    /// <summary>DynamicFields' own key beside the values (what a publication pins of the files): no field has it, and it is no value to remove.</summary>
+    private const string AssetPins = "$assets";
+
+    /// <summary>
+    /// The values of <paramref name="held"/> that <paramref name="field"/> does not have, which are the ones DynamicFields
+    /// reports as <c>unknown-value</c>. None while the field's values are not known.
+    /// </summary>
+    protected static IReadOnlyList<DroppedValue> DroppedValuesIn(JsonElement held, BlockKinds.Field? field) =>
+        field is not { ListsValues: true } ? []
+        : NotIn(held, key => key == AssetPins || field.Properties.Any(p => p.Key == key));
+
+    /// <summary>
+    /// The styles of <paramref name="held"/> that <paramref name="field"/> does not have, which are the ones DynamicFields
+    /// reports as <c>unknown-style</c>. None while the field's styles are not known.
+    /// </summary>
+    protected static IReadOnlyList<DroppedValue> DroppedStylesIn(JsonElement held, BlockKinds.Field? field) =>
+        field?.StyleKeys is not { } styles ? [] : NotIn(held, key => styles.Contains(key));
+
+    private static IReadOnlyList<DroppedValue> NotIn(JsonElement held, Func<string, bool> has) =>
+        held.ValueKind != JsonValueKind.Object ? []
+        : [.. held.EnumerateObject().Where(p => !has(p.Name)).Select(p => new DroppedValue(p.Name, p.Value))];
+
+    /// <summary>
+    /// The field version of what Content holds (<see cref="ReadFieldAsync"/>), which says what of it the field no longer
+    /// has; null when DynamicFields refuses or cannot be reached.
+    /// </summary>
+    protected async Task<BlockKinds.Field?> ReadHeldFieldAsync(string key, int version)
+    {
+        try
+        {
+            return await ReadFieldAsync(key, version);
+        }
+        catch (AccessTokenNotAvailableException ex) { ex.Redirect(); }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or NotSupportedException or TaskCanceledException) { }
+        return null;
+    }
+
+    /// <summary>
+    /// Takes a value or a style its field no longer has out of what Content holds, once the user has confirmed it. Content's
+    /// saves take the values and the style as a whole, so <paramref name="save"/> is given the values (or the style) without
+    /// this one. It does not go through <see cref="ValuesToSaveAsync"/>, which would put it back.
+    /// </summary>
+    /// <param name="kind">Whether it is a value or a style: there can be one of each with the same key.</param>
+    /// <param name="asked">Its key, and the version of the content or post the user was asked about. Nothing is sent once
+    /// the page shows another version, and a 409 is not tried again: what changed meanwhile is not what the user agreed to remove.</param>
+    /// <param name="shown">What the page shows now: the version, its values or its style, and what of that the field no longer has.</param>
+    /// <param name="save">Saves these values or this style at the version asked about, and shows what Content answers.</param>
+    /// <param name="read">Reads the content or post again and shows it.</param>
+    /// <param name="changedMeanwhile">What to say when somebody changed the content or post meanwhile.</param>
+    protected Task<bool> RemoveHeldAsync(DroppedKind kind, DroppedValueRemoval asked,
+        Func<(int Version, JsonElement Held, IReadOnlyList<DroppedValue> Dropped)> shown,
+        Func<JsonElement, Task> save, Func<Task> read, string changedMeanwhile) => RunAsync(async () =>
+    {
+        var style = kind == DroppedKind.Style;
+        var now = shown();
+        if (now.Version != asked.Version) throw new InvalidOperationException(changedMeanwhile);
+        if (now.Dropped.All(dropped => dropped.Key != asked.Key))
+            throw new InvalidOperationException(style ? L["This style is not there any more."] : L["This value is not there any more."]);
+        var left = JsonObject.Create(now.Held)!;
+        left.Remove(asked.Key);
+        try
+        {
+            await save(JsonSerializer.SerializeToElement(left));
+        }
+        catch (ContentApiException refused) when (refused.StatusCode == 409)
+        {
+            // At another version now, somebody changed it. At the same one, the reason is Content's own (a lock) and shows as sent.
+            if (await CouldReadAsync(read) && shown().Version != asked.Version) throw new InvalidOperationException(changedMeanwhile, refused);
+            throw;
+        }
+        await MudTail.ToastAsync(style ? L["The style is removed."] : L["The value is removed."], "success");
+    });
+
+    private static async Task<bool> CouldReadAsync(Func<Task> read)
+    {
+        try
+        {
+            await read();
+            return true;
+        }
+        catch (Exception ex) when (ex is ContentApiException or HttpRequestException or JsonException or TaskCanceledException)
+        {
+            return false; // the refusal that led here is what the page says
         }
     }
 

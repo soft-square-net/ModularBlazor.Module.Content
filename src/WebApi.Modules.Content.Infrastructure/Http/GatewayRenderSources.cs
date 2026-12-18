@@ -7,6 +7,7 @@ using soft.square.net.DynamicFields.Rendering.Catalog;
 using soft.square.net.DynamicFields.Rendering.Host;
 using soft.square.net.WebApi.Contracts.Security;
 using soft.square.net.WebApi.Modules.Content.UseCases;
+using soft.square.net.WebApi.Modules.Content.UseCases.Posts.GetPublished;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render;
 
 namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Http;
@@ -33,10 +34,26 @@ public sealed class GatewayRenderCatalogSource(RenderGateway gateway) : IRenderC
 }
 
 /// <summary>
+/// DynamicFields' published field versions for the value rules of the public post (<see cref="IPublishedFields"/>), asked
+/// with Content's service client when one is set, so what readers get does not depend on who asks; without one as
+/// <see cref="GatewayRenderCatalogSource"/> asks. The same cache: a published field version is read once per tenant.
+/// </summary>
+public sealed class GatewayPublishedFields(RenderGateway gateway) : IPublishedFields
+{
+    public async Task<DynamicFields.Rendering.Model.RenderField?> FieldAsync(string key, int version, CancellationToken ct)
+    {
+        var tenant = gateway.TenantId;
+        return await new HttpRenderCatalogSource(await gateway.ServiceClientAsync(ct), () => tenant).FieldAsync(key, version, ct);
+    }
+}
+
+/// <summary>
 /// The library's host contract over the gateway: Storage's image information (signed in:
 /// <c>GET /api/storage/items/{id}/image</c>; an anonymous reader: the public <c>GET /api/storage/images/{tenant}/{id}</c>),
 /// the names of Keywords concepts and Taxonomies terms in the page's language (their <c>lookup</c> routes) with the
-/// tenant's pages for them (<see cref="RenderOptions.KeywordUrlTemplate"/>, <see cref="RenderOptions.TermUrlTemplate"/>),
+/// tenant's pages for them (<see cref="RenderOptions.KeywordUrlTemplate"/>, <see cref="RenderOptions.TermUrlTemplate"/>;
+/// a term has one name, in its scheme's language, so on a page in another language a term linked to a concept takes the
+/// concept's name in that language, when it has one),
 /// members' public names (the platform's <see cref="IUserNames"/>, for signed-in callers only), files that are not
 /// images, author pages for bylines (<see cref="RenderOptions.AuthorUrlTemplate"/>) and the public origin Storage's paths
 /// are under. Whatever fails is left out.
@@ -62,15 +79,15 @@ public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider
         foreach (var (id, concept) in await NamesAsync<ConceptWire>(http, "Keywords", "api/keywords/concepts/lookup", needs.Keywords,
                      "&language=" + Uri.EscapeDataString(culture), c => (Id(c.Id), new RenderConcept(c.Name, Url: Page(o.KeywordUrlTemplate, c.Id, c.Slug, null))), ct))
             concepts[id] = concept;
-        // One map for both (the library's): a term never hides a concept of the same id.
-        foreach (var (id, term) in await NamesAsync<TermWire>(http, "Taxonomies", "api/taxonomies/terms/lookup", needs.Terms, "",
-                     t => (Id(t.Id), new RenderConcept(t.Name, Url: Page(o.TermUrlTemplate, t.Id, t.Slug, t.SchemeKey))), ct))
-            concepts.TryAdd(id, term);
+        // Terms apart from concepts: both modules number from 1, so one id can name a keyword and a term.
+        var terms = new Dictionary<string, RenderConcept>(StringComparer.Ordinal);
+        foreach (var (id, term) in await TermsAsync(http, needs.Terms, culture, ct))
+            terms[id] = term;
         var users = anonymous ? null : await UsersAsync(needs.Users, culture, ct);
         var authors = AuthorPages(needs.Authors, culture);
         var (embeds, providers) = await EmbedsAsync(http, needs.Embeds, ct);
-        return new RenderSources { Images = images, Files = files, Concepts = concepts, Users = users, Authors = authors, AssetOrigin = origin,
-            Embeds = embeds, EmbedProviders = providers };
+        return new RenderSources { Images = images, Files = files, Concepts = concepts, Terms = terms, Users = users, Authors = authors,
+            AssetOrigin = origin, Embeds = embeds, EmbedProviders = providers };
     }
 
     /// <summary>The most embeds whose oEmbed text one page asks DynamicFields for; the rest show the provider's name.</summary>
@@ -132,40 +149,78 @@ public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider
             var escaped = Uri.EscapeDataString(id);
             // A live post's pinned version (MD2): Storage answers with it, its paths under /v{n}, while it is held.
             var pinned = versions.TryGetValue(id, out var version) ? $"?fileVersion={version.ToString(CultureInfo.InvariantCulture)}" : "";
+            var infoFailed = false; // Storage's image information did not answer (an error, a timeout), as against "not an image"
             try
             {
                 using (var response = await http.GetAsync(anonymous ? $"api/storage/images/{tenant}/{escaped}{pinned}" : $"api/storage/items/{escaped}/image{pinned}", ct))
+                {
                     if (response.IsSuccessStatusCode && await response.Content.ReadFromJsonAsync<JsonElement>(Json, ct) is { ValueKind: JsonValueKind.Object } info)
                     {
+                        // Width and height come from Storage's stored size; 0 when Storage does not know it yet (the renderer then reserves a box).
                         images[id] = RenderImage.FromStorage(info) with { FileId = id };
                         continue;
                     }
-                // Not an image (or not one Storage shows this caller): the file itself, if the caller may read it.
-                using var response2 = await http.GetAsync($"api/storage/items/{escaped}", ct);
-                if (!response2.IsSuccessStatusCode) continue; // not readable, gone: left out
-                if ((await response2.Content.ReadFromJsonAsync<ItemDetailWire>(Json, ct))?.Item is { Name.Length: > 0 } file && file.IsClean)
-                    files[id] = new RenderFile(versions.TryGetValue(id, out var v)
-                        ? $"/api/storage/public/{tenant}/{escaped}/v{v.ToString(CultureInfo.InvariantCulture)}/{Uri.EscapeDataString(file.Name)}"
-                        : $"/api/storage/public/{tenant}/{escaped}/{Uri.EscapeDataString(file.Name)}", file.Name, file.ContentType);
+                    infoFailed = (int)response.StatusCode >= 500;
+                }
             }
             catch (Exception e) when (e is HttpRequestException or JsonException or NotSupportedException
                                           || (e is TaskCanceledException && !ct.IsCancellationRequested))
             {
-                log.LogDebug(e, "Storage did not answer for file {File}; it is left out of the page", id);
-                break;
+                log.LogDebug(e, "Storage did not answer the image information for file {File}; it is passed without sizes", id);
+                infoFailed = true;
+            }
+            try
+            {
+                if (!infoFailed)
+                {
+                    // Not an image (or not one Storage shows this caller): the file itself, if the caller may read it.
+                    using var response2 = await http.GetAsync($"api/storage/items/{escaped}", ct);
+                    if (!response2.IsSuccessStatusCode) continue; // not readable, gone: left out
+                    if ((await response2.Content.ReadFromJsonAsync<ItemDetailWire>(Json, ct))?.Item is { Name.Length: > 0 } file && file.IsClean)
+                        files[id] = new RenderFile(PublicPath(tenant, escaped, id, versions, file.Name), file.Name, file.ContentType);
+                }
+                else
+                {
+                    // The image information failed: the file still reaches the page, by its public address and without sizes
+                    // (the renderer reserves a 16:9 box), rather than being dropped.
+                    files[id] = new RenderFile(PublicPath(tenant, escaped, id, versions, null));
+                }
+            }
+            catch (Exception e) when (e is HttpRequestException or JsonException or NotSupportedException
+                                          || (e is TaskCanceledException && !ct.IsCancellationRequested))
+            {
+                log.LogDebug(e, "Storage did not answer for file {File}; it is passed without a name or sizes", id);
+                files.TryAdd(id, new RenderFile(PublicPath(tenant, escaped, id, versions, null)));
             }
         }
         return (images, files);
     }
 
+    /// <summary>A file's public address (<c>/api/storage/public/{tenant}/{id}[/v{n}]/{name}</c>); the name is only for the reader's sake, "file" without one.</summary>
+    private static string PublicPath(string tenant, string escapedId, string id, IReadOnlyDictionary<string, int> versions, string? name)
+    {
+        var leaf = Uri.EscapeDataString(string.IsNullOrEmpty(name) ? "file" : name);
+        return versions.TryGetValue(id, out var v)
+            ? $"/api/storage/public/{tenant}/{escapedId}/v{v.ToString(CultureInfo.InvariantCulture)}/{leaf}"
+            : $"/api/storage/public/{tenant}/{escapedId}/{leaf}";
+    }
+
     private async Task<List<(string Id, RenderConcept Concept)>> NamesAsync<T>(HttpClient http, string service, string path,
         IReadOnlySet<string> ids, string extra, Func<T, (string, RenderConcept)> map, CancellationToken ct)
     {
-        var result = new List<(string, RenderConcept)>();
         // Both modules number their ids; anything else cannot name one.
         var numbers = ids.Select(id => int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : (int?)null)
             .OfType<int>().Distinct().ToList();
-        foreach (var chunk in numbers.Chunk(Batch))
+        return [.. (await LookupAsync<T>(http, service, path, numbers, extra, ct))
+            .Select(map).Where(found => found is ({ Length: > 0 }, { Name.Length: > 0 }))];
+    }
+
+    /// <summary>The items a module's <c>lookup</c> route answers for these ids, a batch at a time; what fails is left out.</summary>
+    private async Task<List<T>> LookupAsync<T>(HttpClient http, string service, string path, IReadOnlyList<int> ids, string extra,
+        CancellationToken ct)
+    {
+        var result = new List<T>();
+        foreach (var chunk in ids.Chunk(Batch))
         {
             try
             {
@@ -176,8 +231,7 @@ public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider
                     log.LogDebug("{Service} answered {Status} to a name lookup; those values are left out", service, (int)response.StatusCode);
                     break;
                 }
-                foreach (var item in await response.Content.ReadFromJsonAsync<List<T>>(Json, ct) ?? [])
-                    if (map(item) is ({ Length: > 0 }, { Name.Length: > 0 }) found) result.Add(found);
+                result.AddRange(await response.Content.ReadFromJsonAsync<List<T>>(Json, ct) ?? []);
             }
             catch (Exception e) when (e is HttpRequestException or JsonException or NotSupportedException
                                           || (e is TaskCanceledException && !ct.IsCancellationRequested))
@@ -188,6 +242,36 @@ public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider
         }
         return result;
     }
+
+    /// <summary>
+    /// The terms as the page names them: by their own name, or, on a page in another language than their scheme's, by the
+    /// name of the concept they stand for, when Keywords has one in the page's language (one request for them all).
+    /// </summary>
+    private async Task<List<(string Id, RenderConcept Concept)>> TermsAsync(HttpClient http, IReadOnlySet<string> ids, string culture,
+        CancellationToken ct)
+    {
+        var numbers = ids.Select(id => int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : (int?)null)
+            .OfType<int>().Distinct().ToList();
+        var terms = await LookupAsync<TermWire>(http, "Taxonomies", "api/taxonomies/terms/lookup", numbers, "", ct);
+        // Without the scheme's language (an older Taxonomies) the term's own name stays.
+        var foreign = terms.Where(t => t.ConceptId is not null && t.Language is { Length: > 0 } language && !SameLanguage(language, culture))
+            .Select(t => t.ConceptId!.Value).Distinct().ToList();
+        var translated = foreign.Count == 0 ? []
+            : (await LookupAsync<ConceptWire>(http, "Keywords", "api/keywords/concepts/lookup", foreign,
+                    "&language=" + Uri.EscapeDataString(culture), ct))
+                .Where(c => c.Name.Length > 0 && c.Languages?.Any(l => SameLanguage(l, culture)) == true)
+                .ToDictionary(c => c.Id, c => c.Name);
+
+        var o = options.Value.Render;
+        return [.. terms
+            .Select(t => (Id(t.Id), new RenderConcept(t.ConceptId is { } concept && translated.TryGetValue(concept, out var name) ? name : t.Name,
+                Url: Page(o.TermUrlTemplate, t.Id, t.Slug, t.SchemeKey))))
+            .Where(found => found is ({ Length: > 0 }, { Name.Length: > 0 }))];
+    }
+
+    /// <summary>Whether two language tags name one language ("ar" and "ar-EG" do).</summary>
+    private static bool SameLanguage(string a, string b) =>
+        string.Equals(a.Split('-', '_')[0], b.Split('-', '_')[0], StringComparison.OrdinalIgnoreCase);
 
     private async Task<Dictionary<string, RenderPerson>?> UsersAsync(IReadOnlySet<string> ids, string culture, CancellationToken ct)
     {
@@ -230,17 +314,7 @@ public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider
     /// A name as a slug, as Storage makes them for renditions: letters and digits of any script in lower case, single
     /// hyphens between words, at most 80 characters.
     /// </summary>
-    public static string Slug(string text)
-    {
-        var slug = new System.Text.StringBuilder();
-        foreach (var c in text.Normalize(System.Text.NormalizationForm.FormC))
-        {
-            if (char.IsLetterOrDigit(c)) slug.Append(char.ToLowerInvariant(c));
-            else if (slug.Length > 0 && slug[^1] != '-') slug.Append('-');
-            if (slug.Length >= 80) break;
-        }
-        return slug.ToString().Trim('-');
-    }
+    public static string Slug(string text) => soft.square.net.WebApi.Modules.Content.Core.AuthorAggregate.AuthorSlug.From(text);
 
     private static string Id(int id) => id.ToString(CultureInfo.InvariantCulture);
 
@@ -264,7 +338,7 @@ public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider
         public bool IsClean => Scan is not { ValueKind: JsonValueKind.String } scan || string.Equals(scan.GetString(), "Clean", StringComparison.OrdinalIgnoreCase);
     }
 
-    private sealed record ConceptWire(int Id, string Slug, string Name);
+    private sealed record ConceptWire(int Id, string Slug, string Name, List<string>? Languages = null);
 
-    private sealed record TermWire(int Id, string SchemeKey, string Name, string Slug);
+    private sealed record TermWire(int Id, string SchemeKey, string Name, string Slug, int? ConceptId = null, string? Language = null);
 }

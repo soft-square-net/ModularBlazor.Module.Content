@@ -133,6 +133,22 @@ public sealed class PostKindUrlConfiguration : IEntityTypeConfiguration<PostKind
     }
 }
 
+/// <summary>A post kind's settings as a content type: one row per kind in the tenant.</summary>
+public sealed class PostKindSettingsConfiguration : IEntityTypeConfiguration<PostKindSettings>
+{
+    public void Configure(EntityTypeBuilder<PostKindSettings> row)
+    {
+        row.ToTable("post_kind_settings");
+        row.Property(r => r.Kind).HasMaxLength(PostKinds.MaxLength);
+        row.Property(r => r.UrlPrefix).HasMaxLength(UrlPrefixes.MaxLength);
+        row.Property(r => r.UpdatedBy).HasMaxLength(DataSchemaConstants.UserIdLength);
+        row.Property(r => r.Version).IsConcurrencyToken();
+        row.Ignore(r => r.Names);
+        row.Ignore(r => r.PressIds);
+        row.HasIndex(r => new { r.TenantId, r.Kind }).IsUnique();
+    }
+}
+
 /// <summary>The idempotency keys posts were created with: one per key hash in the tenant.</summary>
 public sealed class PostCreateKeyConfiguration : IEntityTypeConfiguration<PostCreateKey>
 {
@@ -170,11 +186,24 @@ public sealed class PostListingConfiguration : IEntityTypeConfiguration<PostList
         listing.ToTable("post_listings");
         listing.HasIndex(l => l.PostId).IsUnique();
         listing.HasIndex(l => l.ConceptsIndexed);
+        listing.HasIndex(l => l.AuthorsIndexed);
         // The content.posts lookup: newest first, and by the language a post was written in.
         listing.Property(l => l.Language).HasMaxLength(PostListingLanguage.MaxLength);
         listing.HasIndex(l => l.SortAt);
         listing.HasIndex(l => new { l.Language, l.SortAt });
         listing.HasOne<Post>().WithMany().HasForeignKey(l => l.PostId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public sealed class PostListingAuthorConfiguration : IEntityTypeConfiguration<PostListingAuthor>
+{
+    public void Configure(EntityTypeBuilder<PostListingAuthor> author)
+    {
+        author.ToTable("post_listing_authors");
+        author.Property(a => a.AuthorKey).HasMaxLength(PostListingAuthor.MaxLength);
+        author.HasIndex(a => new { a.PostId, a.AuthorKey }).IsUnique();
+        author.HasIndex(a => a.AuthorKey);
+        author.HasOne<Post>().WithMany().HasForeignKey(a => a.PostId).OnDelete(DeleteBehavior.Cascade);
     }
 }
 

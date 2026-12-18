@@ -78,6 +78,7 @@ public static class InfrastructureServiceExtensions
         services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Contents.AssetPinning>();
         services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Withdrawals.IWithdrawalPorts, GatewayWithdrawals>();
         services.AddScoped<soft.square.net.DynamicFields.Rendering.Catalog.IRenderCatalogSource, GatewayRenderCatalogSource>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.GetPublished.IPublishedFields, GatewayPublishedFields>();
         services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render.IRenderLookups, GatewayRenderLookups>();
         // The tenant's AMP setting: Module.Seo's publication profile (its site settings), kept for every request.
         services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render.ISeoSiteSettingsSource, GatewaySeoSiteSettings>();

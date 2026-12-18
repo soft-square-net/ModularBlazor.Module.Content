@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using soft.square.net.WebApi.Contracts.Security;
 using soft.square.net.WebApi.Contracts.Tenancy;
 using soft.square.net.WebApi.Data;
+using soft.square.net.WebApi.Modules.Content.Core.AuthorAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.CategoryAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.FeedAggregate;
@@ -70,6 +71,7 @@ public sealed class ContentDbContext : TenantDbContext
     }
 
     public DbSet<Press> Presses => Set<Press>();
+    public DbSet<AuthorProfile> Authors => Set<AuthorProfile>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Post> Posts => Set<Post>();
     public DbSet<ContentItem> Contents => Set<ContentItem>();
@@ -81,9 +83,11 @@ public sealed class ContentDbContext : TenantDbContext
     public DbSet<PostCategory> PostCategories => Set<PostCategory>();
     public DbSet<PostAddress> PostAddresses => Set<PostAddress>();
     public DbSet<PostKindUrl> PostKindUrls => Set<PostKindUrl>();
+    public DbSet<PostKindSettings> PostKindSettings => Set<PostKindSettings>();
     public DbSet<PostListing> PostListings => Set<PostListing>();
     public DbSet<PostListingLanguage> PostListingLanguages => Set<PostListingLanguage>();
     public DbSet<PostListingConcept> PostListingConcepts => Set<PostListingConcept>();
+    public DbSet<PostListingAuthor> PostListingAuthors => Set<PostListingAuthor>();
     public DbSet<PostCreateKey> PostCreateKeys => Set<PostCreateKey>();
     public DbSet<Pipeline> Pipelines => Set<Pipeline>();
     public DbSet<FeedEntry> Events => Set<FeedEntry>();
@@ -118,6 +122,8 @@ public sealed class ContentDbContext : TenantDbContext
             modelBuilder.Entity<AssetWithdrawal>().Property(w => w.OriginalsJson).HasColumnType("NCLOB");
             modelBuilder.Entity<FieldMigrationRun>().Property(r => r.WarningsJson).HasColumnType("NCLOB");
             modelBuilder.Entity<FieldMigrationRun>().Property(r => r.DryRunJson).HasColumnType("NCLOB");
+            modelBuilder.Entity<AuthorProfile>().Property(a => a.TextsJson).HasColumnType("NCLOB");
+            modelBuilder.Entity<AuthorProfile>().Property(a => a.LinksJson).HasColumnType("NCLOB");
             foreach (var json in new[] { nameof(PostBodyBackup.ContentsJson), nameof(PostBodyBackup.DocumentJson), nameof(PostBodyBackup.PublishedDocumentJson),
                          nameof(PostBodyBackup.PublishedPinsJson), nameof(PostBodyBackup.Body), nameof(PostBodyBackup.PublishedBody),
                          nameof(PostBodyBackup.TranslationsJson), nameof(PostBodyBackup.PublishedTranslationsJson), nameof(PostBodyBackup.CreatedJson) })
