@@ -86,6 +86,7 @@ public sealed class ContentDbContext : TenantDbContext
     public DbSet<PostListing> PostListings => Set<PostListing>();
     public DbSet<PostListingLanguage> PostListingLanguages => Set<PostListingLanguage>();
     public DbSet<PostListingConcept> PostListingConcepts => Set<PostListingConcept>();
+    public DbSet<PostListingAuthor> PostListingAuthors => Set<PostListingAuthor>();
     public DbSet<PostCreateKey> PostCreateKeys => Set<PostCreateKey>();
     public DbSet<Pipeline> Pipelines => Set<Pipeline>();
     public DbSet<FeedEntry> Events => Set<FeedEntry>();

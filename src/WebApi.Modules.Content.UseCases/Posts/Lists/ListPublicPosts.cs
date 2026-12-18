@@ -1,4 +1,5 @@
 using soft.square.net.WebApi.Modules.Content.Core;
+using soft.square.net.WebApi.Modules.Content.Core.AuthorAggregate;
 using System.Globalization;
 using soft.square.net.WebApi.Modules.Content.Core.CategoryAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
@@ -22,7 +23,7 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.Lists;
 /// </summary>
 public sealed record ListPublicPostsQuery(string Language, int Page = 1, int PageSize = ListPublicPostsQuery.DefaultPageSize,
     string? Term = null, string? Concept = null, string? Display = null, int HeadingLevel = ListPublicPostsQuery.DefaultHeadingLevel,
-    string? Device = null, string? Post = null)
+    string? Device = null, string? Post = null, string? Author = null)
     : IQuery<Result<PublicList>>
 {
     public const int DefaultPageSize = 20;
@@ -40,7 +41,7 @@ public sealed record ListPublicPostsQuery(string Language, int Page = 1, int Pag
 /// (false for <c>amp</c> when the tenant has AMP off: the Mobile tree as normal HTML).
 /// </summary>
 public sealed record PublicList(string Language, int Page, int PageSize, int Total, string? Display, ListSubject? Term,
-    ListSubject? Concept, IReadOnlyList<PublicListItem> Items, string Device = "default", bool Amp = false);
+    ListSubject? Concept, IReadOnlyList<PublicListItem> Items, string Device = "default", bool Amp = false, ListSubject? Author = null);
 
 /// <summary>
 /// The section term or concept a list is about, in the list's language: its id, name, slug and description.
@@ -50,7 +51,8 @@ public sealed record PublicList(string Language, int Page, int PageSize, int Tot
 /// <see cref="Type"/> and <see cref="SameAs"/> are a concept's (schema.org type, links to Wikidata and Wikipedia).
 /// </summary>
 public sealed record ListSubject(string Id, string Name, string Slug, string? Description, string NameLanguage,
-    bool SlugInLanguage = false, string? Type = null, IReadOnlyList<string>? SameAs = null);
+    bool SlugInLanguage = false, string? Type = null, IReadOnlyList<string>? SameAs = null,
+    string? Image = null, IReadOnlyList<AuthorLink>? Links = null);
 
 /// <summary>
 /// One post of a list, with what a list page, a sitemap and a feed need, in the list's language: its title and summary,
@@ -94,7 +96,8 @@ public sealed class ListSubjectUnavailableException(string message, Exception? i
 /// (<see cref="PublishedSnapshot"/>), their fields read by their kind (<see cref="PostRendering.ListItemAsync"/>).
 /// </summary>
 public sealed class ListPublicPostsHandler(IPostListings listings, IReadRepository<Post> reader, IReadRepository<Category> categories,
-    IListSubjects subjects, ListingConcepts concepts, PostRendering rendering)
+    IListSubjects subjects, ListingConcepts concepts, PostRendering rendering,
+    IReadRepository<AuthorProfile> authors, ListingAuthors bylines)
     : IQueryHandler<ListPublicPostsQuery, Result<PublicList>>
 {
     public async ValueTask<Result<PublicList>> Handle(ListPublicPostsQuery query, CancellationToken ct)
@@ -139,6 +142,26 @@ public sealed class ListPublicPostsHandler(IPostListings listings, IReadReposito
             return Result<PublicList>.Unavailable(e.Message);
         }
 
+        ListSubject? author = null;
+        IReadOnlyList<string>? authorKeys = null;
+        if (!string.IsNullOrWhiteSpace(query.Author))
+        {
+            var asked = AuthorSlug.From(query.Author);
+            var published = (await authors.ListAsync(ct)).Where(a => a.Published).ToList();
+            // A byline's link is made from the name as written, so any of the author's names finds them; the answer
+            // carries the record's own address, and a site moves the reader there.
+            var record = published.FirstOrDefault(a => a.Slug == asked)
+                ?? published.OrderBy(a => a.Slug, StringComparer.Ordinal).FirstOrDefault(a => a.Texts.Any(t => AuthorSlug.From(t.Name) == asked));
+            if (record is null) return Result<PublicList>.NotFound(Texts.T("No author has this address."));
+            var text = record.TextIn(language);
+            author = new ListSubject(record.Slug, text.Name, record.Slug, text.Bio, text.Language, Type: "Person",
+                SameAs: [.. record.Links.Select(l => l.Url)], Image: await rendering.PublicAddressAsync(record.PhotoUrl, language, ct), Links: record.Links);
+            // A byline written as text names the author in any of their languages, or by the address.
+            var keys = record.Texts.Select(t => "s:" + AuthorSlug.From(t.Name)).Append("s:" + record.Slug).ToList();
+            if (record.UserId is { } user) keys.Add("u:" + user);
+            authorKeys = [.. keys.Distinct(StringComparer.Ordinal)];
+        }
+
         ListingPage page;
         Dictionary<int, Post> posts;
         if (!string.IsNullOrWhiteSpace(query.Post))
@@ -152,7 +175,8 @@ public sealed class ListPublicPostsHandler(IPostListings listings, IReadReposito
         else
         {
             if (concept is not null) await concepts.IndexAsync(ct);
-            var filter = new ListingFilter(language, term is null ? null : int.Parse(term.Id, CultureInfo.InvariantCulture), concept?.Id);
+            if (authorKeys is not null) await bylines.IndexAsync(ct);
+            var filter = new ListingFilter(language, term is null ? null : int.Parse(term.Id, CultureInfo.InvariantCulture), concept?.Id, authorKeys);
             var skip = (long)(query.Page - 1) * query.PageSize;
             page = await listings.PageAsync(filter, (int)Math.Min(skip, int.MaxValue), query.PageSize, ct);
             posts = page.PostIds.Count == 0 ? [] : (await reader.ListAsync(new ListedPostsSpec(page.PostIds), ct)).ToDictionary(p => p.Id);
@@ -164,7 +188,7 @@ public sealed class ListPublicPostsHandler(IPostListings listings, IReadReposito
                 && await rendering.ListItemAsync(post, language, display, query.HeadingLevel, ct, device) is { } item)
                 items.Add(item);
         return new PublicList(language, query.Page, query.PageSize, page.Total, display, term, concept, items,
-            device.ToString().ToLowerInvariant(), amp);
+            device.ToString().ToLowerInvariant(), amp, author);
     }
 
     /// <summary>

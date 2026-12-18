@@ -8,6 +8,7 @@ using soft.square.net.DynamicFields.Rendering.Host;
 using soft.square.net.DynamicFields.Rendering.Logic;
 using soft.square.net.DynamicFields.Rendering.Model;
 using soft.square.net.WebApi.Contracts.Tenancy;
+using soft.square.net.WebApi.Modules.Content.Core.AuthorAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.CategoryAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UnitTests.Core.PostAggregate;
@@ -34,6 +35,7 @@ public class PublicListTests
     private readonly FakeListings _listings = new();
     private readonly IListSubjects _subjects = Substitute.For<IListSubjects>();
     private readonly IReadRepository<Category> _categories = Substitute.For<IReadRepository<Category>>();
+    private readonly IReadRepository<AuthorProfile> _authors = Substitute.For<IReadRepository<AuthorProfile>>();
     private readonly ITenantContext _tenant = Substitute.For<ITenantContext>();
     private readonly PostRenderCache _cache;
     private readonly List<Post> _posts = [];
@@ -47,6 +49,7 @@ public class PublicListTests
         _fixture.Reader.ListAsync(Arg.Any<ISpecification<Post>>(), Arg.Any<CancellationToken>())
             .Returns(ci => ((ISpecification<Post>)ci[0]).Evaluate(_posts).ToList());
         _categories.ListAsync(Arg.Any<CancellationToken>()).Returns([]);
+        _authors.ListAsync(Arg.Any<CancellationToken>()).Returns([]);
     }
 
     private ListPublicPostsHandler Handler()
@@ -59,7 +62,9 @@ public class PublicListTests
             NullLogger<PublicPostLinking>.Instance);
         return new ListPublicPostsHandler(_listings, _fixture.Reader, _categories, _subjects,
             new ListingConcepts(_listings, _fixture.Reader, linking, new PublishedFieldRules(_catalog, NullLogger<PublishedFieldRules>.Instance),
-                NullLogger<ListingConcepts>.Instance), rendering);
+                NullLogger<ListingConcepts>.Instance), rendering, _authors,
+            new ListingAuthors(_listings, _fixture.Reader, _catalog, new PublishedFieldRules(_catalog, NullLogger<PublishedFieldRules>.Instance),
+                NullLogger<ListingAuthors>.Instance));
     }
 
     private ISeoSiteSettingsSource Seo()
@@ -438,6 +443,45 @@ public class PublicListTests
     }
 
     [Fact]
+    public async Task An_authors_list_finds_their_bylines_in_any_of_their_names()
+    {
+        var record = AuthorProfile.Create();
+        record.Change("mona-ali", "user-7", null, published: true,
+            [new AuthorText("en", "Mona Ali", "Writes about cities."), new AuthorText("ar", "منى علي", null)], []);
+        _authors.ListAsync(Arg.Any<CancellationToken>()).Returns([record]);
+        _catalog.Fields[(Kind, 1)] = _catalog.Fields[(Kind, 1)] with
+        {
+            Properties =
+            [
+                .. _catalog.Fields[(Kind, 1)].Properties,
+                new RenderProperty("by", "By", PropertyKind.Text, SchemaProperty: "author"),
+                new RenderProperty("editor", "Editor", PropertyKind.User, SchemaProperty: "author")
+            ]
+        };
+        var post = Live(new { headline = "A title", by = "منى علي", editor = "user-9" }, ("en", "a-title"));
+        _listings.UnindexedBylines.Add(post.Id);
+        _listings.Page = new ListingPage(1, [post.Id]);
+
+        var result = await ListAsync(new ListPublicPostsQuery("ar", Author: "mona-ali"));
+
+        Assert.Equal(["s:منى-علي", "u:user-9"], _listings.Bylines[post.Id].Order(StringComparer.Ordinal));
+        Assert.Equal(["s:mona-ali", "s:منى-علي", "u:user-7"], _listings.Filter!.AuthorKeys!.Order(StringComparer.Ordinal));
+        Assert.Equal(("mona-ali", "منى علي"), (result.Value.Author!.Id, result.Value.Author.Name));
+        // The Arabic byline's own link finds the same author, at the record's address.
+        Assert.Equal("mona-ali", (await ListAsync(new ListPublicPostsQuery("ar", Author: "منى-علي"))).Value.Author!.Slug);
+    }
+
+    [Fact]
+    public async Task An_unpublished_author_has_no_list()
+    {
+        var record = AuthorProfile.Create();
+        record.Change("mona-ali", null, null, published: false, [new AuthorText("en", "Mona Ali", null)], []);
+        _authors.ListAsync(Arg.Any<CancellationToken>()).Returns([record]);
+
+        Assert.Equal(ResultStatus.NotFound, (await ListAsync(new ListPublicPostsQuery("en", Author: "mona-ali"))).Status);
+    }
+
+    [Fact]
     public async Task One_post_and_a_term_or_an_unknown_device_are_refused()
     {
         Assert.Equal(ResultStatus.Invalid, (await ListAsync(new ListPublicPostsQuery("en", Term: "politics", Post: "p1"))).Status);
@@ -477,6 +521,19 @@ public class PublicListTests
         {
             Concepts[postId] = [.. conceptIds];
             Unindexed.Remove(postId);
+            return Task.FromResult(true);
+        }
+
+        public List<int> UnindexedBylines { get; } = [];
+        public Dictionary<int, List<string>> Bylines { get; } = [];
+
+        public Task<IReadOnlyList<int>> UnindexedAuthorsAsync(int take, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<int>>([.. UnindexedBylines.Take(take)]);
+
+        public Task<bool> IndexAuthorsAsync(int postId, IReadOnlyCollection<string> authorKeys, CancellationToken ct)
+        {
+            Bylines[postId] = [.. authorKeys];
+            UnindexedBylines.Remove(postId);
             return Task.FromResult(true);
         }
 

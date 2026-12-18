@@ -63,6 +63,12 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
     /// <summary>The language posts are written in when nothing says (<see cref="SitePaths.Original(Post)"/>).</summary>
     public const string FallbackLanguage = SitePaths.FallbackLanguage;
 
+    /// <summary>A path of the gateway (<c>/api/storage/…</c>) as readers ask for it; an address is left as it is.</summary>
+    public async Task<string?> PublicAddressAsync(string? url, string culture, CancellationToken ct) =>
+        url is not ['/', ..] ? url
+        : (await lookups.SourcesAsync(new RenderLookupNeeds(new HashSet<string>(), new HashSet<string>(), new HashSet<string>(), new HashSet<string>()),
+            culture, anonymous: true, ct)).AssetOrigin + url;
+
     /// <summary>The post's live version (its published snapshot and published translations).</summary>
     public Task<Result<RenderedPost>> PublishedAsync(Post post, PostRenderAsk ask, bool anonymous, CancellationToken ct)
     {

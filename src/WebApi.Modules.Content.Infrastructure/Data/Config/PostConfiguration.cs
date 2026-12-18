@@ -170,11 +170,24 @@ public sealed class PostListingConfiguration : IEntityTypeConfiguration<PostList
         listing.ToTable("post_listings");
         listing.HasIndex(l => l.PostId).IsUnique();
         listing.HasIndex(l => l.ConceptsIndexed);
+        listing.HasIndex(l => l.AuthorsIndexed);
         // The content.posts lookup: newest first, and by the language a post was written in.
         listing.Property(l => l.Language).HasMaxLength(PostListingLanguage.MaxLength);
         listing.HasIndex(l => l.SortAt);
         listing.HasIndex(l => new { l.Language, l.SortAt });
         listing.HasOne<Post>().WithMany().HasForeignKey(l => l.PostId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public sealed class PostListingAuthorConfiguration : IEntityTypeConfiguration<PostListingAuthor>
+{
+    public void Configure(EntityTypeBuilder<PostListingAuthor> author)
+    {
+        author.ToTable("post_listing_authors");
+        author.Property(a => a.AuthorKey).HasMaxLength(PostListingAuthor.MaxLength);
+        author.HasIndex(a => new { a.PostId, a.AuthorKey }).IsUnique();
+        author.HasIndex(a => a.AuthorKey);
+        author.HasOne<Post>().WithMany().HasForeignKey(a => a.PostId).OnDelete(DeleteBehavior.Cascade);
     }
 }
 

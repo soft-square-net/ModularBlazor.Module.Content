@@ -691,6 +691,83 @@
         }
       }
     },
+    "/api/content/public/lists/{language}/authors/{author}": {
+      "get": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "The published posts in a language by a published author, newest first, with the author in that language.",
+        "operationId": "Content_ListPublicPostsByAuthor",
+        "parameters": [
+          {
+            "name": "language",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "author",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "display",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "heading",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "device",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/content/public/lists/{language}": {
       "get": {
         "tags": [
@@ -5269,6 +5346,21 @@
             "items": {
               "type": "string"
             }
+          },
+          "image": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "links": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/AuthorLink"
+            }
           }
         }
       },
@@ -7016,6 +7108,16 @@
           "amp": {
             "type": "boolean",
             "default": false
+          },
+          "author": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ListSubject"
+              }
+            ]
           }
         }
       },
