@@ -702,6 +702,18 @@ creator, lock holder, history), it shows the person's name (`IUserNameService`),
 show (`system`, a former member). Email addresses appear only in the user field, and only for holders of
 `users.email.read`.
 
+## Authors
+
+An **author record** is what readers see of an author. It is published content, not a user's profile: a guest writer
+can have one. `/contents/authors` (content.manage) edits the name and biography per language, a photo address, links
+and the address (`slug`, made from the name as a byline's is). Nothing is public until it is marked published.
+
+- `GET/POST /api/content/authors`, `PUT …/authors/{id}`: content.manage for the whole tenant.
+- `GET /api/content/public/authors/{language}` and `…/{language}/{slug}`: anonymous, published records only; a
+  language without its own text gets the first one.
+- Not yet: the author's posts, the Site's author pages, and structured data. A member named on a record (`userId`, API
+  only) is kept for those. The photo is an address, not a file picker.
+
 ## Migrations
 
 There is one migration set per engine (`Infrastructure/Data/Migrations/<Provider>`).

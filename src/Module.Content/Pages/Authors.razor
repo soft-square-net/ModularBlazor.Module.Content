@@ -1,0 +1,136 @@
+@page "/contents/authors"
+@inherits ContentPageBase
+
+@*
+  Author records (GET/POST/PUT /api/content/authors): what readers see of an author. They are not user profiles, so a
+  guest writer can have one. Nothing is public until "Published". Needs content.manage.
+*@
+
+<PageHeader Title="@L["Authors"]" />
+
+<div class="mud-container ct-page">
+  <a href="contents" class="mud-button-root mud-button-text mud-button-primary mud-button-small ct-back">@L["← Contents Management"]</a>
+
+  <header class="ct-header">
+    <div>
+      <p class="mud-typography mud-typography-body1 ct-muted">
+        @L["An author record is what readers see, apart from the user's own profile. A guest writer can have one too. Readers see only published records."]
+      </p>
+    </div>
+  </header>
+
+  @if (Error is not null)
+  {
+    <p class="mud-typography mud-typography-body2 ct-error" role="alert">@Error</p>
+  }
+
+  <div class="ct-columns">
+    <section class="mud-paper mud-elevation-1 ct-card">
+      <h2 class="mud-typography mud-typography-h6">@L["Authors"]</h2>
+      @if (_authors.Count == 0)
+      {
+        <p class="mud-typography mud-typography-body2 ct-muted">@L["No authors yet."]</p>
+      }
+      else
+      {
+        <ul class="ct-list">
+          @foreach (var author in _authors)
+          {
+            var a = author;
+            <li>
+              <button type="button" class="mud-button-root mud-button-text mud-button-primary mud-button-small" @onclick="() => Edit(a)">@a.Texts.First().Name</button>
+              <span class="ct-muted"><span dir="ltr">@a.Slug</span> · @(a.Published ? L["Published"] : L["Hidden"])</span>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+
+    <section class="mud-paper mud-elevation-1 ct-card">
+      <h2 class="mud-typography mud-typography-h6">@(_id == 0 ? L["New author"] : L["Edit author"])</h2>
+      <form class="ct-form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+        <div class="mud-input-control">
+          <label class="mud-input-label" for="ct-author-name-ar">@L["Arabic name"]</label>
+          <div class="mud-input-wrapper"><input id="ct-author-name-ar" class="mud-input-slot" dir="rtl" lang="ar" maxlength="200" @bind="_nameAr" /></div>
+        </div>
+        <div class="mud-input-control">
+          <label class="mud-input-label" for="ct-author-bio-ar">@L["Arabic biography"]</label>
+          <div class="mud-input-wrapper"><textarea id="ct-author-bio-ar" class="mud-input-slot" dir="rtl" lang="ar" rows="4" maxlength="2000" @bind="_bioAr"></textarea></div>
+        </div>
+        <div class="mud-input-control">
+          <label class="mud-input-label" for="ct-author-name-en">@L["English name"]</label>
+          <div class="mud-input-wrapper"><input id="ct-author-name-en" class="mud-input-slot" dir="ltr" lang="en" maxlength="200" @bind="_nameEn" /></div>
+        </div>
+        <div class="mud-input-control">
+          <label class="mud-input-label" for="ct-author-bio-en">@L["English biography"]</label>
+          <div class="mud-input-wrapper"><textarea id="ct-author-bio-en" class="mud-input-slot" dir="ltr" lang="en" rows="4" maxlength="2000" @bind="_bioEn"></textarea></div>
+        </div>
+        <div class="mud-input-control">
+          <label class="mud-input-label" for="ct-author-slug">@L["Address (empty: from the name)"]</label>
+          <div class="mud-input-wrapper"><input id="ct-author-slug" class="mud-input-slot" maxlength="80" @bind="_slug" /></div>
+        </div>
+        <div class="mud-input-control">
+          <label class="mud-input-label" for="ct-author-photo">@L["Photo address"]</label>
+          <div class="mud-input-wrapper"><input id="ct-author-photo" class="mud-input-slot" dir="ltr" maxlength="500" @bind="_photo" /></div>
+        </div>
+        <div class="mud-input-control">
+          <label class="mud-input-label" for="ct-author-links">@L["Links, one per line: label | address"]</label>
+          <div class="mud-input-wrapper"><textarea id="ct-author-links" class="mud-input-slot" dir="auto" rows="3" @bind="_links"></textarea></div>
+        </div>
+        <label><input type="checkbox" @bind="_published" /> @L["Published (readers can see it)"]</label>
+        <div class="ct-actions">
+          <button type="submit" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" disabled="@Busy">@L["Save"]</button>
+          <button type="button" class="mud-button-root mud-button-text mud-button-medium" @onclick="() => Edit(null)">@L["New author"]</button>
+        </div>
+      </form>
+    </section>
+  </div>
+</div>
+
+@code {
+  private List<AuthorDto> _authors = [];
+  private AuthorDto? _editing;
+  private int _id;
+  private string? _nameAr, _bioAr, _nameEn, _bioEn, _slug, _photo, _links;
+  private bool _published;
+
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (firstRender) await LoadAsync();
+  }
+
+  private Task<bool> LoadAsync() => RunAsync(async () => _authors = (await Content.ListAuthorsAsync()).ToList());
+
+  private void Edit(AuthorDto? author)
+  {
+    _editing = author;
+    _id = author?.Id ?? 0;
+    var ar = author?.Texts.FirstOrDefault(t => t.Language == "ar");
+    var en = author?.Texts.FirstOrDefault(t => t.Language == "en");
+    (_nameAr, _bioAr, _nameEn, _bioEn) = (ar?.Name, ar?.Bio, en?.Name, en?.Bio);
+    (_slug, _photo, _published) = (author?.Slug, author?.PhotoUrl, author?.Published ?? false);
+    _links = author is null ? null : string.Join('\n', author.Links.Select(l => $"{l.Label} | {l.Url}"));
+    Error = null;
+  }
+
+  private async Task SaveAsync()
+  {
+    // Texts in other languages (added through the API) stay as they are.
+    var texts = (_editing?.Texts.Where(t => t.Language is not ("ar" or "en")) ?? []).ToList();
+    if (!string.IsNullOrWhiteSpace(_nameEn)) texts.Insert(0, new AuthorText { Language = "en", Name = _nameEn, Bio = _bioEn });
+    if (!string.IsNullOrWhiteSpace(_nameAr)) texts.Insert(0, new AuthorText { Language = "ar", Name = _nameAr, Bio = _bioAr });
+    var links = (_links ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+      .Select(line => line.Split('|', 2, StringSplitOptions.TrimEntries))
+      .Select(p => new AuthorLink { Label = p[0], Url = p.Length > 1 ? p[1] : "" }).ToList();
+    var author = new AuthorDto
+    {
+      Id = _id, Slug = _slug, UserId = _editing?.UserId, PhotoUrl = _photo, Published = _published, Texts = texts, Links = links,
+    };
+    await RunAsync(async () =>
+    {
+      var saved = _id == 0 ? await Content.AddAuthorAsync(author) : await Content.ChangeAuthorAsync(_id, author);
+      await MudTail.ToastAsync(L["Author saved."], "success");
+      Edit(saved);
+    }, then: LoadAsync);
+  }
+}
