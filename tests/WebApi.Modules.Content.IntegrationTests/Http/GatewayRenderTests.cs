@@ -65,10 +65,20 @@ public sealed class GatewayRenderTests
         _gateway.Requests.ShouldContain(r => r.Path == "/api/keywords/concepts/lookup?ids=5&language=ar");
         sources.Images!["file-1"].Width.ShouldBe(1920);
         sources.Image("file-1")!.Path.ShouldBe("https://api.example.com/api/storage/public/acme/file-1");
-        // A term never hides the keyword of the same id; the keyword's page comes from the template.
+        // The keyword's page comes from the template.
         sources.Concepts!["5"].ShouldBe(new DynamicFields.Rendering.Host.RenderConcept("Cairo", Url: "https://news.example.com/en/tags/cairo"));
-        sources.Concepts["9"].Name.ShouldBe("Culture");
+        sources.Terms!["9"].Name.ShouldBe("Culture");
         sources.Users!["u-1"].Name.ShouldBe("Mona Editor");
+    }
+
+    [Fact]
+    public async Task AKeywordAndATermOfTheSameNumberEachKeepTheirOwnName()
+    {
+        // Keywords and Taxonomies both number from 1: here keyword 5 is Cairo and term 5 is Politics.
+        var sources = await Lookups(Gateway("Bearer editor")).SourcesAsync(Needs(), "en", anonymous: false, Ct);
+
+        sources.Concept("5")!.Name.ShouldBe("Cairo");
+        sources.Term("5")!.Name.ShouldBe("Politics");
     }
 
     [Fact]
@@ -89,17 +99,17 @@ public sealed class GatewayRenderTests
 
         var sources = await Lookups(Gateway("Bearer editor")).SourcesAsync(needs, "ar-EG", anonymous: false, Ct);
 
-        sources.Concepts!["11"].Name.ShouldBe("رياضة");
-        sources.Concepts["12"].Name.ShouldBe("Economy");
-        sources.Concepts["13"].Name.ShouldBe("Weather");
-        sources.Concepts["14"].Name.ShouldBe("Old"); // no language known: the term's own name
+        sources.Terms!["11"].Name.ShouldBe("رياضة");
+        sources.Terms["12"].Name.ShouldBe("Economy");
+        sources.Terms["13"].Name.ShouldBe("Weather");
+        sources.Terms["14"].Name.ShouldBe("Old"); // no language known: the term's own name
         var asked = _gateway.Requests.Where(r => r.Path.StartsWith("/api/keywords/", StringComparison.Ordinal)).ShouldHaveSingleItem();
         asked.Path.ShouldBe("/api/keywords/concepts/lookup?ids=21&ids=22&language=ar-EG");
 
         _gateway.Requests.Clear();
         sources = await Lookups(Gateway("Bearer editor")).SourcesAsync(needs, "en", anonymous: false, Ct);
 
-        sources.Concepts!["11"].Name.ShouldBe("Sport");
+        sources.Terms!["11"].Name.ShouldBe("Sport");
         _gateway.Requests.ShouldNotContain(r => r.Path.StartsWith("/api/keywords/", StringComparison.Ordinal));
     }
 
