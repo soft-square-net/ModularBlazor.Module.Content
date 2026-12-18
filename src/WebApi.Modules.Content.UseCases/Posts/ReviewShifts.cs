@@ -9,7 +9,7 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts;
 /// </summary>
 public sealed class ReviewShifts(IGrantStore grants, TimeProvider clock)
 {
-    private static readonly string ShiftSource = GrantSources.Shift("");
+    internal static readonly string ShiftSource = GrantSources.Shift("");
 
     /// <summary>
     /// The shift of the user's active <c>content.review</c> grant on these scopes: <paramref name="preferred"/> when it is

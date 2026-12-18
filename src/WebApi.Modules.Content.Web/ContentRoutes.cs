@@ -2,6 +2,7 @@ using Carter;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using soft.square.net.WebApi.Modules.Content.Web.Extensions;
+using Automation = soft.square.net.WebApi.Modules.Content.Web.Automation;
 using Categories = soft.square.net.WebApi.Modules.Content.Web.Categories;
 using Contents = soft.square.net.WebApi.Modules.Content.Web.Contents;
 using Fields = soft.square.net.WebApi.Modules.Content.Web.Fields;
@@ -33,6 +34,11 @@ public sealed class ContentRoutes : ICarterModule
         Fields.ListFieldMigrations.Map(content);
         Fields.DryRunFieldMigration.Map(content);
         Fields.RunFieldMigration.Map(content);
+
+        // The workflow's automation (Elsa polls these): the accepted works, their auto-assignment and the shift handover.
+        Automation.ListAccepted.Map(content);
+        Automation.AutoAssign.Map(content);
+        Automation.HandOver.Map(content);
 
         MapPosts(content.MapGroup("/posts"), "posts", documented: true);
         // Compatibility routes: the same handlers, left out of the OpenAPI document so generated clients only use /posts.
