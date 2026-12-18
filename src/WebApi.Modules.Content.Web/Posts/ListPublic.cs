@@ -30,6 +30,10 @@ public sealed class ListPublic : IEndpoint
             .AllowAnonymous()
             .WithName("Content_ListPublicPostsByConcept")
             .WithSummary("The published posts in a language that name a concept, newest first, with the concept in that language.");
+        app.MapGet("/public/lists/{language}/authors/{author}", AuthorAsync)
+            .AllowAnonymous()
+            .WithName("Content_ListPublicPostsByAuthor")
+            .WithSummary("The published posts in a language by a published author, newest first, with the author in that language.");
         return app.MapGet("/public/lists/{language}", AllAsync)
             .AllowAnonymous()
             .WithName("Content_ListPublicPosts")
@@ -47,6 +51,10 @@ public sealed class ListPublic : IEndpoint
     private static async Task<Results<Ok<PublicList>, ProblemHttpResult>> ConceptAsync(string language, string concept, int? page, int? pageSize,
         string? display, int? heading, string? device, ISender sender, CancellationToken ct) =>
         (await sender.Send(Query(language, page, pageSize, display, heading, device) with { Concept = concept }, ct)).ToOkResult();
+
+    private static async Task<Results<Ok<PublicList>, ProblemHttpResult>> AuthorAsync(string language, string author, int? page, int? pageSize,
+        string? display, int? heading, string? device, ISender sender, CancellationToken ct) =>
+        (await sender.Send(Query(language, page, pageSize, display, heading, device) with { Author = author }, ct)).ToOkResult();
 
     private static ListPublicPostsQuery Query(string language, int? page, int? pageSize, string? display, int? heading, string? device) =>
         new(language, page ?? 1, pageSize ?? ListPublicPostsQuery.DefaultPageSize, Display: display,

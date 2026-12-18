@@ -76,6 +76,7 @@ public static partial class ServiceConfigs
         services.AddScoped<IFeedCommitObserver, AssetHoldsAfterWithdrawal>();
         services.AddScoped<WithdrawalViews>();
         services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Lists.ListingConcepts>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Lists.ListingAuthors>();
         services.AddScoped<ContentValidation>(); // DynamicFields' checks before review, acceptance and publication
         services.AddScoped<PublishGate>(); // the publish checks (IPublishChecks, the host's) before publish and schedule
         // The post render through DynamicFields' displays (the shared library's DisplayPageRenderer), and its page cache.

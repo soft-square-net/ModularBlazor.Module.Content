@@ -24,6 +24,8 @@ public sealed class PostListing : EntityBase<int>, ITenantOwned
     public int PostId { get; private set; }
     public DateTimeOffset SortAt { get; private set; }
     public bool ConceptsIndexed { get; private set; }
+    /// <summary>Whether its <see cref="PostListingAuthor"/> rows are those of its live version (as <see cref="ConceptsIndexed"/>).</summary>
+    public bool AuthorsIndexed { get; private set; }
 
     /// <summary>The language the post was written in (its subfolder segment, lower case); null on a row from before it was kept.</summary>
     public string? Language { get; private set; }
@@ -33,10 +35,12 @@ public sealed class PostListing : EntityBase<int>, ITenantOwned
     {
         SortAt = sortAt;
         if (language is not null) Language = language;
-        if (newValues) ConceptsIndexed = false;
+        if (newValues) ConceptsIndexed = AuthorsIndexed = false;
     }
 
     public void MarkConceptsIndexed() => ConceptsIndexed = true;
+
+    public void MarkAuthorsIndexed() => AuthorsIndexed = true;
 }
 
 /// <summary>A language a live post is listed in (<see cref="Language"/>: its subfolder segment, lower case), with its date to sort by.</summary>
@@ -77,4 +81,25 @@ public sealed class PostListingConcept : EntityBase<int>, ITenantOwned
     public string TenantId { get; set; } = "";
     public int PostId { get; private set; }
     public string ConceptId { get; private set; } = "";
+}
+
+/// <summary>
+/// A byline of a live post (a value of a field whose schema.org property is <c>author</c>), as a key: <c>s:{slug}</c> for a
+/// name written as text, <c>u:{userId}</c> for a member.
+/// </summary>
+public sealed class PostListingAuthor : EntityBase<int>, ITenantOwned
+{
+    public const int MaxLength = 90;
+
+    private PostListingAuthor() { } // EF Core
+
+    public PostListingAuthor(int postId, string authorKey)
+    {
+        PostId = postId;
+        AuthorKey = authorKey;
+    }
+
+    public string TenantId { get; set; } = "";
+    public int PostId { get; private set; }
+    public string AuthorKey { get; private set; } = "";
 }

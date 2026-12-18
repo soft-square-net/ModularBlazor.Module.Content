@@ -1,5 +1,8 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
+using soft.square.net.DynamicFields.Rendering.Catalog;
+using soft.square.net.DynamicFields.Rendering.Model;
+using soft.square.net.WebApi.Modules.Content.Core.AuthorAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.GetPublished;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render;
@@ -7,7 +10,7 @@ using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render;
 namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.Lists;
 
 /// <summary>What a public list is narrowed to: a language (its subfolder segment), and a section term or a concept.</summary>
-public sealed record ListingFilter(string Language, int? TermId = null, string? ConceptId = null);
+public sealed record ListingFilter(string Language, int? TermId = null, string? ConceptId = null, IReadOnlyList<string>? AuthorKeys = null);
 
 /// <summary>One page of a list: how many posts it has in all, and the ids of this page's, newest first.</summary>
 public sealed record ListingPage(int Total, IReadOnlyList<int> PostIds);
@@ -30,6 +33,12 @@ public interface IPostListings
 
     /// <summary>Replaces the post's concepts and marks them as its live version's; saves. False when another save got there first.</summary>
     Task<bool> IndexConceptsAsync(int postId, IReadOnlyCollection<string> conceptIds, CancellationToken ct);
+
+    /// <summary>The posts whose bylines are not those of their live version yet, oldest listing first.</summary>
+    Task<IReadOnlyList<int>> UnindexedAuthorsAsync(int take, CancellationToken ct);
+
+    /// <summary>As <see cref="IndexConceptsAsync"/>, for the post's bylines (<see cref="PostListingAuthor"/> keys).</summary>
+    Task<bool> IndexAuthorsAsync(int postId, IReadOnlyCollection<string> authorKeys, CancellationToken ct);
 
     /// <summary>One page of the posts listed under the filter, newest first (then the newest post).</summary>
     Task<ListingPage> PageAsync(ListingFilter filter, int skip, int take, CancellationToken ct);
@@ -101,6 +110,61 @@ public sealed class ListingConcepts(IPostListings listings, IReadRepository<Post
             if (await listings.IndexConceptsAsync(post.Id, [.. named.Where(id => id.Length <= PostListingConcept.MaxLength)], ct)) done++;
         }
         return done;
+    }
+}
+
+/// <summary>
+/// Fills the bylines of listed posts, as <see cref="ListingConcepts"/> fills their concepts: the values (text or member) of
+/// every field whose schema.org property is <c>author</c>, after the value rules, so a hidden byline lists nothing.
+/// </summary>
+public sealed class ListingAuthors(IPostListings listings, IReadRepository<Post> reader, IRenderCatalogSource catalogs,
+    PublishedFieldRules rules, ILogger<ListingAuthors> log)
+{
+    public async Task<int> IndexAsync(CancellationToken ct)
+    {
+        var ids = await listings.UnindexedAuthorsAsync(ListingConcepts.Batch, ct);
+        if (ids.Count == 0) return 0;
+        var done = 0;
+        foreach (var post in await reader.ListAsync(new ListedPostsSpec(ids), ct))
+        {
+            var document = PostDetails.ReadDocument(post.PublishedDocumentJson, post.PublishedTitle ?? post.Title, post.PublishedBody ?? post.Body,
+                $"Post {post.Id} has an invalid published document.");
+            var keys = new HashSet<string>(StringComparer.Ordinal);
+            try
+            {
+                if (document.SchemaId != PostDocument.LegacySchemaId)
+                {
+                    var read = await rules.ApplyAsync(document, post.PublishedBody ?? "", SitePaths.Original(post, document), ct);
+                    await WalkAsync(PostRendering.Tree(read.Document), 1, keys, ct);
+                }
+            }
+            catch (Exception e) when (PublishedFieldRules.Unanswered(e, ct))
+            {
+                log.LogInformation(e, "DynamicFields did not answer: the bylines of listed posts are read later");
+                break;
+            }
+            if (await listings.IndexAuthorsAsync(post.Id, keys, ct)) done++;
+        }
+        return done;
+    }
+
+    private async Task WalkAsync(RenderContent content, int depth, HashSet<string> keys, CancellationToken ct)
+    {
+        if (depth > 12) return;
+        if (content.Content.ValueKind == JsonValueKind.Object
+            && await catalogs.FieldAsync(content.Field, content.FieldVersion, ct) is { } field)
+            foreach (var p in field.Properties.Where(p => p.SchemaProperty == "author" && p.Kind is PropertyKind.Text or PropertyKind.User))
+            {
+                if (!content.Content.TryGetProperty(p.Key, out var value)) continue;
+                foreach (var item in value.ValueKind == JsonValueKind.Array ? value.EnumerateArray() : Enumerable.Repeat(value, 1))
+                {
+                    if (item.ValueKind != JsonValueKind.String || item.GetString()?.Trim() is not { Length: > 0 } written) continue;
+                    var key = p.Kind == PropertyKind.User ? "u:" + written
+                        : AuthorSlug.From(written) is { Length: > 0 } slug ? "s:" + slug : null;
+                    if (key is { Length: <= PostListingAuthor.MaxLength }) keys.Add(key);
+                }
+            }
+        foreach (var child in content.Children ?? []) await WalkAsync(child, depth + 1, keys, ct);
     }
 }
 
