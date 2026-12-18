@@ -51,7 +51,9 @@ public sealed class GatewayPublishedFields(RenderGateway gateway) : IPublishedFi
 /// The library's host contract over the gateway: Storage's image information (signed in:
 /// <c>GET /api/storage/items/{id}/image</c>; an anonymous reader: the public <c>GET /api/storage/images/{tenant}/{id}</c>),
 /// the names of Keywords concepts and Taxonomies terms in the page's language (their <c>lookup</c> routes) with the
-/// tenant's pages for them (<see cref="RenderOptions.KeywordUrlTemplate"/>, <see cref="RenderOptions.TermUrlTemplate"/>),
+/// tenant's pages for them (<see cref="RenderOptions.KeywordUrlTemplate"/>, <see cref="RenderOptions.TermUrlTemplate"/>;
+/// a term has one name, in its scheme's language, so on a page in another language a term linked to a concept takes the
+/// concept's name in that language, when it has one),
 /// members' public names (the platform's <see cref="IUserNames"/>, for signed-in callers only), files that are not
 /// images, author pages for bylines (<see cref="RenderOptions.AuthorUrlTemplate"/>) and the public origin Storage's paths
 /// are under. Whatever fails is left out.
@@ -78,8 +80,7 @@ public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider
                      "&language=" + Uri.EscapeDataString(culture), c => (Id(c.Id), new RenderConcept(c.Name, Url: Page(o.KeywordUrlTemplate, c.Id, c.Slug, null))), ct))
             concepts[id] = concept;
         // One map for both (the library's): a term never hides a concept of the same id.
-        foreach (var (id, term) in await NamesAsync<TermWire>(http, "Taxonomies", "api/taxonomies/terms/lookup", needs.Terms, "",
-                     t => (Id(t.Id), new RenderConcept(t.Name, Url: Page(o.TermUrlTemplate, t.Id, t.Slug, t.SchemeKey))), ct))
+        foreach (var (id, term) in await TermsAsync(http, needs.Terms, culture, ct))
             concepts.TryAdd(id, term);
         var users = anonymous ? null : await UsersAsync(needs.Users, culture, ct);
         var authors = AuthorPages(needs.Authors, culture);
@@ -206,11 +207,19 @@ public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider
     private async Task<List<(string Id, RenderConcept Concept)>> NamesAsync<T>(HttpClient http, string service, string path,
         IReadOnlySet<string> ids, string extra, Func<T, (string, RenderConcept)> map, CancellationToken ct)
     {
-        var result = new List<(string, RenderConcept)>();
         // Both modules number their ids; anything else cannot name one.
         var numbers = ids.Select(id => int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : (int?)null)
             .OfType<int>().Distinct().ToList();
-        foreach (var chunk in numbers.Chunk(Batch))
+        return [.. (await LookupAsync<T>(http, service, path, numbers, extra, ct))
+            .Select(map).Where(found => found is ({ Length: > 0 }, { Name.Length: > 0 }))];
+    }
+
+    /// <summary>The items a module's <c>lookup</c> route answers for these ids, a batch at a time; what fails is left out.</summary>
+    private async Task<List<T>> LookupAsync<T>(HttpClient http, string service, string path, IReadOnlyList<int> ids, string extra,
+        CancellationToken ct)
+    {
+        var result = new List<T>();
+        foreach (var chunk in ids.Chunk(Batch))
         {
             try
             {
@@ -221,8 +230,7 @@ public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider
                     log.LogDebug("{Service} answered {Status} to a name lookup; those values are left out", service, (int)response.StatusCode);
                     break;
                 }
-                foreach (var item in await response.Content.ReadFromJsonAsync<List<T>>(Json, ct) ?? [])
-                    if (map(item) is ({ Length: > 0 }, { Name.Length: > 0 }) found) result.Add(found);
+                result.AddRange(await response.Content.ReadFromJsonAsync<List<T>>(Json, ct) ?? []);
             }
             catch (Exception e) when (e is HttpRequestException or JsonException or NotSupportedException
                                           || (e is TaskCanceledException && !ct.IsCancellationRequested))
@@ -233,6 +241,36 @@ public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider
         }
         return result;
     }
+
+    /// <summary>
+    /// The terms as the page names them: by their own name, or, on a page in another language than their scheme's, by the
+    /// name of the concept they stand for, when Keywords has one in the page's language (one request for them all).
+    /// </summary>
+    private async Task<List<(string Id, RenderConcept Concept)>> TermsAsync(HttpClient http, IReadOnlySet<string> ids, string culture,
+        CancellationToken ct)
+    {
+        var numbers = ids.Select(id => int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : (int?)null)
+            .OfType<int>().Distinct().ToList();
+        var terms = await LookupAsync<TermWire>(http, "Taxonomies", "api/taxonomies/terms/lookup", numbers, "", ct);
+        // Without the scheme's language (an older Taxonomies) the term's own name stays.
+        var foreign = terms.Where(t => t.ConceptId is not null && t.Language is { Length: > 0 } language && !SameLanguage(language, culture))
+            .Select(t => t.ConceptId!.Value).Distinct().ToList();
+        var translated = foreign.Count == 0 ? []
+            : (await LookupAsync<ConceptWire>(http, "Keywords", "api/keywords/concepts/lookup", foreign,
+                    "&language=" + Uri.EscapeDataString(culture), ct))
+                .Where(c => c.Name.Length > 0 && c.Languages?.Any(l => SameLanguage(l, culture)) == true)
+                .ToDictionary(c => c.Id, c => c.Name);
+
+        var o = options.Value.Render;
+        return [.. terms
+            .Select(t => (Id(t.Id), new RenderConcept(t.ConceptId is { } concept && translated.TryGetValue(concept, out var name) ? name : t.Name,
+                Url: Page(o.TermUrlTemplate, t.Id, t.Slug, t.SchemeKey))))
+            .Where(found => found is ({ Length: > 0 }, { Name.Length: > 0 }))];
+    }
+
+    /// <summary>Whether two language tags name one language ("ar" and "ar-EG" do).</summary>
+    private static bool SameLanguage(string a, string b) =>
+        string.Equals(a.Split('-', '_')[0], b.Split('-', '_')[0], StringComparison.OrdinalIgnoreCase);
 
     private async Task<Dictionary<string, RenderPerson>?> UsersAsync(IReadOnlySet<string> ids, string culture, CancellationToken ct)
     {
@@ -299,7 +337,7 @@ public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider
         public bool IsClean => Scan is not { ValueKind: JsonValueKind.String } scan || string.Equals(scan.GetString(), "Clean", StringComparison.OrdinalIgnoreCase);
     }
 
-    private sealed record ConceptWire(int Id, string Slug, string Name);
+    private sealed record ConceptWire(int Id, string Slug, string Name, List<string>? Languages = null);
 
-    private sealed record TermWire(int Id, string SchemeKey, string Name, string Slug);
+    private sealed record TermWire(int Id, string SchemeKey, string Name, string Slug, int? ConceptId = null, string? Language = null);
 }

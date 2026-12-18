@@ -72,6 +72,38 @@ public sealed class GatewayRenderTests
     }
 
     [Fact]
+    public async Task APageInAnotherLanguageNamesATermByItsConceptsNameInThatLanguage()
+    {
+        _gateway.Terms = """
+            [{ "id": 11, "schemeKey": "sections", "name": "Sport", "slug": "sport", "conceptId": 21, "language": "en" },
+             { "id": 12, "schemeKey": "sections", "name": "Economy", "slug": "economy", "conceptId": 22, "language": "en" },
+             { "id": 13, "schemeKey": "sections", "name": "Weather", "slug": "weather", "language": "en" },
+             { "id": 14, "schemeKey": "sections", "name": "Old", "slug": "old", "conceptId": 23 }]
+            """;
+        // 21 has an Arabic name, 22 only an English one (its name in the asked language falls back to it).
+        _gateway.Concepts = """
+            [{ "id": 21, "slug": "sport", "name": "رياضة", "languages": ["en", "ar"] },
+             { "id": 22, "slug": "economics", "name": "Economics", "languages": ["en"] }]
+            """;
+        var needs = new RenderLookupNeeds(new HashSet<string>(), new HashSet<string>(), new HashSet<string> { "11", "12", "13", "14" }, new HashSet<string>());
+
+        var sources = await Lookups(Gateway("Bearer editor")).SourcesAsync(needs, "ar-EG", anonymous: false, Ct);
+
+        sources.Concepts!["11"].Name.ShouldBe("رياضة");
+        sources.Concepts["12"].Name.ShouldBe("Economy");
+        sources.Concepts["13"].Name.ShouldBe("Weather");
+        sources.Concepts["14"].Name.ShouldBe("Old"); // no language known: the term's own name
+        var asked = _gateway.Requests.Where(r => r.Path.StartsWith("/api/keywords/", StringComparison.Ordinal)).ShouldHaveSingleItem();
+        asked.Path.ShouldBe("/api/keywords/concepts/lookup?ids=21&ids=22&language=ar-EG");
+
+        _gateway.Requests.Clear();
+        sources = await Lookups(Gateway("Bearer editor")).SourcesAsync(needs, "en", anonymous: false, Ct);
+
+        sources.Concepts!["11"].Name.ShouldBe("Sport");
+        _gateway.Requests.ShouldNotContain(r => r.Path.StartsWith("/api/keywords/", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task AnImageCarriesStoragesWidthAndHeight()
     {
         var sources = await Lookups(Gateway("Bearer editor")).SourcesAsync(Needs(), "en", anonymous: false, Ct);
@@ -236,6 +268,10 @@ public sealed class GatewayRenderTests
 
         public List<Seen> Requests { get; } = [];
 
+        public string Concepts { get; set; } = """[{ "id": 5, "slug": "cairo", "name": "Cairo" }]""";
+        public string Terms { get; set; } =
+            """[{ "id": 5, "schemeKey": "sections", "name": "Politics", "slug": "politics" }, { "id": 9, "schemeKey": "sections", "name": "Culture", "slug": "culture" }]""";
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var path = request.RequestUri!.PathAndQuery;
@@ -254,9 +290,8 @@ public sealed class GatewayRenderTests
                 "/api/storage/items/bad-1" => """{ "item": { "name": "evil.exe", "contentType": "application/octet-stream", "scan": "Infected" }, "path": [], "versions": [] }""",
                 _ when path.StartsWith("/api/storage/", StringComparison.Ordinal) =>
                     """{ "fileId": "file-1", "width": 1920, "height": 1080, "version": "3", "slug": "museum", "formats": ["webp","jpg"], "path": "/api/storage/public/acme/file-1", "crops": [] }""",
-                _ when path.StartsWith("/api/keywords/concepts/lookup", StringComparison.Ordinal) => """[{ "id": 5, "slug": "cairo", "name": "Cairo" }]""",
-                _ when path.StartsWith("/api/taxonomies/terms/lookup", StringComparison.Ordinal) =>
-                    """[{ "id": 5, "schemeKey": "sections", "name": "Politics", "slug": "politics" }, { "id": 9, "schemeKey": "sections", "name": "Culture", "slug": "culture" }]""",
+                _ when path.StartsWith("/api/keywords/concepts/lookup", StringComparison.Ordinal) => Concepts,
+                _ when path.StartsWith("/api/taxonomies/terms/lookup", StringComparison.Ordinal) => Terms,
                 "/api/dynamicfields/fields/post.render-test/versions/3" =>
                     """{ "field": { "key": "post.render-test", "version": 3, "title": "News", "schemaType": "NewsArticle", "properties": [] } }""",
                 "/api/dynamicfields/fields/post.rules-test/versions/2" =>
