@@ -133,6 +133,22 @@ public sealed class PostKindUrlConfiguration : IEntityTypeConfiguration<PostKind
     }
 }
 
+/// <summary>A post kind's settings as a content type: one row per kind in the tenant.</summary>
+public sealed class PostKindSettingsConfiguration : IEntityTypeConfiguration<PostKindSettings>
+{
+    public void Configure(EntityTypeBuilder<PostKindSettings> row)
+    {
+        row.ToTable("post_kind_settings");
+        row.Property(r => r.Kind).HasMaxLength(PostKinds.MaxLength);
+        row.Property(r => r.UrlPrefix).HasMaxLength(UrlPrefixes.MaxLength);
+        row.Property(r => r.UpdatedBy).HasMaxLength(DataSchemaConstants.UserIdLength);
+        row.Property(r => r.Version).IsConcurrencyToken();
+        row.Ignore(r => r.Names);
+        row.Ignore(r => r.PressIds);
+        row.HasIndex(r => new { r.TenantId, r.Kind }).IsUnique();
+    }
+}
+
 /// <summary>The idempotency keys posts were created with: one per key hash in the tenant.</summary>
 public sealed class PostCreateKeyConfiguration : IEntityTypeConfiguration<PostCreateKey>
 {

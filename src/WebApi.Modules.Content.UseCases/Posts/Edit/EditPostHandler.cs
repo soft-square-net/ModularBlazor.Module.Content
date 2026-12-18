@@ -1,4 +1,5 @@
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
+using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Kinds;
 using soft.square.net.WebApi.Modules.Content.UseCases.RichText;
 
 namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.Edit;
@@ -19,6 +20,9 @@ public sealed class EditPostHandler(PostChanges changes, PostAccess access, Post
             var document = edit.Document;
             if (document is not null)
             {
+                // A post stored before the check keeps the schema it has; no edit gives it another one.
+                if (document.SchemaId?.Trim() != post.Working.SchemaId && KindMismatch.Of(document, post.PostKind) is { } mismatch)
+                    return Result.Invalid(mismatch);
                 // Each node is checked by what the caller may do in the content that holds it; the root and new nodes by the post.
                 var contents = (await postContents.LoadAsync(post, ct)).Values.ToList();
                 var postLevel = await richText.ForPostAsync(post, ct);

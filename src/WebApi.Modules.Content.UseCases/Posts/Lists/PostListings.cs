@@ -9,8 +9,8 @@ using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render;
 
 namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.Lists;
 
-/// <summary>What a public list is narrowed to: a language (its subfolder segment), and a section term or a concept.</summary>
-public sealed record ListingFilter(string Language, int? TermId = null, string? ConceptId = null, IReadOnlyList<string>? AuthorKeys = null);
+/// <summary>What a public list is narrowed to: a language (its subfolder segment), and a section term, a concept or a post kind.</summary>
+public sealed record ListingFilter(string Language, int? TermId = null, string? ConceptId = null, IReadOnlyList<string>? AuthorKeys = null, string? PostKind = null);
 
 /// <summary>One page of a list: how many posts it has in all, and the ids of this page's, newest first.</summary>
 public sealed record ListingPage(int Total, IReadOnlyList<int> PostIds);

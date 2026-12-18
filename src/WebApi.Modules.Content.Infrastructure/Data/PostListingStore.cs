@@ -96,6 +96,8 @@ public sealed class PostListingStore(ContentDbContext db) : IPostListings
             rows = rows.Where(l => db.PostListingConcepts.Any(c => c.PostId == l.PostId && c.ConceptId == concept));
         if (filter.AuthorKeys is { } keys)
             rows = rows.Where(l => db.PostListingAuthors.Any(a => a.PostId == l.PostId && keys.Contains(a.AuthorKey)));
+        if (filter.PostKind is { } kind)
+            rows = rows.Where(l => db.Posts.Any(p => p.Id == l.PostId && p.PostKind == kind));
         var total = await rows.CountAsync(ct);
         var ids = skip >= total ? [] : await rows.OrderByDescending(l => l.SortAt).ThenByDescending(l => l.PostId)
             .Skip(skip).Take(take).Select(l => l.PostId).ToListAsync(ct);

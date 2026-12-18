@@ -31,6 +31,7 @@
       </div>
       <a href="contents/taxonomy" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium">@L["Presses & categories"]</a>
       <a href="contents/authors" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium">@L["Authors"]</a>
+      <a href="contents/types" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium">@L["Content types"]</a>
       <a href="contents/kinds" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium">@L["Post kinds & addresses"]</a>
       <a href="contents/field-migrations" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium">@L["Field migrations"]</a>
       <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="LoadAsync" disabled="@Busy">@L["Refresh"]</button>
@@ -86,7 +87,7 @@
             <label class="mud-input-label" for="ct-kind">@L["Kind"]</label>
             <div class="mud-input-wrapper mud-input-wrapper--select">
               <select id="ct-kind" class="mud-input-slot" @bind="_form.Kind" required>
-                @foreach (var kind in PickerKinds)
+                @foreach (var kind in FormKinds)
                 {
                   <option value="@kind">@KindName(kind)</option>
                 }
@@ -116,7 +117,7 @@
           </div>
         </div>
         <div class="ct-row-actions">
-          <button type="submit" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" disabled="@(Busy || _categories.Count == 0 || PickerKinds.Count == 0 || _form.Categories.Count == 0)">@L["Create draft"]</button>
+          <button type="submit" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" disabled="@(Busy || _categories.Count == 0 || FormKinds.Count == 0 || _form.Categories.Count == 0)">@L["Create draft"]</button>
           <button type="button" class="mud-button-root mud-button-text mud-button-surface mud-button-medium" @onclick="() => _form = null">@L["Cancel"]</button>
         </div>
       </form>
@@ -171,6 +172,10 @@
   /// <summary>The kinds the form offers: the tenant's published ones; the starter library's while they cannot be read.</summary>
   private List<string> PickerKinds => Kinds?.Select(k => k.Key).ToList() ?? ContentNames.StarterKinds.Select(k => k.Key).ToList();
 
+  /// <summary>Of those, the ones the chosen press offers (Content types); all while no press is chosen.</summary>
+  private List<string> FormKinds => _form is not { PressId.Length: > 0 } form ? PickerKinds
+    : PickerKinds.Where(kind => _settings.All(s => s.Kind != kind || s.PressIds.Count == 0 || s.PressIds.Contains(form.PressId))).ToList();
+
   private IReadOnlyList<object> ItemColumns =>
   [
     new { key = "title", title = L["Title"].Value },
@@ -189,6 +194,7 @@
   private List<PressDto> _presses = [];
   private List<CategoryDto> _categories = [];
   private PostForm? _form;
+  private List<PostKindSettingsDto> _settings = [];
 
   protected override async Task OnAfterRenderAsync(bool firstRender)
   {
@@ -263,6 +269,26 @@
     if (_form is null || (press ?? "") == _form.PressId) return;
     _form.PressId = press ?? "";
     _form.Categories = [];
+    KeepOffered(_form);
+  }
+
+  private void KeepOffered(PostForm form)
+  {
+    var kinds = FormKinds;
+    if (!kinds.Contains(form.Kind)) form.Kind = kinds.Contains("post.article") ? "post.article" : kinds.FirstOrDefault() ?? "";
+  }
+
+  /// <summary>Without the settings every kind is offered; Content still refuses one the press does not offer.</summary>
+  private async Task LoadKindSettingsAsync()
+  {
+    try
+    {
+      _settings = [.. await Content.ListPostKindSettingsAsync()];
+    }
+    catch (Exception ex) when (ex is ContentApiException or HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+    {
+      _settings = [];
+    }
   }
 
   private async Task ViewChangedAsync(ChangeEventArgs e)
@@ -274,12 +300,14 @@
   private async Task OpenCreate()
   {
     await LoadKindsAsync(); // a kind published since the page opened is offered too
+    await LoadKindSettingsAsync();
     var kinds = PickerKinds;
     _form = new PostForm
     {
       PressId = PressesWithCategories.Count() == 1 ? PressesWithCategories.First() : "",
       Kind = kinds.Contains("post.article") ? "post.article" : kinds.FirstOrDefault() ?? "",
     };
+    KeepOffered(_form);
   }
 
   private void OpenPost(string id) => Nav.NavigateTo($"contents/posts/{Uri.EscapeDataString(id)}");

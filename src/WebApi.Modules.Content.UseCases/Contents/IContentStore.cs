@@ -121,6 +121,11 @@ public interface IContentStore
 
     void Remove(PostKindUrl row);
 
+    /// <summary>The tenant's content type settings of post kinds, tracked (a kind without a row has none).</summary>
+    Task<IReadOnlyList<PostKindSettings>> PostKindSettingsAsync(CancellationToken ct);
+
+    void Add(PostKindSettings row);
+
     /// <summary>The command this post already carried out under this key (the hash of its id), if any.</summary>
     Task<WorkflowCommandRecord?> CommandAsync(int postId, string commandKey, CancellationToken ct);
 

@@ -83,6 +83,7 @@ public sealed class ContentDbContext : TenantDbContext
     public DbSet<PostCategory> PostCategories => Set<PostCategory>();
     public DbSet<PostAddress> PostAddresses => Set<PostAddress>();
     public DbSet<PostKindUrl> PostKindUrls => Set<PostKindUrl>();
+    public DbSet<PostKindSettings> PostKindSettings => Set<PostKindSettings>();
     public DbSet<PostListing> PostListings => Set<PostListing>();
     public DbSet<PostListingLanguage> PostListingLanguages => Set<PostListingLanguage>();
     public DbSet<PostListingConcept> PostListingConcepts => Set<PostListingConcept>();

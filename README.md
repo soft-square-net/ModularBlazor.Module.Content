@@ -13,6 +13,7 @@ Every change of a content's values and of a post's root is kept as a revision; a
 and restored as a new revision: see [docs/revisions.md](docs/revisions.md).
 When a field gets a new version with a migration spec in DynamicFields, the tenant's stored values move to it with a
 dry run first and a revision per change: see [docs/field-migrations.md](docs/field-migrations.md).
+Each post kind is a **content type** with a list page, names and presses: see [docs/content-types.md](docs/content-types.md).
 
 ## Layout
 
