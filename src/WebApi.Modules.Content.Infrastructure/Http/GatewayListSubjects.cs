@@ -99,14 +99,16 @@ public sealed class GatewayListSubjects(RenderGateway gateway, IMemoryCache cach
         return concept is null || string.Equals(concept.Status, "Retired", StringComparison.OrdinalIgnoreCase) ? null : concept;
     }
 
-    /// <summary>The module's JSON answer; null for its own "not found" (a problem body). Anything else that is no answer throws.</summary>
+    /// <summary>The module's JSON answer; null for a 404 (not found, or the module is not there). Anything else that is no answer throws.</summary>
     private static async Task<T?> GetAsync<T>(HttpClient http, string service, string url, CancellationToken ct) where T : class
     {
         try
         {
             using var response = await http.GetAsync(url, ct);
-            if (response.StatusCode == HttpStatusCode.NotFound && response.Content.Headers.ContentType?.MediaType == "application/problem+json")
-                return null;
+            // A 404 is the module's own "not found" or, without a problem body, nothing mapped at the route (the module is not
+            // installed or not active for the tenant): either way there is no such term or concept. A 401 stays a failure:
+            // it is also what a mapped route answers when Content has no service client for an anonymous reader.
+            if (response.StatusCode == HttpStatusCode.NotFound) return null;
             if (!response.IsSuccessStatusCode)
                 throw new ListSubjectUnavailableException($"{service} answered {(int)response.StatusCode}: the list's {Subject(service)} cannot be read.");
             return await response.Content.ReadFromJsonAsync<T>(Json, ct);
