@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using soft.square.net.DynamicFields.Rendering;
 using soft.square.net.DynamicFields.Rendering.Catalog;
 using soft.square.net.DynamicFields.Rendering.Host;
+using soft.square.net.DynamicFields.Rendering.Logic;
 using soft.square.net.DynamicFields.Rendering.Model;
 using soft.square.net.WebApi.Contracts.Tenancy;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
@@ -158,6 +159,31 @@ public class PinnedAssetsTests
     }
 
     [Fact]
+    public async Task An_alt_required_by_a_rule_needs_either_side_too()
+    {
+        // DynamicFields' image field: the alternative text is required while the image is set, by a rule, not always.
+        _storage.AltRequiredByRule = true;
+        _storage.Texts[FileId] = new Dictionary<string, IReadOnlyDictionary<string, string>>(); // described in no language
+
+        var refused = await Assert.ThrowsAsync<DomainException>(() => Desk.PlanAsync(Draft(), Ct));
+        Assert.Contains("Alternative text is required", refused.Message, StringComparison.Ordinal);
+
+        // No image: nothing to describe.
+        await Desk.PlanAsync(Draft(new { headline = "Cairo opens its museum", inLanguage = "en" }), Ct);
+    }
+
+    [Fact]
+    public async Task The_clock_does_not_stop_for_a_missing_alt()
+    {
+        _storage.Texts[FileId] = new Dictionary<string, IReadOnlyDictionary<string, string>>(); // removed in Media since it was scheduled
+
+        var due = await new PostContents(_fixture.Store, _pinning).DueDocumentAsync(Draft(), Ct);
+
+        Assert.NotNull(due);
+        Assert.True(PostAssetPins.Any(due));
+    }
+
+    [Fact]
     public async Task Translations_still_go_live_with_a_post_published_with_pins()
     {
         var post = Draft();
@@ -186,6 +212,8 @@ public class PinnedAssetsTests
         public Dictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> Texts { get; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, IReadOnlyList<(Guid, int)>> Holds { get; } = [];
         public RenderLookupNeeds? LastNeeds { get; private set; }
+        /// <summary>The alternative text is required by "when the image is set" instead of always.</summary>
+        public bool AltRequiredByRule { get; set; }
 
         public Task<AssetField?> FieldAsync(string key, int version, CancellationToken ct) =>
             Task.FromResult<AssetField?>(key == Kind
@@ -194,8 +222,18 @@ public class PinnedAssetsTests
                     new("headline", false, true, false, true, "headline", "Headline"),
                     new("inLanguage", false, true, false, false, "inLanguage", "Language"),
                     new("image", true, false, false, false, "image", "Image"),
-                    new("imageAlt", false, true, false, true, null, "Alternative text")
+                    new("imageAlt", false, true, false, !AltRequiredByRule, null, "Alternative text")
                 ])
+                {
+                    Rules = AltRequiredByRule
+                        ?
+                        [
+                            new LogicValue("image", "Image", "Asset"),
+                            new LogicValue("imageAlt", "Alternative text", "Text",
+                                Rules: new ValueRules(RequiredWhen: new ValueCondition([new ValueTest("image", TestOperator.IsSet)])))
+                        ]
+                        : null
+                }
                 : null);
 
         public Task<IReadOnlyDictionary<string, AssetFile>> FilesAsync(IReadOnlyCollection<string> fileIds, CancellationToken ct)

@@ -32,6 +32,10 @@ overrides: nothing was migrated, those posts look the same.
 alt empty and Media has no alt for the file in the post's language. When Media cannot be asked, nothing is refused. The
 clock never refuses (it was checked when the post was scheduled).
 
+Required means required for that content: marked so on the field, or asked for by the value's "required when" rule. A
+DynamicFields image field with an optional image uses the rule "when the image is set", so a post without the image needs
+no alternative text.
+
 ## Holds
 
 After each change of what readers get (`PostLiveChanged`), `PostAssetHolds` makes Storage's holds of

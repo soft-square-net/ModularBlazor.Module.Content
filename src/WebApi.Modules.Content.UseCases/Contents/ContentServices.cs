@@ -121,19 +121,8 @@ public sealed class PostContents(IContentStore store, AssetPinning? pinning = nu
         return PostAssetPins.Any(pinned) ? pinned : null;
     }
 
-    private async Task<PostDocument> PinAsync(Post post, PostDocument document, bool requireAlts, CancellationToken ct)
-    {
-        if (pinning is null) return document;
-        var language = Posts.SitePaths.Original(post, document);
-        try
-        {
-            return await pinning.PinAsync(document, language, ct);
-        }
-        catch (DomainException) when (!requireAlts)
-        {
-            return await pinning.PinAsync(document, language: null, ct); // no language: no alt is required
-        }
-    }
+    private async Task<PostDocument> PinAsync(Post post, PostDocument document, bool requireAlts, CancellationToken ct) =>
+        pinning is null ? document : await pinning.PinAsync(document, Posts.SitePaths.Original(post, document), requireAlts, ct);
 
     /// <summary>The document of a scheduled post whose time has come: its contents at the revisions pinned when it was scheduled.</summary>
     public async Task<PostDocument> PinnedDocumentAsync(Post post, CancellationToken ct)

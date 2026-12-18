@@ -1,3 +1,4 @@
+using soft.square.net.DynamicFields.Rendering.Logic;
 using soft.square.net.WebApi.Modules.Content.Core;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -7,9 +8,13 @@ using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 namespace soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 
 /// <summary>A field's values as pinning sees them: its schema.org type and, per value, what the slot rule needs.</summary>
-public sealed record AssetField(string SchemaType, IReadOnlyList<AssetFieldValue> Values);
+public sealed record AssetField(string SchemaType, IReadOnlyList<AssetFieldValue> Values)
+{
+    /// <summary>The field's values as its value rules read them; null when it has none.</summary>
+    public IReadOnlyList<LogicValue>? Rules { get; init; }
+}
 
-/// <summary>One value of a field: its key, whether it is a file (Asset) or a text, a list, required, and its schema.org property.</summary>
+/// <summary>One value of a field: its key, whether it is a file (Asset) or a text, a list, always required, and its schema.org property.</summary>
 public sealed record AssetFieldValue(string Key, bool IsAsset, bool IsText, bool Multiple, bool Required, string? SchemaProperty, string? Label = null);
 
 /// <summary>A file at publish: its current version in Storage (null: unknown) and Media's texts by language → name (null: Media did not answer for it).</summary>
@@ -55,8 +60,9 @@ public sealed class AssetPinning(IAssetPinningPorts ports, ILogger<AssetPinning>
 
     /// <summary>The document with each node's pins written (replacing any it had); the same document when there is nothing to pin.</summary>
     /// <param name="language">The language the post is written in: a required alt left empty needs Media's text in it.</param>
+    /// <param name="requireAlts">False to pin without that check (the clock: it was made when the post was scheduled).</param>
     /// <exception cref="DomainException">A required alt is empty and Media has none for the file in <paramref name="language"/>.</exception>
-    public async Task<PostDocument> PinAsync(PostDocument document, string? language, CancellationToken ct)
+    public async Task<PostDocument> PinAsync(PostDocument document, string? language, bool requireAlts, CancellationToken ct)
     {
         var fields = new Dictionary<(string, int), AssetField?>();
         async Task<AssetField?> FieldOf(string key, int version)
@@ -83,7 +89,7 @@ public sealed class AssetPinning(IAssetPinningPorts ports, ILogger<AssetPinning>
         if (files.Count < wanted.Count)
             log.LogWarning("{Missing} of {Count} files of a publication were not found in Storage; they go live unpinned", wanted.Count - files.Count, wanted.Count);
 
-        RequireAlts(nodes, files, language);
+        if (requireAlts) RequireAlts(nodes, files, language);
         return Rewrite(document, field => fields.GetValueOrDefault(field), files);
     }
 
@@ -148,15 +154,20 @@ public sealed class AssetPinning(IAssetPinningPorts ports, ILogger<AssetPinning>
         string? language)
     {
         foreach (var (content, field, _) in nodes)
+        {
+            // Required for this content: always, or while its rule holds (e.g. "alt text is required when the image is set").
+            // DynamicFields leaves a set file's alt to this check, whichever of the two asks for it.
+            var rules = field.Rules is { } values ? ValueLogic.Evaluate(values, content) : null;
             foreach (var (assetKey, slots) in Slots(field))
             {
-                if (!slots.TryGetValue("alt", out var alt) || !alt.Required) continue;
+                if (!slots.TryGetValue("alt", out var alt) || !(rules?.IsRequired(alt.Key) ?? alt.Required)) continue;
                 if (Text(content, alt.Key) is not null) continue; // the content's own
                 if (Text(content, assetKey) is not { } id || files.GetValueOrDefault(id) is not { Texts: { } texts }) continue; // unknown: not blocked
                 if (TextIn(texts, language, "alt") is not null) continue;
                 throw new DomainException(
                     Texts.T("{0} is required: write it, or describe file {1} in Media{2}.", alt.Label ?? alt.Key, id, (string.IsNullOrWhiteSpace(language) ? "" : $" in '{language}'")));
             }
+        }
     }
 
     private static PostDocument Rewrite(PostDocument document, Func<(string, int), AssetField?> fields, IReadOnlyDictionary<string, AssetFile> files)
