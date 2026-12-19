@@ -582,7 +582,7 @@
 
   private RenderFragment ItemLine(PostContentDto item) => __builder =>
   {
-    <a href="contents/items/@item.ContentId"><strong dir="auto">@ItemTitle(item)</strong></a>
+    <a href="contents/items/@item.ContentId?post=@Id"><strong dir="auto">@ItemTitle(item)</strong></a>
     <span class="ct-chip">@StageName(item.Stage)</span>
     @if (BlockSummaryText(item.Summary) is { } summary) { <span class="ct-muted ct-block-summary" dir="auto">@summary</span> }
     <span class="ct-muted">@BlockName(item.FieldKey, null) · @(item.AssigneeId is { } who ? L["Assignee: {0}", Person(who)] : L["not assigned"])</span>
@@ -758,7 +758,7 @@
       created = content.Id;
       await MudTail.ToastAsync(L["Content item created."], "success");
     });
-    if (done && created is { } item) Nav.NavigateTo($"contents/items/{item:D}");
+    if (done && created is { } item) Nav.NavigateTo($"contents/items/{item:D}?post={Id}");
     // Refused: most often the post changed meanwhile, so read it again and keep showing why.
     else if (!done)
     {
