@@ -16,6 +16,10 @@
 <PageHeader Title="@(_item?.Title ?? L["Content item"].Value)" />
 
 <div class="mud-container ct-page">
+  @if (BackPostId is { } postId)
+  {
+    <a href="contents/posts/@postId" class="mud-button-root mud-button-text mud-button-primary mud-button-small ct-back">@L["← Back to the post"]</a>
+  }
   <a href="contents" class="mud-button-root mud-button-text mud-button-primary mud-button-small ct-back">@L["← Contents Management"]</a>
 
   <header class="ct-header">
@@ -172,6 +176,18 @@
 
 @code {
   [Parameter] public Guid Id { get; set; }
+
+  /// <summary>The post whose page opened this one (<c>?post=</c>, set by the post page's links).</summary>
+  [SupplyParameterFromQuery(Name = "post")] public int? FromPost { get; set; }
+
+  /// <summary>
+  /// The post to go back to: the one this page was opened from, else the post the content was made in (so a content
+  /// opened from My Work leads to its post too). Null: no link.
+  /// </summary>
+  private int? BackPostId =>
+    FromPost is > 0 ? FromPost
+    : int.TryParse(_item?.OriginPostId, NumberStyles.None, CultureInfo.InvariantCulture, out var origin) && origin > 0 ? origin
+    : null;
 
   private ContentDetail? _item;
   private PipelineDefinition? _pipeline;
