@@ -21,6 +21,28 @@ public static class ContentWorkItems
     /// </summary>
     public const string AssetWithdrawn = "asset-withdrawn";
 
+    /// <summary>
+    /// A post's review (<c>content:post-review:{postId}</c>), assigned to its reviewer while the post is in review. One item
+    /// per post: a later review of the same post is the same item, assigned again. States: <see cref="PostReviewStates"/>.
+    /// </summary>
+    public const string PostReview = "post-review";
+
+    /// <summary>The states of a <see cref="PostReview"/>: open <c>in-review</c>; closed <c>done</c>, <c>returned</c>, <c>handed-back</c>.</summary>
+    public static class PostReviewStates
+    {
+        /// <summary>The reviewer has it.</summary>
+        public const string InReview = "in-review";
+        /// <summary>Reviewed: approved, or moved on past review.</summary>
+        public const string Done = "done";
+        /// <summary>Sent back to the author.</summary>
+        public const string Returned = "returned";
+        /// <summary>Back to the queue (a shift's handover, or by hand) for the next reviewer.</summary>
+        public const string HandedBack = "handed-back";
+
+        /// <summary>The states that need no more work from the reviewer.</summary>
+        public static IReadOnlyList<string> Closed { get; } = [Done, Returned, HandedBack];
+    }
+
     /// <summary><c>content.work-item-assigned.v1</c>.</summary>
     public const string AssignedEvent = ContentEventTypes.WorkItemAssigned;
 

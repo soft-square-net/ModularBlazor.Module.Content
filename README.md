@@ -611,6 +611,14 @@ them; once the run is over the post is operated by hand again. Each press (and s
   `archived` or `deleted`) in the same save. The manifest declares the type `content` for lists such as the platform's
   "My work": its page is `contents/items/{id}`, and `accepted` is its only closed state. A tenant's own pipeline with
   other keys has no closed state. Contents archived or deleted before this version send nothing.
+- **A post's review is a work item too.** While a post is in review, its reviewer has the work item
+  `content:post-review:{postId}` (state `in-review`, page `contents/posts/{id}`): `content.work-item-assigned.v1` when a
+  reviewer gets it or another one does. When the post leaves review the item is closed, still under that reviewer, with
+  `content.work-item-state-changed.v1`: `done` (approved, or moved on), `returned` (back to the author) or `handed-back`
+  (back to the queue, as at a shift's end). The manifest declares those three as closed, so My Work and NewsRoom's
+  workload (which the workflow uses to pick the least-loaded reviewer) count a review only while it is open. A later
+  review of the same post is the same item, assigned again. Posts already in review when this version is installed send
+  nothing until their review changes.
 
 **DynamicFields checks first.**
 
@@ -646,8 +654,8 @@ outbox in the save that makes the change, and sent once it commits.
 | `content.post-updated.v1` | the live version changed: `change` = `republished`, `translations` or `filing` (categories or unit) | `post:{id}` | `PostPublication` |
 | `content.post-unpublished.v1` | the live version was taken down | `post:{id}` | `PostUnpublished`: `postId, publicId, version, reason (unpublished/takedown/deleted), postKind, pressId, primaryCategoryId, categories, unitId, unitPath, publicPath, permalink, addresses, languages, ownerId, writerIds, at, by` |
 | `content.validation-failed.v1` | DynamicFields refused a step | `post:{id}` or `content:{id}` | `ContentValidationFailed`: `check (node/post), action, contentId, postId, version, problems, by, at` |
-| `content.work-item-assigned.v1` | a content got an assignee | `content:content:{id}` | the platform's `WorkItemAssigned` |
-| `content.work-item-state-changed.v1` | a content moved to another stage | `content:content:{id}` | the platform's `WorkItemStateChanged` |
+| `content.work-item-assigned.v1` | a content got an assignee; a post's review got a reviewer | `content:content:{id}`, `content:post-review:{postId}` | the platform's `WorkItemAssigned` |
+| `content.work-item-state-changed.v1` | a content moved to another stage; a post left review | `content:content:{id}`, `content:post-review:{postId}` | the platform's `WorkItemStateChanged` |
 | `content.work-item-removed.v1` | a content was archived or deleted | `content:content:{id}` | the platform's `WorkItemRemoved` |
 | one per feed type, below | every feed row (`GET /events`) | `post:{id}`, else `content:{id}` | `ContentFeedEvent`: `feedType, postId, contentId, version, revision, stage, postState, by, at, detail` |
 

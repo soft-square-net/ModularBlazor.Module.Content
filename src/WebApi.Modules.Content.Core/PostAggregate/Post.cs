@@ -1350,6 +1350,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     private void Change(string actor, string action, DateTimeOffset now, Action apply, string? detail = null)
     {
         var before = State;
+        var reviewerBefore = State == PostState.InReview ? AssigneeId : null;
         // A post kept before revisions existed gets its state before this first change as its first revision.
         (string Title, string DocumentJson, string? Contents, PostState State, DateTimeOffset At) baseline =
             Revision == 0 && RevisionKey is null && Id != 0 ? (Title, DocumentJson, ContentsSnapshot(), State, UpdatedAt) : default;
@@ -1372,6 +1373,20 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         _feed.Clear();
         if (Id != 0 && _live is { } live) Raise(live with { Version = Version });
         _live = null;
+        if (Id != 0) RaiseReview(before, reviewerBefore);
+    }
+
+    /// <summary>
+    /// The review as a work item to other modules: assigned when a reviewer gets it (or another one does), and closed, still
+    /// under the reviewer who had it, when the post leaves review.
+    /// </summary>
+    private void RaiseReview(PostState before, string? reviewerBefore)
+    {
+        var reviewer = State == PostState.InReview ? AssigneeId : null;
+        if (reviewer is not null && reviewer != reviewerBefore)
+            Raise(new PostReviewChanged(true, Id, Title, State, before, reviewer, reviewerBefore, UnitId, UnitPath));
+        else if (reviewer is null && reviewerBefore is not null)
+            Raise(new PostReviewChanged(false, Id, Title, State, before, reviewerBefore, reviewerBefore, UnitId, UnitPath));
     }
 
     private void Record(string actor, string action, DateTimeOffset now, string? detail) =>

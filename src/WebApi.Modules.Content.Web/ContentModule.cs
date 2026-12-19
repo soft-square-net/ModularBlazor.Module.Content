@@ -50,7 +50,9 @@ public sealed class ContentModule : IRuntimeModule
         WorkItemTypes =
         [
             new(ContentWorkItems.Content) { PagePattern = "contents/items/{id}", ClosedStates = [ContentWorkItems.States.Accepted] },
-            WithdrawalWorkItems.Definition
+            WithdrawalWorkItems.Definition,
+            // A post's review, assigned to its reviewer (counts toward their workload in NewsRoom).
+            soft.square.net.WebApi.Modules.Content.UseCases.Events.PostReviewWorkItems.Definition
         ],
         // content:post:{id}: a nudge for every new row of the post's feed (see PostLive).
         LiveTopics = [PostLive.Topic],

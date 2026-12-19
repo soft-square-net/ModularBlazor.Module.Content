@@ -171,8 +171,10 @@ public class ValidationAndEvents
     public void TheWorkItemTypeIsDeclaredWithTheItemsPage()
     {
         var types = new soft.square.net.WebApi.Modules.Content.Web.ContentModule().Manifest.WorkItemTypes;
-        types.Select(t => t.Type).ShouldBe([ContentWorkItems.Content, ContentWorkItems.AssetWithdrawn]);
+        types.Select(t => t.Type).ShouldBe([ContentWorkItems.Content, ContentWorkItems.AssetWithdrawn, ContentWorkItems.PostReview]);
         types[1].PageOf("abc").ShouldBe("contents/asset-withdrawals/abc");
+        types[2].PageOf("12").ShouldBe("contents/posts/12");
+        types[2].ClosedStates.ShouldBe(ContentWorkItems.PostReviewStates.Closed);
         var type = types[0];
 
         type.Type.ShouldBe(ContentWorkItems.Content);
@@ -208,6 +210,44 @@ public class ValidationAndEvents
         assigned.Item.Assignee.ShouldBe(WorkItemAssignee.User("editor"));
         _fixture.Events.Received(1).Publish(ContentEventTypes.WorkItemStateChanged, Arg.Any<object>(), ContentWorkItems.RefOf(id),
             "/root/" + unit.ToString("N"), null);
+    }
+
+    [Fact]
+    public void APostReviewIsAWorkItemOfItsReviewer()
+    {
+        var unit = Guid.NewGuid();
+        var path = "/root/" + unit.ToString("N");
+
+        _fixture.Publisher.PostReview(new PostReviewChanged(true, 12, "A post", PostState.InReview, PostState.Accepted, "reviewer", null,
+            unit, path));
+        _fixture.Publisher.PostReview(new PostReviewChanged(false, 12, "A post", PostState.Returned, PostState.InReview, "reviewer",
+            "reviewer", unit, path));
+
+        var published = Published();
+        published.Select(p => p.Type).ShouldBe([ContentEventTypes.WorkItemAssigned, ContentEventTypes.WorkItemStateChanged]);
+        var assigned = published[0].Data.ShouldBeOfType<WorkItemAssigned>();
+        assigned.Item.Ref.ToString().ShouldBe("content:post-review:12");
+        assigned.Item.State.ShouldBe(ContentWorkItems.PostReviewStates.InReview);
+        assigned.Item.Title.ShouldBe("A post");
+        assigned.Item.Assignee.ShouldBe(WorkItemAssignee.User("reviewer"));
+        assigned.Item.UnitId.ShouldBe(unit.ToString("N"));
+        assigned.PreviousAssignee.ShouldBeNull();
+        var closed = published[1].Data.ShouldBeOfType<WorkItemStateChanged>();
+        closed.Item.State.ShouldBe(ContentWorkItems.PostReviewStates.Returned);
+        closed.PreviousState.ShouldBe(ContentWorkItems.PostReviewStates.InReview);
+        closed.Item.Assignee.ShouldBe(WorkItemAssignee.User("reviewer"));
+    }
+
+    [Theory]
+    [InlineData(PostState.InReview, ContentWorkItems.PostReviewStates.InReview)]
+    [InlineData(PostState.Returned, ContentWorkItems.PostReviewStates.Returned)]
+    [InlineData(PostState.Accepted, ContentWorkItems.PostReviewStates.HandedBack)]
+    [InlineData(PostState.Approved, ContentWorkItems.PostReviewStates.Done)]
+    [InlineData(PostState.Published, ContentWorkItems.PostReviewStates.Done)]
+    public void OnlyAPostInReviewIsAnOpenReview(PostState state, string expected)
+    {
+        soft.square.net.WebApi.Modules.Content.UseCases.Events.ContentEventPublisher.ReviewStateOf(state).ShouldBe(expected);
+        ContentWorkItems.PostReviewStates.Closed.Contains(expected).ShouldBe(state != PostState.InReview);
     }
 
     [Fact]
