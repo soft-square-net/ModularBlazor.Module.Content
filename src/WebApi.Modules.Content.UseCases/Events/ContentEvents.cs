@@ -1,3 +1,4 @@
+using System.Globalization;
 using soft.square.net.Content.Contracts;
 using soft.square.net.WebApi.Contracts.Messaging;
 using soft.square.net.WebApi.Contracts.WorkItems;
@@ -124,6 +125,30 @@ public sealed class ContentEventPublisher(IIntegrationEvents events)
         else events.PublishWorkItemStateChanged(item, change.PreviousState, w.UnitPath);
     }
 
+    /// <summary>
+    /// The platform's work-item events for a post's review (<c>content:post-review:{postId}</c>): assigned to the reviewer,
+    /// then closed under the same reviewer when the post leaves review.
+    /// </summary>
+    public void PostReview(PostReviewChanged change)
+    {
+        var item = new WorkItemSnapshot(
+            new WorkItemRef(ContentWorkItems.Module, ContentWorkItems.PostReview, change.PostId.ToString(CultureInfo.InvariantCulture)),
+            change.Title, ReviewStateOf(change.State), AssigneeOf(change.AssigneeId), null,
+            change.UnitId is { } unit ? UnitPathRules.Id(unit) : null);
+        if (change.Assigned) events.PublishWorkItemAssigned(item, AssigneeOf(change.PreviousAssigneeId), change.UnitPath);
+        else events.PublishWorkItemStateChanged(item, ReviewStateOf(change.PreviousState), change.UnitPath);
+    }
+
+    /// <summary>A post's state as its review's work-item state: open only while in review.</summary>
+    public static string ReviewStateOf(PostState state) => state switch
+    {
+        PostState.InReview => ContentWorkItems.PostReviewStates.InReview,
+        PostState.Returned => ContentWorkItems.PostReviewStates.Returned,
+        // Back to the queue: handed over at a shift's end, or by hand.
+        PostState.Accepted => ContentWorkItems.PostReviewStates.HandedBack,
+        _ => ContentWorkItems.PostReviewStates.Done
+    };
+
     private static WorkItemAssignee? AssigneeOf(string? userId) => userId is null ? null : WorkItemAssignee.User(userId);
 
     private static string SubjectOf(int? postId, Guid? contentId) =>
@@ -171,6 +196,36 @@ public sealed class WorkItemsToOutbox(ContentEventPublisher publisher) : IDomain
     public Task HandleAsync(ContentWorkItemChanged domainEvent, CancellationToken cancellationToken)
     {
         publisher.WorkItem(domainEvent);
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>The work item <c>content:post-review:{postId}</c> as the manifest declares it.</summary>
+public static class PostReviewWorkItems
+{
+    private static Dictionary<string, string> Text(string en, string ar) => new() { ["en"] = en, ["ar"] = ar };
+
+    public static WorkItemTypeDefinition Definition { get; } = new(ContentWorkItems.PostReview)
+    {
+        PagePattern = "contents/posts/{id}",
+        ClosedStates = ContentWorkItems.PostReviewStates.Closed,
+        Titles = Text("Post review", "مراجعة منشور"),
+        StateTitles = new Dictionary<string, IReadOnlyDictionary<string, string>>
+        {
+            [ContentWorkItems.PostReviewStates.InReview] = Text("To review", "بانتظار المراجعة"),
+            [ContentWorkItems.PostReviewStates.Done] = Text("Reviewed", "رُوجع"),
+            [ContentWorkItems.PostReviewStates.Returned] = Text("Returned to the author", "أُعيد إلى الكاتب"),
+            [ContentWorkItems.PostReviewStates.HandedBack] = Text("Handed back to the queue", "أُعيد إلى قائمة الانتظار")
+        }
+    };
+}
+
+/// <summary>A post's review as the platform's work-item events, in the same save.</summary>
+public sealed class PostReviewsToOutbox(ContentEventPublisher publisher) : IDomainEventHandler<PostReviewChanged>
+{
+    public Task HandleAsync(PostReviewChanged domainEvent, CancellationToken cancellationToken)
+    {
+        publisher.PostReview(domainEvent);
         return Task.CompletedTask;
     }
 }
