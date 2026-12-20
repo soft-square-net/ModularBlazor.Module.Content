@@ -45,7 +45,8 @@ public sealed class GatewayAssetPinning(RenderGateway gateway, ILogger<GatewayAs
             if (at.ValueKind != JsonValueKind.Object || at.Deserialize<FieldWire>(Json) is not { } wire) return null;
             var field = new AssetField(wire.SchemaType ?? "", [.. (wire.Properties ?? []).Where(p => p.Key is { Length: > 0 }).Select(p =>
                 new AssetFieldValue(p.Key!, Is(p.Kind, "Asset"), Is(p.Kind, "Text") || Is(p.Kind, "RichText"), p.Multiple == true,
-                    p.Required == true, p.SchemaProperty, p.Label))])
+                    p.Required == true, p.SchemaProperty, p.Label)
+                { HasFileRules = Is(p.Kind, "Asset") && AsksOfTheFile(p.Rules) })])
             { Rules = RulesOf(at) };
             Fields[(tenant, key, version)] = field;
             return field;
@@ -182,6 +183,13 @@ public sealed class GatewayAssetPinning(RenderGateway gateway, ILogger<GatewayAs
         catch (JsonException) { return null; } // the static "required" still applies
     }
 
+    private static readonly string[] FileRuleNames = ["extensions", "minSize", "maxSize", "minWidth", "minHeight"];
+
+    // Read from the JSON: the pinned DynamicFields.Rendering package may be older than these rules.
+    private static bool AsksOfTheFile(JsonElement? rules) =>
+        rules is { ValueKind: JsonValueKind.Object } set
+        && FileRuleNames.Any(name => set.TryGetProperty(name, out var limit) && limit.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined));
+
     private static bool Is(string? kind, string name) => string.Equals(kind, name, StringComparison.OrdinalIgnoreCase);
 
     private static bool Quiet(Exception e, CancellationToken ct) =>
@@ -190,7 +198,7 @@ public sealed class GatewayAssetPinning(RenderGateway gateway, ILogger<GatewayAs
 
     private sealed record FieldWire(string? SchemaType, List<PropertyWire>? Properties);
 
-    private sealed record PropertyWire(string? Key, string? Label, string? Kind, bool? Multiple, bool? Required, string? SchemaProperty);
+    private sealed record PropertyWire(string? Key, string? Label, string? Kind, bool? Multiple, bool? Required, string? SchemaProperty, JsonElement? Rules);
 
     private sealed record ItemDetailWire(ItemWire? Item);
 

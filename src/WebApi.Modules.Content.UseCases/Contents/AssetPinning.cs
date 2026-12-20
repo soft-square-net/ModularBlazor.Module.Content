@@ -15,7 +15,11 @@ public sealed record AssetField(string SchemaType, IReadOnlyList<AssetFieldValue
 }
 
 /// <summary>One value of a field: its key, whether it is a file (Asset) or a text, a list, always required, and its schema.org property.</summary>
-public sealed record AssetFieldValue(string Key, bool IsAsset, bool IsText, bool Multiple, bool Required, string? SchemaProperty, string? Label = null);
+public sealed record AssetFieldValue(string Key, bool IsAsset, bool IsText, bool Multiple, bool Required, string? SchemaProperty, string? Label = null)
+{
+    /// <summary>Whether DynamicFields' rules ask something of the file itself (its extension, size or pixels).</summary>
+    public bool HasFileRules { get; init; }
+}
 
 /// <summary>A file at publish: its current version in Storage (null: unknown) and Media's texts by language → name (null: Media did not answer for it).</summary>
 public sealed record AssetFile(int? Version, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>? Texts)
