@@ -142,6 +142,20 @@ public sealed class GatewayAssetPinningTests
         (await files.ForAsync(root with { Children = null }, Ct)).ShouldBeNull();
     }
 
+    [Theory]
+    [InlineData("Bearer service-token")]
+    [InlineData("Bearer desk-editor")]
+    public async Task AFileIsDescribedWhenOnlyOneOfTheCallerAndTheServiceClientMaySeeIt(string refused)
+    {
+        _gateway.NoStorageFor = refused;
+        var files = new ValidationFiles(RenderGateway(), Ports(), NullLogger<ValidationFiles>.Instance);
+        var root = new ContentNode("block.cover", 1, JsonDocument.Parse($$"""{ "image": "{{Cover}}" }""").RootElement, default);
+
+        var found = await files.ForAsync(root, Ct);
+
+        found![Cover].Width.ShouldBe(800);
+    }
+
     private sealed class Checks : HttpMessageHandler
     {
         public string? Body { get; private set; }
@@ -160,12 +174,18 @@ public sealed class GatewayAssetPinningTests
         public List<Seen> Requests { get; } = [];
         public bool RefuseHolds { get; set; }
 
+        /// <summary>The token Storage refuses to describe files to; null: none.</summary>
+        public string? NoStorageFor { get; set; }
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var path = request.RequestUri!.PathAndQuery;
             Requests.Add(new Seen(request.Method.Method, path, request.Headers.Authorization?.ToString(),
                 request.Headers.TryGetValues(TenancyNames.Header, out var t) ? t.Single() : null,
                 request.Content is null ? null : await request.Content.ReadAsStringAsync(ct)));
+            if (NoStorageFor is { } refused && path.StartsWith("/api/storage/items/", StringComparison.Ordinal)
+                && request.Headers.Authorization?.ToString() == refused)
+                return new HttpResponseMessage(HttpStatusCode.Forbidden);
             if (path == "/api/storage/holds/sync" && RefuseHolds) return new HttpResponseMessage(HttpStatusCode.Forbidden);
             var json = path switch
             {
