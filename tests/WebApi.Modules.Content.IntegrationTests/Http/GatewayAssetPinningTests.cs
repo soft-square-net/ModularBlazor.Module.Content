@@ -4,9 +4,12 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using soft.square.net.Content.Contracts;
+using soft.square.net.DynamicFields.Contracts;
 using soft.square.net.DynamicFields.Rendering.Logic;
 using soft.square.net.WebApi.Contracts.Tenancy;
 using soft.square.net.WebApi.Modules.Content.Infrastructure.Http;
+using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render;
 
@@ -18,6 +21,7 @@ namespace soft.square.net.WebApi.Modules.Content.IntegrationTests.Http;
 /// </summary>
 public sealed class GatewayAssetPinningTests
 {
+    private const string Cover = "0193a000-0000-7000-8000-000000000002";
     private const string File = "0193a000-0000-7000-8000-000000000001";
     private readonly Gateway _gateway = new();
     private readonly ContentOptions _options = new() { ApiBaseUrl = "http://gateway:5080" };
@@ -113,6 +117,42 @@ public sealed class GatewayAssetPinningTests
         _gateway.Requests.ShouldContain(r => r.Path == $"/api/storage/images/acme/{File}?fileVersion=3");
     }
 
+    [Fact]
+    public async Task ACheckTellsDynamicFieldsOfTheFilesWhoseValuesHaveRules()
+    {
+        var files = new ValidationFiles(RenderGateway(), Ports(), NullLogger<ValidationFiles>.Instance);
+        var root = new ContentNode("block.image", 2, JsonDocument.Parse($$"""{ "image": "{{File}}" }""").RootElement, default,
+        [
+            new ContentNode("block.cover", 1, JsonDocument.Parse($$"""{ "image": "{{Cover}}" }""").RootElement, default)
+        ]);
+        var checks = new Checks();
+        var context = new DefaultHttpContext();
+        var validator = new DynamicFieldsContentValidator(new HttpClient(checks), new HttpContextAccessor { HttpContext = context },
+            Substitute.For<ITenantContext>(), Options.Create(_options), files);
+
+        await validator.ValidateNodeAsync(new PostNode("n1", PostKinds.Article, "block.cover", 1, root.Children![0].Content,
+            JsonDocument.Parse("{}").RootElement, []), Ct);
+
+        var sent = JsonDocument.Parse(checks.Body!).RootElement.GetProperty("files").GetProperty(Cover);
+        sent.GetProperty("name").GetString().ShouldBe("cover.jpg");
+        sent.GetProperty("size").GetInt64().ShouldBe(2048);
+        sent.GetProperty("width").GetInt32().ShouldBe(800);
+        // Only the values with rules about their file are looked up.
+        (await files.ForAsync(root, Ct))!.Keys.ShouldBe([Cover]);
+        (await files.ForAsync(root with { Children = null }, Ct)).ShouldBeNull();
+    }
+
+    private sealed class Checks : HttpMessageHandler
+    {
+        public string? Body { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Body = await request.Content!.ReadAsStringAsync(ct);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{ "valid": true, "issues": [] }""", Encoding.UTF8, "application/json") };
+        }
+    }
+
     private sealed class Gateway : HttpMessageHandler
     {
         public sealed record Seen(string Method, string Path, string? Authorization, string? Tenant, string? Body);
@@ -142,6 +182,12 @@ public sealed class GatewayAssetPinningTests
                       { "key": "imageAlt", "label": "Alternative text", "kind": "Text",
                         "rules": { "requiredWhen": { "tests": [ { "key": "image", "op": "isSet" } ] } } } ] } }
                     """,
+                "/api/dynamicfields/fields/block.cover/versions/1" => """
+                    { "field": { "key": "block.cover", "version": 1, "title": "Cover", "schemaType": "ImageObject", "properties": [
+                      { "key": "image", "label": "Image", "kind": "Asset", "rules": { "minWidth": 1200 } } ] } }
+                    """,
+                $"/api/storage/items/{Cover}" => """{ "item": { "name": "cover.jpg", "size": 2048, "contentType": "image/jpeg", "currentVersion": 1 } }""",
+                $"/api/storage/items/{Cover}/image" => """{ "width": 800, "height": 600 }""",
                 $"/api/storage/items/{File}" => """{ "item": { "name": "platform.jpg", "currentVersion": 3 }, "path": [], "versions": [] }""",
                 "/api/media/files" => $$"""[{ "fileId": "{{File}}", "texts": [{ "language": "en", "altText": "A crowded platform", "caption": "" }] }]""",
                 "/api/storage/holds/sync" => """{ "placed": 1, "released": 0, "problems": [] }""",

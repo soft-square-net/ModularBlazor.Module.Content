@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 using soft.square.net.Content.Contracts;
@@ -30,9 +31,12 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Http;
 /// again, and when it has no <c>validate-partial</c> (an older server) it uses <c>validate</c>. A tree check's problems
 /// are ordered by place (<see cref="Ordered"/>): DynamicFields' partial answer may list the same issues in another order,
 /// so either path shows the same list.</para>
+/// <para>Each check also tells DynamicFields what Storage says of the files whose values have rules about them
+/// (<see cref="ValidationFiles"/>, the request's <c>files</c>): DynamicFields cannot read Storage itself. An older
+/// DynamicFields ignores it.</para>
 /// </summary>
 public sealed class DynamicFieldsContentValidator(HttpClient http, IHttpContextAccessor accessor, ITenantContext tenant,
-    IOptions<ContentOptions> options) : IContentValidator
+    IOptions<ContentOptions> options, ValidationFiles? files = null) : IContentValidator
 {
     public const string NodePath = "/api/dynamicfields/content/validate-node";
     public const string TreePath = "/api/dynamicfields/content/validate";
@@ -58,7 +62,8 @@ public sealed class DynamicFieldsContentValidator(HttpClient http, IHttpContextA
                 ["field"] = node.SchemaId,
                 ["version"] = node.SchemaVersion.ToString(CultureInfo.InvariantCulture)
             });
-        return await SendAsync<ContentReport>(NodePath, body, notFound, ct) switch
+        var about = await FilesAsync(Wire(node) with { Children = null }, ct);
+        return await SendAsync<ContentReport>(NodePath, WithFiles(body, about), notFound, ct) switch
         {
             Answer<ContentReport>.Problem(var problem) => [problem],
             Answer<ContentReport>.Report(var report) => Problems(report.Valid, report.Issues),
@@ -67,21 +72,23 @@ public sealed class DynamicFieldsContentValidator(HttpClient http, IHttpContextA
     }
 
     public async Task<IReadOnlyList<ContentProblem>> ValidateTreeAsync(PostDocument document, CancellationToken ct) =>
-        Ordered(await FullAsync(Tree(document), ct));
+        Ordered(await FullAsync(Tree(document), await FilesAsync(Tree(document), ct), ct));
 
     public async Task<TreeCheck> CheckTreeAsync(PostDocument document, CheckedTree? baseline, CancellationToken ct)
     {
         var root = Tree(document);
-        if (Volatile.Read(ref _noPartialUntil) > DateTime.UtcNow.Ticks) return new(Ordered(await FullAsync(root, ct)), null);
+        // Of the whole tree: the files of an unchanged node may have changed.
+        var about = await FilesAsync(root, ct);
+        if (Volatile.Read(ref _noPartialUntil) > DateTime.UtcNow.Ticks) return new(Ordered(await FullAsync(root, about, ct)), null);
 
         var hashes = ContentHash.Subtrees(root);
         // A baseline of another root field version is no baseline: the whole tree goes, so nothing of the old one is relied on.
         var known = baseline is { } b && b.SchemaVersion == document.SchemaVersion ? b.Hashes : [];
         var tree = known.Count > 0 ? PartialTree.Against(root, known) : PartialTree.Full(root);
-        var answer = await SendAsync<PartialContentReport>(PartialPath + "?publish=true", tree, notFound: null, ct);
+        var answer = await SendAsync<PartialContentReport>(PartialPath + "?publish=true", WithFiles(tree, about), notFound: null, ct);
         if (answer is Answer<PartialContentReport>.Report { Value.Missing.Count: > 0 } && known.Count > 0)
             // DynamicFields lost some of what it checked (a restart, another replica, its store's limit): all of it again.
-            answer = await SendAsync<PartialContentReport>(PartialPath + "?publish=true", PartialTree.Full(root), notFound: null, ct);
+            answer = await SendAsync<PartialContentReport>(PartialPath + "?publish=true", WithFiles(PartialTree.Full(root), about), notFound: null, ct);
 
         switch (answer)
         {
@@ -93,10 +100,10 @@ public sealed class DynamicFieldsContentValidator(HttpClient http, IHttpContextA
             case Answer<PartialContentReport>.NotFound:
                 // An older DynamicFields, without validate-partial: the whole tree, as before.
                 Interlocked.Exchange(ref _noPartialUntil, DateTime.UtcNow.Add(NoPartialFor).Ticks);
-                return new(Ordered(await FullAsync(root, ct)), null);
+                return new(Ordered(await FullAsync(root, about, ct)), null);
             default:
                 // Stubs missing even from a whole tree (it has none): never happens; check the old way rather than guess.
-                return new(Ordered(await FullAsync(root, ct)), null);
+                return new(Ordered(await FullAsync(root, about, ct)), null);
         }
     }
 
@@ -104,8 +111,23 @@ public sealed class DynamicFieldsContentValidator(HttpClient http, IHttpContextA
     public static ContentNode Tree(PostDocument document) =>
         new(document.SchemaId, document.SchemaVersion, document.Content, document.Style, [.. (document.Children ?? []).Select(Wire)], null);
 
-    private async Task<IReadOnlyList<ContentProblem>> FullAsync(ContentNode root, CancellationToken ct) =>
-        await SendAsync<ContentReport>(TreePath + "?publish=true", new ContentTree(root), notFound: null, ct) switch
+    private Task<IReadOnlyDictionary<string, ValidationFile>?> FilesAsync(ContentNode root, CancellationToken ct) =>
+        files is null ? Task.FromResult<IReadOnlyDictionary<string, ValidationFile>?>(null) : files.ForAsync(root, ct);
+
+    /// <summary>
+    /// The request with <c>files</c> added. Written here, not through the pinned DynamicFields.Contracts types, so it
+    /// needs no newer package.
+    /// </summary>
+    private static object WithFiles(object body, IReadOnlyDictionary<string, ValidationFile>? about)
+    {
+        if (about is not { Count: > 0 }) return body;
+        var json = JsonSerializer.SerializeToNode(body, body.GetType(), Json)!.AsObject();
+        json["files"] = JsonSerializer.SerializeToNode(about, Json);
+        return json;
+    }
+
+    private async Task<IReadOnlyList<ContentProblem>> FullAsync(ContentNode root, IReadOnlyDictionary<string, ValidationFile>? about, CancellationToken ct) =>
+        await SendAsync<ContentReport>(TreePath + "?publish=true", WithFiles(new ContentTree(root), about), notFound: null, ct) switch
         {
             Answer<ContentReport>.Report(var report) => Problems(report.Valid, report.Issues),
             _ => throw new ContentValidatorUnavailableException("DynamicFields answered 404 Not Found")
