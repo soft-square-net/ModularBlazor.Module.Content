@@ -11,9 +11,10 @@ public sealed record ValidationFile(string? Name, long? Size, int? Width, int? H
 
 /// <summary>
 /// The facts of the files whose values have rules about them, for a content check: each field version's values from
-/// DynamicFields, then <c>GET api/storage/items/{id}</c> (and <c>/image</c> for an image) with Content's service client,
-/// as pinning reads them. Best effort: a file Storage does not answer for is left out, and DynamicFields then applies no
-/// rule to it.
+/// DynamicFields, then <c>GET api/storage/items/{id}</c> (and <c>/image</c> for an image) with the caller's token, who
+/// is taking the step and sees the files they publish; a file the caller can't read (or the clock, with no caller) is
+/// asked for with Content's service client. Best effort: a file neither can read is left out (logged), and DynamicFields
+/// then applies no rule to it.
 /// </summary>
 public sealed class ValidationFiles(RenderGateway gateway, IAssetPinningPorts fields, ILogger<ValidationFiles> log)
 {
@@ -28,9 +29,14 @@ public sealed class ValidationFiles(RenderGateway gateway, IAssetPinningPorts fi
         var found = new Dictionary<string, ValidationFile>(StringComparer.OrdinalIgnoreCase);
         try
         {
-            var http = await gateway.ServiceClientAsync(ct);
+            var caller = await gateway.ClientAsync(ct);
+            HttpClient? service = null;
             foreach (var id in ids)
-                if (await FileAsync(http, id, ct) is { } file) found[id] = file;
+            {
+                var file = await FileAsync(caller, id, ct) ?? await FileAsync(service ??= await gateway.ServiceClientAsync(ct), id, ct);
+                if (file is not null) found[id] = file;
+                else log.LogWarning("Storage did not describe file {File}; it is not checked against its value's rules", id);
+            }
         }
         catch (Exception e) when (Quiet(e, ct))
         {
