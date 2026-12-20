@@ -238,7 +238,13 @@
     </section>
 
     <section class="mud-paper mud-elevation-1 ct-card ct-goto" tabindex="-1" @ref="_itemsRef">
-      <h2 class="mud-typography mud-typography-h6">@L["Body"]</h2>
+      <div class="ct-card-head ct-body-head">
+        <h2 class="mud-typography mud-typography-h6">@L["Body"]<span class="ct-chip ct-count">@_post.Contents.Count(c => c.InTray != true)</span></h2>
+        @if (Actions.AddContent && !IsLegacy && !_adding)
+        {
+          <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" @onclick="OpenNewContentAsync" disabled="@Busy">@L["New content"]</button>
+        }
+      </div>
       @if (_post.Contents.Count == 0)
       {
         <p class="mud-typography mud-typography-body2 ct-muted">@L["This post uses no content items."]</p>
@@ -263,13 +269,17 @@
             @foreach (var entry in tray)
             {
               var item = ContentOf(entry.Id);
-              <li class="ct-goto" tabindex="-1" @ref="_itemRefs[item.NodeId]">
-                @ItemLine(item)
-                @if (Actions.EditValues)
-                {
-                  <button type="button" class="mud-button-root mud-button-text mud-button-primary mud-button-small" disabled="@Busy"
-                          @onclick="() => ReshapeAsync(BodyOutline.Place(Outline, entry.Id))">@L["Place in the body"]</button>
-                }
+              <li class="ct-goto ct-outline-node" tabindex="-1" @ref="_itemRefs[item.NodeId]">
+                <div class="ct-outline-row">
+                  @ItemLine(item)
+                  @if (Actions.EditValues)
+                  {
+                    <div class="ct-outline-moves">
+                      <button type="button" class="ct-move ct-move--tray" disabled="@Busy"
+                              @onclick="() => ReshapeAsync(BodyOutline.Place(Outline, entry.Id))">@L["Place in the body"]</button>
+                    </div>
+                  }
+                </div>
               </li>
             }
           </ul>
@@ -283,9 +293,7 @@
         }
         else if (!_adding)
         {
-          <div class="ct-row-actions">
-            <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" @onclick="OpenNewContentAsync" disabled="@Busy">@L["New content"]</button>
-          </div>
+          // The "New content" button sits in the card's head.
         }
         else
         {
@@ -582,11 +590,18 @@
 
   private RenderFragment ItemLine(PostContentDto item) => __builder =>
   {
-    <a href="contents/items/@item.ContentId?post=@Id"><strong dir="auto">@ItemTitle(item)</strong></a>
-    <span class="ct-chip">@StageName(item.Stage)</span>
-    @if (BlockSummaryText(item.Summary) is { } summary) { <span class="ct-muted ct-block-summary" dir="auto">@summary</span> }
-    <span class="ct-muted">@BlockName(item.FieldKey, null) · @(item.AssigneeId is { } who ? L["Assignee: {0}", Person(who)] : L["not assigned"])</span>
-    @if (item.Archived) { <span class="ct-chip">@L["Archived"]</span> }
+    <div class="ct-item-main">
+      <div class="ct-item-title">
+        <a href="contents/items/@item.ContentId?post=@Id"><strong dir="auto">@ItemTitle(item)</strong></a>
+        <span class="ct-chip ct-stage">@StageName(item.Stage)</span>
+        @if (item.Archived) { <span class="ct-chip">@L["Archived"]</span> }
+      </div>
+      <div class="ct-item-meta ct-muted">
+        <span class="ct-item-kind">@BlockName(item.FieldKey, null)</span>
+        @if (BlockSummaryText(item.Summary) is { } summary) { <span class="ct-block-summary" dir="auto">@summary</span> }
+        <span class="ct-item-assignee">@(item.AssigneeId is { } who ? L["Assignee: {0}", Person(who)] : L["not assigned"])</span>
+      </div>
+    </div>
   };
 
   /// <summary>One row of the outline: fold (a body or section), the content, its moves, and what it holds.</summary>
@@ -598,24 +613,24 @@
       <div class="ct-outline-row">
         @if (node.IsContainer)
         {
-          <button type="button" class="mud-button-root mud-icon-button mud-button-small" aria-label="@(folded ? L["Unfold"] : L["Fold"])"
+          <button type="button" class="ct-fold" aria-label="@(folded ? L["Unfold"] : L["Fold"])"
                   @onclick="() => ToggleFold(node.Item.Id)">@(folded ? "▸" : "▾")</button>
         }
         @ItemLine(item)
         @if (Actions.EditValues)
         {
-          <span class="ct-row-actions ct-outline-moves">
-            <button type="button" class="mud-button-root mud-button-text mud-button-small" disabled="@Busy" title="@L["Move up"]" aria-label="@L["Move up"]"
+          <div class="ct-outline-moves" role="group" aria-label="@L["Move"]">
+            <button type="button" class="ct-move" disabled="@Busy" title="@L["Move up"]" aria-label="@L["Move up"]"
                     @onclick="() => ReshapeAsync(BodyOutline.MoveUp(Outline, node.Item.Id))">↑</button>
-            <button type="button" class="mud-button-root mud-button-text mud-button-small" disabled="@Busy" title="@L["Move down"]" aria-label="@L["Move down"]"
+            <button type="button" class="ct-move" disabled="@Busy" title="@L["Move down"]" aria-label="@L["Move down"]"
                     @onclick="() => ReshapeAsync(BodyOutline.MoveDown(Outline, node.Item.Id))">↓</button>
-            <button type="button" class="mud-button-root mud-button-text mud-button-small" disabled="@Busy" title="@L["Into the section above"]" aria-label="@L["Into the section above"]"
+            <button type="button" class="ct-move" disabled="@Busy" title="@L["Into the section above"]" aria-label="@L["Into the section above"]"
                     @onclick="() => ReshapeAsync(BodyOutline.Indent(Outline, node.Item.Id))">→</button>
-            <button type="button" class="mud-button-root mud-button-text mud-button-small" disabled="@Busy" title="@L["Out of its section"]" aria-label="@L["Out of its section"]"
+            <button type="button" class="ct-move" disabled="@Busy" title="@L["Out of its section"]" aria-label="@L["Out of its section"]"
                     @onclick="() => ReshapeAsync(BodyOutline.Outdent(Outline, node.Item.Id))">←</button>
-            <button type="button" class="mud-button-root mud-button-text mud-button-small" disabled="@Busy"
+            <button type="button" class="ct-move ct-move--tray" disabled="@Busy"
                     @onclick="() => ReshapeAsync(BodyOutline.ToTray(Outline, node.Item.Id))">@L["To the tray"]</button>
-          </span>
+          </div>
         }
       </div>
       @if (node.Children.Count > 0 && !folded)
