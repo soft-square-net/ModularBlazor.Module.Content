@@ -524,5 +524,6 @@
   "Presses that offer it (none checked: every press)": "الإصدارات التي تقدمه (دون تحديد: كل الإصدارات)",
   "The content type {0} is saved.": "تم حفظ نوع المحتوى {0}.",
   "A list page needs the kind's URL prefix: set it on the field in Dynamic Fields.": "تحتاج صفحة القائمة إلى بادئة العنوان للنوع: اضبطها في الحقل في الحقول الديناميكية.",
-  "Setting a content type needs content.manage for the whole tenant.": "يتطلب ضبط نوع المحتوى صلاحية content.manage على مستوى المؤسسة كلها."
+  "Setting a content type needs content.manage for the whole tenant.": "يتطلب ضبط نوع المحتوى صلاحية content.manage على مستوى المؤسسة كلها.",
+  "Back, with this post's id": "العودة مع معرّف هذا المنشور"
 }
