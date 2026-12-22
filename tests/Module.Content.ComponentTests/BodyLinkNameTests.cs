@@ -50,6 +50,6 @@ public sealed class BodyLinkNameTests : ContentPageHost
 
         var page = Open();
 
-        page.FindAll(".ct-item-title a")[0].TextContent.Trim().ShouldBe("النص");
+        page.FindAll(".ct-item-title a")[0].TextContent.Trim().ShouldBe("المتن");
     }
 }
