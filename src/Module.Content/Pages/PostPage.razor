@@ -583,7 +583,8 @@
   /// the placeholder "{field key} {node id}", like "block.body body").
   /// </summary>
   private string ItemTitle(PostContentDto item) =>
-    string.IsNullOrWhiteSpace(item.Title) || item.Title == $"{item.FieldKey} {item.NodeId}" ? BlockName(item.FieldKey, null) : item.Title;
+    string.IsNullOrWhiteSpace(item.Title) || item.Title == $"{item.FieldKey} {item.NodeId}" ? BlockName(item.FieldKey, null)
+    : Guid.TryParse(item.Title, out var file) && _fileNames.TryGetValue(file, out var fileName) ? fileName : item.Title;
 
   /// <summary>Folded containers (by content id): their contents are hidden in the outline.</summary>
   private readonly HashSet<Guid> _folded = [];
@@ -1120,6 +1121,32 @@
     _others = [.. post.Categories.Where(c => c != post.CategoryId)];
     _publishAt ??= post.ScheduledFor?.LocalDateTime ?? DateTime.Now.AddHours(1);
     ShowBodyTranslation();
+    _ = LoadFileNamesAsync(post);
+  }
+
+  /// <summary>Names of files by id (Storage): a content with no text but a file is titled by the file's id; its link shows the file's name.</summary>
+  private readonly Dictionary<Guid, string> _fileNames = [];
+
+  private async Task LoadFileNamesAsync(PostDetail post)
+  {
+    var ids = post.Contents.Select(c => Guid.TryParse(c.Title, out var id) ? id : (Guid?)null)
+      .OfType<Guid>().Where(id => !_fileNames.ContainsKey(id)).Distinct().Take(50).ToList();
+    if (ids.Count == 0) return;
+    var http = HttpClients.CreateClient(HttpClientNames.WebApi);
+    foreach (var id in ids)
+    {
+      try
+      {
+        using var response = await http.GetAsync($"api/storage/items/{id:D}");
+        if (!response.IsSuccessStatusCode) continue;
+        using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+        if (json.RootElement.TryGetProperty("item", out var item) && item.TryGetProperty("name", out var name)
+            && name.GetString() is { Length: > 0 } text)
+          _fileNames[id] = text;
+      }
+      catch (Exception ex) when (ex is HttpRequestException or JsonException or NotSupportedException or TaskCanceledException) { }
+    }
+    await InvokeAsync(StateHasChanged);
   }
 
   /// <summary>One workflow step on the version on screen, then the post as the API returns it.</summary>
