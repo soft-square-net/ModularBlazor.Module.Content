@@ -199,6 +199,34 @@ public class PublicFieldRulesTests
 
     // ---- Translations (?culture=) ----
 
+    [Theory]
+    [InlineData("ar", "ديربي القاهرة")]
+    [InlineData("ar-EG", "ديربي القاهرة")]
+    [InlineData("fr", "The Cairo derby")]
+    [InlineData(null, "The Cairo derby")]
+    public async Task The_title_is_the_translated_headline_in_the_language_served(string? culture, string title)
+    {
+        var stored = Published(new { headline = "The Cairo derby", inLanguage = "en" });
+        stored.Translate(PostBuilder.Desk, "ar", new Dictionary<string, IReadOnlyDictionary<string, TranslatedText>>
+        {
+            [PostTranslationRules.RootId] = new Dictionary<string, TranslatedText> { ["headline"] = Text("ديربي القاهرة") }
+        }, _fixture.Clock.Now);
+
+        Assert.Equal(title, Served(await GetAsync(stored, culture)).Title);
+    }
+
+    [Fact]
+    public async Task A_translation_without_the_headline_keeps_the_posts_title()
+    {
+        var stored = Published(new { headline = "A derby to remember", inLanguage = "en" }, "", Node("q1", new { text = "We won" }));
+        stored.Translate(PostBuilder.Desk, "ar", new Dictionary<string, IReadOnlyDictionary<string, TranslatedText>>
+        {
+            ["q1"] = new Dictionary<string, TranslatedText> { ["text"] = Text("فزنا") }
+        }, _fixture.Clock.Now);
+
+        Assert.Equal("The Cairo derby", Served(await GetAsync(stored, culture: "ar")).Title);
+    }
+
     [Fact]
     public async Task A_hidden_values_translation_is_not_served_either()
     {

@@ -15,6 +15,17 @@ public static class PublishedSnapshot
         return chain;
     }
 
+    /// <summary>
+    /// The translated headline (a root made from a title and a body only: its translated <c>title</c>) when the served
+    /// translations have one, else the post's title. A post's title is in its own language only; a translation of it is
+    /// kept as the headline's.
+    /// </summary>
+    private static string Title(string own, PostDocument document, PostDocument shown)
+    {
+        var key = document.SchemaId == PostDocument.LegacySchemaId ? "title" : PostDocument.HeadlineKey;
+        return shown.RootText(key) is { } text && text != document.RootText(key) ? text : own;
+    }
+
     /// <summary>Null when the post has no live version.</summary>
     public static PublishedPost? Of(Post post, string? culture)
     {
@@ -31,9 +42,10 @@ public static class PublishedSnapshot
         var original = SitePaths.Original(post, document);
         var language = served.Count > 0 ? served[0] : SitePaths.Match(culture, SitePaths.Languages(post, original)) ?? original;
         var paths = SitePaths.Paths(post, original);
+        var shown = PostTranslationRules.Apply(document, chain);
         return new PublishedPost(post.Id, post.StablePublicId, PostDetails.Permalink(post.StablePublicId), post.PostKind, post.PressId,
-            post.PrimaryCategoryId, post.PublishedTitle ?? post.Title, publishedAt, document.SchemaId, document.SchemaVersion,
-            PostTranslationRules.Apply(document, chain), translations.Select(t => t.Language).ToList(), served,
+            post.PrimaryCategoryId, Title(post.PublishedTitle ?? post.Title, document, shown), publishedAt, document.SchemaId,
+            document.SchemaVersion, shown, translations.Select(t => t.Language).ToList(), served,
             post.PublishedUrlPrefix, SitePaths.Path(post, language, original),
             PostTranslationRules.ApplyToPlainBody(document, post.PublishedBody ?? "", chain))
         {
