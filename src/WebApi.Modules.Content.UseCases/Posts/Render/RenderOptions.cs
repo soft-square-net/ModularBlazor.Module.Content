@@ -30,13 +30,16 @@ public sealed class RenderOptions
     public string AmpCss { get; set; } = "";
 
     /// <summary>
-    /// The address of a keyword's page (a Keywords concept): <c>{slug}</c>, <c>{id}</c>, <c>{tenant}</c>; a path goes after
+    /// The address of a keyword's page (a Keywords concept): <c>{slug}</c>, <c>{id}</c>, <c>{language}</c>, <c>{tenant}</c>; a path goes after
     /// <see cref="SiteBaseUrl"/>. Empty (the default): concepts have no page.
     /// </summary>
     public string KeywordUrlTemplate { get; set; } = "";
 
-    /// <summary>The address of a term's page (a Taxonomies term), as <see cref="KeywordUrlTemplate"/>, with <c>{scheme}</c>.</summary>
-    public string TermUrlTemplate { get; set; } = "";
+    /// <summary>
+    /// The address of a term's page (a Taxonomies term; a post's category is one), as <see cref="KeywordUrlTemplate"/>, with
+    /// <c>{scheme}</c>. The default is the Site module's page of a term, <c>/{language}/{slug}</c>; empty: terms have no page.
+    /// </summary>
+    public string TermUrlTemplate { get; set; } = "/{language}/{slug}";
 
     /// <summary>
     /// The address of an author's page, for bylines: <c>{slug}</c> is the author's name as a slug (letters and digits of

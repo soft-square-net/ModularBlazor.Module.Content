@@ -37,7 +37,7 @@ public sealed class ContentModule : IRuntimeModule
             ["Content:Locks:Timeout"] = "00:30:00", ["Content:Processing:Default"] = "1.00:00:00",
             ["Content:Render:SiteBaseUrl"] = "", ["Content:Render:SiteName"] = "", ["Content:Render:AssetOrigin"] = "",
             ["Content:Render:CacheMinutes"] = "10", ["Content:Render:CacheEntries"] = "500",
-            ["Content:Render:KeywordUrlTemplate"] = "", ["Content:Render:TermUrlTemplate"] = "", ["Content:Render:AuthorUrlTemplate"] = "",
+            ["Content:Render:KeywordUrlTemplate"] = "", ["Content:Render:TermUrlTemplate"] = "/{language}/{slug}", ["Content:Render:AuthorUrlTemplate"] = "",
             ["Content:Render:ServiceAuthority"] = "", ["Content:Render:ServiceClientId"] = "", ["Content:Render:ServiceClientSecret"] = "" },
         Permissions = ContentPermissions.All,
         // Content's own service client (public renders for anonymous readers, Content:Render:ServiceClientId) reads
