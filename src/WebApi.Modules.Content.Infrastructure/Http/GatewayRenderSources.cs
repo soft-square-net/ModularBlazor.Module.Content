@@ -77,7 +77,7 @@ public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider
         var (images, files) = await FilesAsync(http, needs.Assets, needs.Versions, anonymous, ct);
         var concepts = new Dictionary<string, RenderConcept>(StringComparer.Ordinal);
         foreach (var (id, concept) in await NamesAsync<ConceptWire>(http, "Keywords", "api/keywords/concepts/lookup", needs.Keywords,
-                     "&language=" + Uri.EscapeDataString(culture), c => (Id(c.Id), new RenderConcept(c.Name, Url: Page(o.KeywordUrlTemplate, c.Id, c.Slug, null))), ct))
+                     "&language=" + Uri.EscapeDataString(culture), c => (Id(c.Id), new RenderConcept(c.Name, Url: Page(o.KeywordUrlTemplate, c.Id, c.Slug, null, culture))), ct))
             concepts[id] = concept;
         // Terms apart from concepts: both modules number from 1, so one id can name a keyword and a term.
         var terms = new Dictionary<string, RenderConcept>(StringComparer.Ordinal);
@@ -265,7 +265,7 @@ public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider
         var o = options.Value.Render;
         return [.. terms
             .Select(t => (Id(t.Id), new RenderConcept(t.ConceptId is { } concept && translated.TryGetValue(concept, out var name) ? name : t.Name,
-                Url: Page(o.TermUrlTemplate, t.Id, t.Slug, t.SchemeKey))))
+                Url: Page(o.TermUrlTemplate, t.Id, t.Slug, t.SchemeKey, culture))))
             .Where(found => found is ({ Length: > 0 }, { Name.Length: > 0 }))];
     }
 
@@ -319,12 +319,13 @@ public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider
     private static string Id(int id) => id.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>A concept's or term's page from the template; a path goes after the site's address.</summary>
-    private string? Page(string template, int id, string? slug, string? scheme)
+    private string? Page(string template, int id, string? slug, string? scheme, string culture)
     {
         if (string.IsNullOrWhiteSpace(template)) return null;
         var url = template.Replace("{id}", Id(id), StringComparison.Ordinal)
             .Replace("{slug}", Uri.EscapeDataString(slug ?? Id(id)), StringComparison.Ordinal)
             .Replace("{scheme}", Uri.EscapeDataString(scheme ?? ""), StringComparison.Ordinal)
+            .Replace("{language}", Uri.EscapeDataString(culture.Split('-', '_')[0]), StringComparison.Ordinal)
             .Replace("{tenant}", Uri.EscapeDataString(gateway.TenantId ?? ""), StringComparison.Ordinal);
         return url.StartsWith('/') ? options.Value.Render.SiteBaseUrl.TrimEnd('/') + url : url;
     }

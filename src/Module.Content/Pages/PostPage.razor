@@ -518,8 +518,8 @@
         @if (_previewHtml is not null)
         {
           <div class="ct-preview-frame" data-device="@_previewShown">
-            @* sandbox: no scripts and no same-origin access; the page's stylesheets still load. *@
-            <iframe sandbox="" srcdoc="@_previewHtml" title="@L["Preview"]"></iframe>
+            @* sandbox: no scripts and no navigation; same-origin, or the browser blocks the page's pictures and stylesheets (they come from the site's own host). *@
+            <iframe sandbox="allow-same-origin" srcdoc="@_previewHtml" title="@L["Preview"]"></iframe>
           </div>
         }
       }

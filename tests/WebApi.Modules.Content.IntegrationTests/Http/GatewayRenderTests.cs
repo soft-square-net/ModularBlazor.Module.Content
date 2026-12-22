@@ -72,6 +72,22 @@ public sealed class GatewayRenderTests
     }
 
     [Fact]
+    public async Task ATermLinksToItsPageInThePagesLanguage_BySiteTemplateOrByDefault()
+    {
+        // The default template is the Site module's page of a term: /{language}/{slug}, after the site's address.
+        var byDefault = await Lookups(Gateway("Bearer editor")).SourcesAsync(Needs(), "ar-EG", anonymous: false, Ct);
+        byDefault.Terms!["9"].Url.ShouldBe("https://news.example.com/ar/culture");
+
+        _options.Render.TermUrlTemplate = "/{language}/{scheme}/{slug}";
+        var custom = await Lookups(Gateway("Bearer editor")).SourcesAsync(Needs(), "en", anonymous: false, Ct);
+        custom.Terms!["9"].Url.ShouldBe("https://news.example.com/en/sections/culture");
+
+        _options.Render.TermUrlTemplate = "";
+        var none = await Lookups(Gateway("Bearer editor")).SourcesAsync(Needs(), "en", anonymous: false, Ct);
+        none.Terms!["9"].Url.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task AKeywordAndATermOfTheSameNumberEachKeepTheirOwnName()
     {
         // Keywords and Taxonomies both number from 1: here keyword 5 is Cairo and term 5 is Politics.
