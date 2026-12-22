@@ -22,7 +22,8 @@ public static class ContentNames
     [
         ("block.heading", "Heading"), ("block.text", "Text"), ("block.paragraph", "Paragraph"), ("block.quote", "Quote"),
         ("block.image", "Image"), ("block.video", "Video"), ("block.audio", "Audio"), ("block.gallery", "Gallery"),
-        ("block.embed", "Embed"), ("block.factbox", "Factbox"), ("block.correction", "Correction")
+        ("block.embed", "Embed"), ("block.factbox", "Factbox"), ("block.correction", "Correction"),
+        ("block.body", "Body"), ("block.section", "Section")
     ];
 
     /// <summary>The English label of each kind a correction note can be of (DynamicFields' Choice options).</summary>

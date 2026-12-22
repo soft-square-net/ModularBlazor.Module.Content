@@ -578,7 +578,12 @@
 
   private PostContentDto ContentOf(Guid id) => _post!.Contents.First(c => c.ContentId == id);
 
-  private string ItemTitle(PostContentDto item) => string.IsNullOrWhiteSpace(item.Title) ? BlockName(item.FieldKey, null) : item.Title;
+  /// <summary>
+  /// A content's name: its title, or the block's name when it has no text to take a title from (the API then gives it
+  /// the placeholder "{field key} {node id}", like "block.body body").
+  /// </summary>
+  private string ItemTitle(PostContentDto item) =>
+    string.IsNullOrWhiteSpace(item.Title) || item.Title == $"{item.FieldKey} {item.NodeId}" ? BlockName(item.FieldKey, null) : item.Title;
 
   /// <summary>Folded containers (by content id): their contents are hidden in the outline.</summary>
   private readonly HashSet<Guid> _folded = [];
