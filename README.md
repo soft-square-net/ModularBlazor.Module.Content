@@ -284,6 +284,14 @@ knows only the static prefix, so it's kept in Content's `post_kind_urls` (one ro
   the next time it is published. The migration runs once per database, so a tenant that opted in is never switched back.
 - **No `{language}` token.** Patterns are language-free: the site adds the `/{language}` subfolder in front of them.
 
+### Sending a writer here with a post to make
+
+Another module's page may link to `contents?newKind=post.match-report&newTitle=...&returnTo=tournaments/8/results`. The "New post"
+form then opens with the kind (only when the tenant offers it, else the usual default) and the title filled in; nothing is created
+until the writer submits it. The draft opens with the same `returnTo`, and its page offers "Back, with this post's id": the path
+with `report={publicId}` added to its query, so the first page can use the new post. `returnTo` must be a path of the app
+(`ReturnTarget`): an address with a scheme or a host, `//host`, a backslash or a space is ignored.
+
 ## Public addresses and going offline
 
 What a public site needs. All three reads are anonymous and return published data only; the tenant comes from the host

@@ -196,9 +196,29 @@
   private PostForm? _form;
   private List<PostKindSettingsDto> _settings = [];
 
+  /// <summary>
+  /// A page of another module may send the writer here with a new post to make: <c>?newKind=post.match-report&amp;newTitle=…&amp;returnTo=tournaments/8/results</c>
+  /// opens the "New post" form with the kind (when the tenant offers it) and the title filled in; the draft is then opened with a
+  /// link back to <c>returnTo</c> (see <see cref="ReturnTarget"/>). Nothing is created until the writer submits the form.
+  /// </summary>
+  [SupplyParameterFromQuery(Name = "newKind")] public string? NewKind { get; set; }
+  [SupplyParameterFromQuery(Name = "newTitle")] public string? NewTitle { get; set; }
+  [SupplyParameterFromQuery(Name = "returnTo")] public string? ReturnTo { get; set; }
+
   protected override async Task OnAfterRenderAsync(bool firstRender)
   {
-    if (firstRender) await LoadAsync();
+    if (!firstRender) return;
+    await LoadAsync();
+    if (!string.IsNullOrWhiteSpace(NewKind) || !string.IsNullOrWhiteSpace(NewTitle))
+    {
+      await OpenCreate();
+      if (_form is not null)
+      {
+        if (!string.IsNullOrWhiteSpace(NewKind) && PickerKinds.Contains(NewKind.Trim())) _form.Kind = NewKind.Trim();
+        if (!string.IsNullOrWhiteSpace(NewTitle)) _form.Title = NewTitle.Trim()[..Math.Min(NewTitle.Trim().Length, 300)];
+        StateHasChanged();
+      }
+    }
   }
 
   private async Task LoadAsync()
@@ -310,7 +330,8 @@
     KeepOffered(_form);
   }
 
-  private void OpenPost(string id) => Nav.NavigateTo($"contents/posts/{Uri.EscapeDataString(id)}");
+  private void OpenPost(string id) =>
+    Nav.NavigateTo($"contents/posts/{Uri.EscapeDataString(id)}" + (ReturnTarget.Safe(ReturnTo) is { } back ? "?returnTo=" + Uri.EscapeDataString(back) : ""));
 
   private async Task CreateAsync()
   {
