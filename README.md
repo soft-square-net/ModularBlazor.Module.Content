@@ -855,7 +855,7 @@ as any other value, and the top-level `body` then stays as written.
 | --- | --- |
 | `PUT /posts/{id}/translations/{language}` `{ version, nodes }` | Adds or replaces one language. Whoever may edit the post now may translate it (owner in their window, the assigned reviewer on shift, Desk). The workflow state does not change |
 | `DELETE /posts/{id}/translations/{language}?version=` | Removes one language |
-| `GET /public/{publicId}?culture=ar-EG` | The published document and plain `body` with their text from the `ar-EG` translation, then `ar`, then their own; `languages` lists what it is translated into, `servedLanguages` what this answer used |
+| `GET /public/{publicId}?culture=ar-EG` | The published document and plain `body` with their text from the `ar-EG` translation, then `ar`, then their own; `languages` lists what it is translated into, `servedLanguages` what this answer used. `title` is the translated `headline` when one of those translations has it, else the post's title |
 
 - **Checks:** Contents checks what it can without the field definitions: a language tag, nodes the document has, keys
   whose source is text, the same shape (text or list of texts), a source hash, 2 MB at most, 20 languages at most.

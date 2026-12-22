@@ -5,6 +5,7 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.GetPublished;
 /// <summary>
 /// The live, immutable snapshot of a published Post, served at its permanent URL. <see cref="Languages"/>: the languages
 /// it is translated into; <see cref="ServedLanguages"/>: the ones this document's text came from, best first (none: its own).
+/// <see cref="Title"/> is the post's title, or the translated headline when a served translation has one.
 /// <see cref="PostKind"/> is a DynamicFields root post field key; <see cref="UrlPrefix"/> the kind's URL prefix when it was
 /// published, and <see cref="CanonicalPath"/> the post's site path in <see cref="Language"/> (<see cref="SitePaths"/>):
 /// <c>/{language}/{urlPrefix}/{slug}</c> with that language's slug (else the post's own), or the public id, such as dated
