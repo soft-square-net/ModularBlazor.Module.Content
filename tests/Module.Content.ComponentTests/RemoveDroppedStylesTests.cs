@@ -529,7 +529,7 @@ public abstract partial class DroppedValuesTests<TPage>
 public sealed partial class ContentItemDroppedValuesTests
 {
     protected override string StyleNotice => "Content does not send this content for review, or publish its post, while it holds a style its field no longer has. Saving the values keeps the style.";
-    protected override string ArabicStyleNotice => "لا يرسل المحتوى هذا المحتوى للمراجعة، ولا ينشر منشوره، ما دام يحمل خيار تنسيق لم يعد في حقله. حفظ القيم يُبقي خيار التنسيق.";
+    protected override string ArabicStyleNotice => "لا يرسل المحتوى هذا المحتوى للمراجعة، ولا ينشر منشوره، ما دام يحمل خيار تنسيق لم يعد في حقله. حفظ المحتوى يُبقي خيار التنسيق.";
     protected override string StyleChangedMeanwhile => "Someone changed this content meanwhile; it is reloaded. Look at the style again.";
     protected override string[] ArabicStyleEffects =>
     [
@@ -613,7 +613,7 @@ public sealed partial class ContentItemDroppedValuesTests
 public sealed partial class PostRootDroppedValuesTests
 {
     protected override string StyleNotice => "Content does not approve, schedule or publish this post while it holds a style its field no longer has. Saving the values keeps the style.";
-    protected override string ArabicStyleNotice => "لا يعتمد المحتوى هذا المنشور ولا يجدوله ولا ينشره ما دام يحمل خيار تنسيق لم يعد في حقله. حفظ القيم يُبقي خيار التنسيق.";
+    protected override string ArabicStyleNotice => "لا يعتمد المحتوى هذا المنشور ولا يجدوله ولا ينشره ما دام يحمل خيار تنسيق لم يعد في حقله. حفظ المحتوى يُبقي خيار التنسيق.";
     protected override string StyleChangedMeanwhile => "Someone changed this post meanwhile; it is reloaded. Look at the style again.";
     protected override string[] ArabicStyleEffects =>
     [

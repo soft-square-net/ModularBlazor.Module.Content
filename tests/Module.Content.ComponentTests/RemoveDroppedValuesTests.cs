@@ -498,7 +498,7 @@ public sealed partial class ContentItemDroppedValuesTests
     private void ItemHolds(string values, Action<ContentDetail> change) => ContentHoldsAs(values, held => change((ContentDetail)held));
 
     protected override string Notice => "Content does not send this content for review, or publish its post, while it holds a value its field no longer has. Saving the values keeps them.";
-    protected override string ArabicNotice => "لا يرسل المحتوى هذا المحتوى للمراجعة، ولا ينشر منشوره، ما دام يحمل قيمة لم تعد في حقله. حفظ القيم يُبقيها.";
+    protected override string ArabicNotice => "لا يرسل المحتوى هذا المحتوى للمراجعة، ولا ينشر منشوره، ما دام يحمل قيمة لم تعد في حقله. حفظ المحتوى يُبقيها.";
     protected override string ChangedMeanwhile => "Someone changed this content meanwhile; it is reloaded. Look at the value again.";
     protected override string[] ArabicEffects =>
     [
@@ -625,7 +625,7 @@ public sealed partial class PostRootDroppedValuesTests
     private void PostHolds(string values, Action<PostDetail> change) => ContentHoldsAs(values, held => change((PostDetail)held));
 
     protected override string Notice => "Content does not approve, schedule or publish this post while it holds a value its field no longer has. Saving the values keeps them.";
-    protected override string ArabicNotice => "لا يعتمد المحتوى هذا المنشور ولا يجدوله ولا ينشره ما دام يحمل قيمة لم تعد في حقله. حفظ القيم يُبقيها.";
+    protected override string ArabicNotice => "لا يعتمد المحتوى هذا المنشور ولا يجدوله ولا ينشره ما دام يحمل قيمة لم تعد في حقله. حفظ المحتوى يُبقيها.";
     protected override string ChangedMeanwhile => "Someone changed this post meanwhile; it is reloaded. Look at the value again.";
     protected override string[] ArabicEffects =>
     [
