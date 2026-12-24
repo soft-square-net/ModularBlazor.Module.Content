@@ -52,6 +52,8 @@ public sealed class ContentRoutes : ICarterModule
         Posts.GetPublished.Map(content);
         Posts.RenderPublishedPost.Map(content);
 
+        Posts.DecisionEndpoints.Map(content);
+
         Contents.AssetWithdrawalEndpoints.Map(content);
         Contents.List.Map(content);
         Contents.Get.Map(content);
@@ -103,6 +105,8 @@ public sealed class ContentRoutes : ICarterModule
         Post<Posts.Publish>(posts, segment, documented);
         Post<Posts.PublishAnyway>(posts, segment, documented);
         Post<Posts.Unpublish>(posts, segment, documented);
+        Post<Posts.AskCorrection>(posts, segment, documented);
+        Post<Posts.AnswerCorrection>(posts, segment, documented);
         Post<Posts.PublishDue>(posts, segment, documented);
         Post<Posts.Translate>(posts, segment, documented);
         Post<Posts.RemoveTranslation>(posts, segment, documented);

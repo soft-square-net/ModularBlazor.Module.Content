@@ -1,5 +1,6 @@
 using System.Globalization;
 using soft.square.net.Content.Contracts;
+using soft.square.net.WebApi.Contracts.Decisions;
 using soft.square.net.WebApi.Contracts.Messaging;
 using soft.square.net.WebApi.Contracts.WorkItems;
 using soft.square.net.WebApi.Modules.Content.Core.Common;
@@ -9,6 +10,7 @@ using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.WithdrawalAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts;
+using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Corrections;
 
 namespace soft.square.net.WebApi.Modules.Content.UseCases.Events;
 
@@ -139,6 +141,30 @@ public sealed class ContentEventPublisher(IIntegrationEvents events)
         else events.PublishWorkItemStateChanged(item, ReviewStateOf(change.PreviousState), change.UnitPath);
     }
 
+    /// <summary>
+    /// A correction asked for as a decision task (<c>content:decision:correction-{postId}</c>) of whoever may publish the
+    /// post; "My work" tells them. It closes when it is answered, or when the post is published again or taken down.
+    /// </summary>
+    public void PostCorrection(PostCorrectionChanged change)
+    {
+        var titles = CorrectionDecision.Titles(change.Title);
+        var item = new WorkItemSnapshot(
+            new WorkItemRef(ContentWorkItems.Module, DecisionTasks.WorkItemType, CorrectionDecision.IdOf(change.PostId)), titles["en"],
+            change.Status switch
+            {
+                PostCorrectionStatus.Asked => DecisionTasks.OpenState,
+                PostCorrectionStatus.Answered => DecisionTasks.AnsweredState,
+                _ => DecisionTasks.CancelledState
+            },
+            WorkItemAssignee.Approvers(ContentPermissions.Publish), null, change.UnitId is { } unit ? UnitPathRules.Id(unit) : null)
+        {
+            Titles = titles,
+            Approvers = CorrectionDecision.Approvers(change.Scopes, change.OwnerId)
+        };
+        if (change.Status == PostCorrectionStatus.Asked) events.PublishWorkItemAssigned(item, null, change.UnitPath);
+        else events.PublishWorkItemStateChanged(item, DecisionTasks.OpenState, change.UnitPath);
+    }
+
     /// <summary>A post's state as its review's work-item state: open only while in review.</summary>
     public static string ReviewStateOf(PostState state) => state switch
     {
@@ -218,6 +244,35 @@ public static class PostReviewWorkItems
             [ContentWorkItems.PostReviewStates.HandedBack] = Text("Handed back to the queue", "أُعيد إلى قائمة الانتظار")
         }
     };
+}
+
+/// <summary>The decision tasks of this module (the corrections asked for) as the manifest declares them.</summary>
+public static class CorrectionWorkItems
+{
+    private static Dictionary<string, string> Text(string en, string ar) => new() { ["en"] = en, ["ar"] = ar };
+
+    public static WorkItemTypeDefinition Definition { get; } = new(DecisionTasks.WorkItemType)
+    {
+        PagePattern = DecisionTasks.PagePattern(ContentWorkItems.Module),
+        ClosedStates = [DecisionTasks.AnsweredState, DecisionTasks.CancelledState],
+        Titles = Text("Correction request", "طلب تصحيح"),
+        StateTitles = new Dictionary<string, IReadOnlyDictionary<string, string>>
+        {
+            [DecisionTasks.OpenState] = Text("Waiting for an answer", "بانتظار الإجابة"),
+            [DecisionTasks.AnsweredState] = Text("Answered", "أُجيب"),
+            [DecisionTasks.CancelledState] = Text("Closed", "أُغلق")
+        }
+    };
+}
+
+/// <summary>A correction asked for, or no longer open, as the platform's work-item events, in the same save.</summary>
+public sealed class PostCorrectionsToOutbox(ContentEventPublisher publisher) : IDomainEventHandler<PostCorrectionChanged>
+{
+    public Task HandleAsync(PostCorrectionChanged domainEvent, CancellationToken cancellationToken)
+    {
+        publisher.PostCorrection(domainEvent);
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>A post's review as the platform's work-item events, in the same save.</summary>

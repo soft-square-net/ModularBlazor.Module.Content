@@ -48,9 +48,11 @@ public abstract partial class MigrationHarness
         await using (var context = Context(connection))
         {
             baseline = context.Database.GetMigrations().First();
-            await context.GetService<IMigrator>().MigrateAsync(baseline, Ct); // the schema the old chain left
+            await context.Database.MigrateAsync(Ct);
         }
-        await SeedAsync(connection);
+        await SeedAsync(connection); // writes today's model, so on today's schema
+        await using (var context = Context(connection))
+            await context.GetService<IMigrator>().MigrateAsync(baseline, Ct); // back to the schema the old chain left
         await SetHistoryAsync(connection, OldChain);
         SquashedMigrations.LastBeforeSquash.ShouldContain(OldChain[^1]);
 

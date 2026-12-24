@@ -2290,7 +2290,7 @@
         "tags": [
           "Content"
         ],
-        "summary": "Posts by post kind: article, news, video, reportage, and more. ?view=Mine | Queue | Review | Desk.",
+        "summary": "Posts by post kind: article, news, video, reportage, and more. ?view=Mine | Queue | Review | Desk | Corrections.",
         "operationId": "Content_ListPosts",
         "parameters": [
           {
@@ -3003,6 +3003,92 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/UnpublishRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content/posts/{id}/correction": {
+      "post": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Ask for a correction of your published post, saying what is wrong; the published version stays.",
+        "operationId": "Content_AskPostCorrection",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content/posts/{id}/correction/answer": {
+      "post": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Answer a correction asked for: accept (the post goes back to its owner) or decline with a note; the published version stays.",
+        "operationId": "Content_AnswerPostCorrection",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectionAnswer"
               }
             }
           },
@@ -4895,6 +4981,47 @@
           }
         }
       },
+      "CorrectionAnswer": {
+        "required": [
+          "version",
+          "accept"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "accept": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "CorrectionRequest": {
+        "required": [
+          "version",
+          "note"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "DiffSummary": {
         "required": [
           "changed",
@@ -6010,6 +6137,12 @@
           },
           "approveAndPublish": {
             "type": "boolean"
+          },
+          "askCorrection": {
+            "type": "boolean"
+          },
+          "answerCorrection": {
+            "type": "boolean"
           }
         }
       },
@@ -6278,6 +6411,37 @@
           }
         }
       },
+      "PostCorrectionDto": {
+        "required": [
+          "askedAt",
+          "note",
+          "declinedAt",
+          "answer"
+        ],
+        "type": "object",
+        "properties": {
+          "askedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "note": {
+            "type": "string"
+          },
+          "declinedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "answer": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "PostDetail": {
         "required": [
           "id",
@@ -6539,6 +6703,16 @@
             "type": [
               "null",
               "string"
+            ]
+          },
+          "correction": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PostCorrectionDto"
+              }
             ]
           },
           "plannedPaths": {
@@ -7088,6 +7262,16 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "correction": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PostCorrectionDto"
+              }
+            ]
           }
         }
       },
@@ -7149,6 +7333,7 @@
           "Queue",
           "Review",
           "Desk",
+          "Corrections",
           null
         ]
       },

@@ -164,6 +164,17 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
 
     public IReadOnlyList<PostEvent> History => _history;
 
+    /// <summary>When the owner asked for a correction of the live version (<see cref="AskCorrection"/>); null when nothing is asked.</summary>
+    public DateTimeOffset? CorrectionAskedAt { get; private set; }
+    /// <summary>What is wrong, in the owner's words.</summary>
+    public string? CorrectionNote { get; private set; }
+    /// <summary>When the desk declined it. The request and the answer stay until it is asked again, published or sent back.</summary>
+    public DateTimeOffset? CorrectionDeclinedAt { get; private set; }
+    /// <summary>Why it was declined.</summary>
+    public string? CorrectionAnswer { get; private set; }
+    /// <summary>Whether a correction is asked for and not answered yet.</summary>
+    public bool HasOpenCorrection => CorrectionAskedAt is not null && CorrectionDeclinedAt is null;
+
     /// <summary>
     /// Counts its revisions (<see cref="PostRevision"/>): a working one each time its title, root values or the arrangement
     /// of its contents change, and one per publication. 0 for a post stored before revisions were kept, until it changes.
@@ -855,7 +866,88 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
             AcceptedShiftId = null;
             ReviewerAwaySince = null;
             ClearSchedule();
+            ClearCorrection();
         }, reason);
+    }
+
+    /// <summary>Whether <paramref name="actor"/> may ask for a correction now: the owner, of a published post nobody is changing.</summary>
+    public bool CanAskCorrection(string actor) => actor == OwnerId && State == PostState.Published && !HasOpenCorrection;
+
+    /// <summary>Whether <see cref="AcceptCorrection"/> can happen: one is asked for, and the post is published or could be returned.</summary>
+    public bool CanAcceptCorrection => HasOpenCorrection && (State == PostState.Published || CanBeReturned);
+
+    /// <summary>
+    /// The owner, who cannot edit a published post, asks the desk for a correction. Nothing else changes: the post stays
+    /// published, and readers keep what they have, until the desk answers.
+    /// </summary>
+    public void AskCorrection(string actor, string note, DateTimeOffset now)
+    {
+        if (actor != OwnerId) throw new DomainException(Texts.T("Only the owner asks for a correction."));
+        if (HasOpenCorrection) throw new DomainException(Texts.T("A correction is asked for already; it waits for the desk."));
+        if (State != PostState.Published) throw new DomainException(Texts.T("A correction is asked for on a published Post only."));
+        var text = CorrectionText(note, Texts.T("Say what is wrong."));
+        Change(actor, "correction asked for", now, () =>
+        {
+            CorrectionAskedAt = now;
+            CorrectionNote = text;
+            CorrectionDeclinedAt = null;
+            CorrectionAnswer = null;
+            _feed.Add((FeedEventTypes.PostChanged, null, "correction asked for"));
+        }, text);
+    }
+
+    /// <summary>
+    /// The desk gives the post back to its owner to correct (<see cref="PostState.Returned"/>). The live version stays with
+    /// the readers until the corrected one is published, after the usual review.
+    /// </summary>
+    /// <param name="note">What the desk adds; without one the history repeats what the owner asked for.</param>
+    public void AcceptCorrection(string actor, string? note, DateTimeOffset now)
+    {
+        RequireOpenCorrection();
+        if (!CanAcceptCorrection) throw new DomainException(Texts.T("Cannot {0} a Post that is {1}.", "return", State));
+        var text = string.IsNullOrWhiteSpace(note) ? CorrectionNote : CorrectionText(note, "");
+        Change(actor, "returned for correction", now, () =>
+        {
+            State = PostState.Returned;
+            AssigneeId = null;
+            AcceptedShiftId = null;
+            ReviewerAwaySince = null;
+            ClearSchedule();
+            ClearCorrection();
+        }, text);
+    }
+
+    /// <summary>The desk leaves the post as it is and says why; the owner may ask again.</summary>
+    public void DeclineCorrection(string actor, string reason, DateTimeOffset now)
+    {
+        RequireOpenCorrection();
+        var text = CorrectionText(reason, Texts.T("Say why the correction is declined."));
+        Change(actor, "correction declined", now, () =>
+        {
+            CorrectionDeclinedAt = now;
+            CorrectionAnswer = text;
+            _feed.Add((FeedEventTypes.PostChanged, null, "correction declined"));
+        }, text);
+    }
+
+    private void RequireOpenCorrection()
+    {
+        if (!HasOpenCorrection) throw new DomainException(Texts.T("No correction is asked for on this Post."));
+    }
+
+    private static string CorrectionText(string? text, string missing)
+    {
+        if (string.IsNullOrWhiteSpace(text)) throw new DomainException(missing);
+        var trimmed = text.Trim();
+        return trimmed.Length <= MaxNote ? trimmed : throw new DomainException(Texts.T("A note is at most {0} characters.", MaxNote));
+    }
+
+    private void ClearCorrection()
+    {
+        CorrectionAskedAt = null;
+        CorrectionNote = null;
+        CorrectionDeclinedAt = null;
+        CorrectionAnswer = null;
     }
 
     /// <summary>Handover: unfinished review work goes back to the queue for the next shift.</summary>
@@ -1122,6 +1214,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
                 ApprovedVersion = null;
             }
             else _feed.Add((FeedEventTypes.PostChanged, null, action));
+            ClearCorrection(); // nothing is live to correct
             foreach (var address in _addresses) address.Retire(now);
             PublishedAt = null;
             PublishedBy = null;
@@ -1224,6 +1317,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         PublishedUrlPrefix = urlPrefix;
         PublishedUrlPattern = urlPattern;
         State = PostState.Published;
+        ClearCorrection(); // what was asked for is answered by the new version
         PublishedAt = now;
         PublishedBy = publisher;
         PublishedTitle = Title;
@@ -1361,6 +1455,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     {
         var before = State;
         var reviewerBefore = State == PostState.InReview ? AssigneeId : null;
+        var correctionBefore = HasOpenCorrection;
         // A post kept before revisions existed gets its state before this first change as its first revision.
         (string Title, string DocumentJson, string? Contents, PostState State, DateTimeOffset At) baseline =
             Revision == 0 && RevisionKey is null && Id != 0 ? (Title, DocumentJson, ContentsSnapshot(), State, UpdatedAt) : default;
@@ -1384,6 +1479,10 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         if (Id != 0 && _live is { } live) Raise(live with { Version = Version });
         _live = null;
         if (Id != 0) RaiseReview(before, reviewerBefore);
+        if (Id != 0 && HasOpenCorrection != correctionBefore)
+            Raise(new PostCorrectionChanged(HasOpenCorrection ? PostCorrectionStatus.Asked
+                : CorrectionDeclinedAt is not null || State == PostState.Returned ? PostCorrectionStatus.Answered : PostCorrectionStatus.Closed,
+                Id, Title, OwnerId, Scopes, UnitId, UnitPath));
     }
 
     /// <summary>

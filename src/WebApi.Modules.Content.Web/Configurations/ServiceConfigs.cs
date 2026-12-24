@@ -68,6 +68,7 @@ public static partial class ServiceConfigs
         services.AddScoped<IDomainEventHandler<ContentWorkItemChanged>, WorkItemsToOutbox>(); // content.work-item-*.v1
         services.AddScoped<IDomainEventHandler<ContentWorkItemRemoved>, WorkItemRemovalsToOutbox>(); // ... and the removal
         services.AddScoped<IDomainEventHandler<PostReviewChanged>, PostReviewsToOutbox>(); // content:post-review:{id}
+        services.AddScoped<IDomainEventHandler<PostCorrectionChanged>, PostCorrectionsToOutbox>(); // content:decision:correction-{id}
         services.AddScoped<IDomainEventHandler<PostLiveChanged>, LiveVersionToOutbox>(); // content.post-published/updated/unpublished
         services.AddScoped<IDomainEventHandler<PostLiveChanged>, soft.square.net.WebApi.Modules.Content.UseCases.Posts.Lists.PostListingWriter>(); // the public lists
         services.AddScoped<IDomainEventHandler<PostLiveChanged>, soft.square.net.WebApi.Modules.Content.UseCases.Contents.PostAssetHolds>(); // Storage's holds of the live files (MD2)

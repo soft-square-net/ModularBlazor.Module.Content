@@ -4,6 +4,8 @@ using soft.square.net.WebApi.Modules.Content.Core.CategoryAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate.Specifications;
 using soft.square.net.WebApi.Modules.Content.Core.PressAggregate;
+using soft.square.net.WebApi.Modules.Content.UseCases.Posts;
+using soft.square.net.WebApi.Modules.Content.UseCases.Posts.List;
 
 namespace soft.square.net.WebApi.Modules.Content.IntegrationTests.Data;
 
@@ -89,5 +91,37 @@ public sealed class EfRepositoryPosts : IDisposable
         var published = await posts.FirstOrDefaultAsync(new PublishedPostByPublicIdSpec(saved.PublicId), Ct);
         published.ShouldNotBeNull();
         published.PublishedTitle.ShouldBe("A title");
+    }
+
+    [Fact]
+    public async Task ListsTheOpenCorrectionsWithWhatWasAskedFor()
+    {
+        var saved = await SeedPostAsync();
+        await using (var context = _database.For("acme"))
+        {
+            var repository = new EfRepository<Post>(context);
+            var post = (await repository.FirstOrDefaultAsync(new PostByIdSpec(saved.Id), Ct))!;
+            post.Accept("manager", "shift-1", Now);
+            post.Assign("manager", "reviewer", Now);
+            post.Approve("reviewer", Now);
+            post.Publish("desk", Now);
+            await repository.UpdateAsync(post, Ct);
+            (await ListAsync(context)).ShouldBeEmpty();
+            post.AskCorrection("owner-1", "The date is wrong", Now.AddHours(1));
+            await repository.UpdateAsync(post, Ct);
+        }
+
+        await using (var context = _database.For("acme"))
+        {
+            var listed = (await ListAsync(context)).ShouldHaveSingleItem();
+            listed.State.ShouldBe(PostState.Published);
+            listed.Correction.ShouldNotBeNull().Note.ShouldBe("The date is wrong");
+            listed.Correction!.AskedAt.ShouldBe(Now.AddHours(1));
+            listed.Correction.DeclinedAt.ShouldBeNull();
+            (await new EfRepository<Post>(context).ListAsync(new PostListSpec(a => a.CorrectionAskedAt == null, _ => true), Ct)).ShouldBeEmpty();
+        }
+
+        Task<List<PostSummary>> ListAsync(Content.Infrastructure.Data.ContentDbContext context) =>
+            new EfRepository<Post>(context).ListAsync(new PostListSpec(a => a.CorrectionAskedAt != null && a.CorrectionDeclinedAt == null, _ => true), Ct);
     }
 }

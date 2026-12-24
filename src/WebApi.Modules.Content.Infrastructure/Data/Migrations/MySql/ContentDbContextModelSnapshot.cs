@@ -611,6 +611,20 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                     b.Property<bool>("ContentsSplit")
                         .HasColumnType("tinyint(1)");
 
+                    b.Property<string>("CorrectionAnswer")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<DateTime?>("CorrectionAskedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("CorrectionDeclinedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("CorrectionNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 

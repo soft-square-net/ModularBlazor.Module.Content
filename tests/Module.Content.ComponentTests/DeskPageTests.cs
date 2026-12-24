@@ -236,4 +236,44 @@ public sealed class DeskPageTests : ContentPageHost
         GroupText(desk, "waiting")!.ShouldContain("ينتظر أن ينشره الديسك");
         desk.Find(".ct-desk-new").TextContent.ShouldBe("منشور جديد");
     }
+
+    [Fact]
+    public void An_editor_sees_the_corrections_asked_for_and_the_writer_what_became_of_theirs()
+    {
+        PostSummary Asked(int id, string owner, string? answer = null, int daysAgo = 0)
+        {
+            var post = Summary(id, PostState.Published, daysAgo: daysAgo);
+            post.OwnerId = owner;
+            post.Correction = new PostCorrectionDto { AskedAt = DateTimeOffset.Now, Note = $"Note {id}", Answer = answer, DeclinedAt = answer is null ? null : DateTimeOffset.Now };
+            return post;
+        }
+        Views(new()
+        {
+            ["Mine"] = [Asked(1, "u-me", daysAgo: 20), Asked(2, "u-me", "It is right")],
+            ["Corrections"] = [Asked(1, "u-me", daysAgo: 20), Asked(3, "u-owner")],
+        });
+        Work(new { item = new { moduleId = "content", type = "decision", id = "correction-3" }, title = "Correction", state = "open", page = "my-work/decisions/content/correction-3" });
+
+        var desk = Render<Desk>();
+
+        desk.WaitForAssertion(() => GroupText(desk, "corrections").ShouldNotBeNull().ShouldContain("Written by Mona Owner"));
+        var corrections = GroupText(desk, "corrections")!;
+        corrections.ShouldContain("Note 3");
+        corrections.ShouldNotContain("Post 1"); // their own waits for someone else
+        var done = GroupText(desk, "done").ShouldNotBeNull();
+        done.ShouldContain("Post 1"); // old, but waiting
+        done.ShouldContain("It waits for an editor");
+        done.ShouldContain("The correction was declined: It is right");
+    }
+
+    [Fact]
+    public void A_post_sent_back_for_its_correction_says_what_to_correct()
+    {
+        Posts(Summary(PostId, PostState.Returned));
+        ServePost(Post(p => p.History = [new PostEventDto { Action = "returned for correction", Detail = "Fix the date", At = DateTimeOffset.Now }]));
+
+        var desk = Render<Desk>();
+
+        desk.WaitForAssertion(() => GroupText(desk, "returned").ShouldNotBeNull().ShouldContain("Asked for: Fix the date"));
+    }
 }
