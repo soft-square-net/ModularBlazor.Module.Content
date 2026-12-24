@@ -169,4 +169,53 @@ public sealed class PostPageTests : ContentPageHost
         page.WaitForAssertion(() => page.Find("p[role=alert]").TextContent.ShouldBe("404: not found, or not visible to you."));
         page.FindAll("#ct-edit-title").ShouldBeEmpty();
     }
+
+    private static PostCorrectionDto Waiting => new() { AskedAt = DateTimeOffset.Now, Note = "The date is wrong" };
+
+    [Fact]
+    public void The_writer_of_a_published_post_asks_for_a_correction()
+    {
+        ServePost(Post(p => { p.State = PostState.Published; p.Actions = new PostActions { AskCorrection = true }; }));
+        Api.Answer(HttpMethod.Post, $"api/content/posts/{PostId}/correction", _ => FakeContentApi.Ok(Post(p =>
+        {
+            p.State = PostState.Published; p.Version = 4; p.Actions = new PostActions(); p.Correction = Waiting;
+        })));
+        var page = Open();
+        var form = page.Find("form.ct-ask-correction");
+        form.QuerySelector("button")!.HasAttribute("disabled").ShouldBeTrue(); // nothing said yet
+
+        page.Find("#ct-correction").Input(" The date is wrong ");
+        page.Find("form.ct-ask-correction").Submit();
+
+        page.WaitForAssertion(() => page.Find("[data-correction=open]").TextContent.ShouldContain("It waits for an editor"));
+        page.FindAll("form.ct-ask-correction").ShouldBeEmpty();
+        using var sent = JsonDocument.Parse(Api.BodiesOf(HttpMethod.Post, $"api/content/posts/{PostId}/correction").Single()!);
+        sent.RootElement.GetProperty("version").GetInt32().ShouldBe(3);
+        sent.RootElement.GetProperty("note").GetString().ShouldBe("The date is wrong");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_editor_sends_it_back_or_declines_with_a_reason(bool accept)
+    {
+        ServePost(Post(p => { p.State = PostState.Published; p.Actions = new PostActions { AnswerCorrection = true }; p.Correction = Waiting; }));
+        Api.Answer(HttpMethod.Post, $"api/content/posts/{PostId}/correction/answer", _ => FakeContentApi.Ok(Post(p =>
+        {
+            p.Version = 4; p.Actions = new PostActions(); p.State = accept ? PostState.Returned : PostState.Published;
+            if (!accept) p.Correction = new PostCorrectionDto { AskedAt = DateTimeOffset.Now, Note = "The date is wrong", DeclinedAt = DateTimeOffset.Now, Answer = "It is right" };
+        })));
+        var page = Open();
+        AngleSharp.Dom.IElement Button(string text) => page.FindAll("[data-correction] button").Single(b => b.TextContent == text);
+        page.Find("[data-correction=open]").TextContent.ShouldContain("The date is wrong");
+        Button("Decline").HasAttribute("disabled").ShouldBeTrue(); // a reason first
+
+        if (!accept) page.Find("#ct-correction-answer").Input("It is right");
+        Button(accept ? "Send it back to be corrected" : "Decline").Click();
+
+        if (accept) page.WaitForAssertion(() => page.FindAll("[data-correction]").ShouldBeEmpty());
+        else page.WaitForAssertion(() => page.Find("[data-correction=declined]").TextContent.ShouldContain("The answer: It is right"));
+        using var sent = JsonDocument.Parse(Api.BodiesOf(HttpMethod.Post, $"api/content/posts/{PostId}/correction/answer").Single()!);
+        sent.RootElement.GetProperty("accept").GetBoolean().ShouldBe(accept);
+    }
 }

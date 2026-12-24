@@ -171,7 +171,9 @@ public class ValidationAndEvents
     public void TheWorkItemTypeIsDeclaredWithTheItemsPage()
     {
         var types = new soft.square.net.WebApi.Modules.Content.Web.ContentModule().Manifest.WorkItemTypes;
-        types.Select(t => t.Type).ShouldBe([ContentWorkItems.Content, ContentWorkItems.AssetWithdrawn, ContentWorkItems.PostReview]);
+        types.Select(t => t.Type).ShouldBe([ContentWorkItems.Content, ContentWorkItems.AssetWithdrawn, ContentWorkItems.PostReview,
+            soft.square.net.WebApi.Contracts.Decisions.DecisionTasks.WorkItemType]);
+        types[3].PageOf("correction-7").ShouldBe("my-work/decisions/content/correction-7");
         types[1].PageOf("abc").ShouldBe("contents/asset-withdrawals/abc");
         types[2].PageOf("12").ShouldBe("contents/posts/12");
         types[2].ClosedStates.ShouldBe(ContentWorkItems.PostReviewStates.Closed);

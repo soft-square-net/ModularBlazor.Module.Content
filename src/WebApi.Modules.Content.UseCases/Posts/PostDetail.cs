@@ -47,6 +47,9 @@ public sealed record PostDetail(int Id, string PostKind, string PressId, string 
     /// </summary>
     public string? UrlPattern { get; init; }
 
+    /// <summary>The correction the owner asked for on the published post, waiting or declined; null when none is.</summary>
+    public PostCorrectionDto? Correction { get; init; }
+
     /// <summary>
     /// The paths the post would have if it were published now as it is, by <see cref="UrlPrefix"/> and
     /// <see cref="UrlPattern"/>: culture → path, or <c>und</c> → the one path of every language (a pattern that ends with
@@ -83,6 +86,12 @@ public sealed record PostActions(bool Accept, bool Assign, bool Return, bool Sav
 
     /// <summary><see cref="ApproveInOne"/>, and the caller may then publish what they approved.</summary>
     public bool ApproveAndPublish { get; init; }
+
+    /// <summary>The caller wrote the published post, may not edit it now, and may ask the desk for a correction.</summary>
+    public bool AskCorrection { get; init; }
+
+    /// <summary>A correction is asked for, and the caller (who may publish the post) may answer it.</summary>
+    public bool AnswerCorrection { get; init; }
 }
 
 /// <summary>One entry of <see cref="PostDetail.History"/>.</summary>

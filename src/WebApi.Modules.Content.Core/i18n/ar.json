@@ -294,5 +294,12 @@
   "No author has this id.": "لا يوجد كاتب بهذا المعرّف.",
   "Another author has the address '{0}'.": "كاتب آخر يستخدم العنوان «{0}».",
   "This member has an author record already.": "لهذا العضو سجل كاتب بالفعل.",
-  "No author has this address.": "لا يوجد كاتب بهذا العنوان."
+  "No author has this address.": "لا يوجد كاتب بهذا العنوان.",
+  "Only the owner asks for a correction.": "صاحب المنشور وحده يطلب تصحيحه.",
+  "A correction is asked for already; it waits for the desk.": "طُلب تصحيح من قبل، وهو ينتظر رد الديسك.",
+  "A correction is asked for on a published Post only.": "يُطلب التصحيح لمنشور منشور فقط.",
+  "Say what is wrong.": "اكتب ما الخطأ.",
+  "Say why the correction is declined.": "اكتب سبب رفض التصحيح.",
+  "No correction is asked for on this Post.": "لا يوجد طلب تصحيح لهذا المنشور.",
+  "answer a correction in this category now": "الرد على طلب تصحيح في هذا التصنيف الآن"
 }

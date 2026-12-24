@@ -192,6 +192,18 @@ a user who may take every step from there. The page takes the same steps as befo
 approve, publish), so each is checked and kept in the history, and one that is refused leaves the post where the step
 before it put it. A post in another reviewer's hands is not offered.
 
+**A mistake in a published post.** Its writer cannot edit it any more, so the post page lets them **Ask for a
+correction** and say what is wrong (`POST /posts/{id}/correction { version, note }`, the owner only). Whoever may publish
+the post (`content.publish` on its scopes) answers on the post page, or in the platform's decision dialog
+(`POST /posts/{id}/correction/answer { version, accept, note? }`):
+
+- **Send it back to be corrected**: the post goes to its writer as `Returned`, then through the usual review.
+- **Decline**, with a reason (500 characters at most). The post stays as it is, and the writer may ask again.
+
+Readers keep the published version all the while, until the corrected one is published. The writer sees the request and
+its answer on My desk; the desk has the group **Corrections asked for** (`GET /posts?view=Corrections`). Publishing the
+post again, sending it back or taking it down closes the request. A post whose workflow is running has no such request.
+
 A kind goes by the name the tenant gave it on the **Content types** page in the user's language, else by its field's title.
 
 A new post also starts with what the module knows: a kind with an `author` value gets the display name of the person who
@@ -649,6 +661,11 @@ them; once the run is over the post is operated by hand again. Each press (and s
   workload (which the workflow uses to pick the least-loaded reviewer) count a review only while it is open. A later
   review of the same post is the same item, assigned again. Posts already in review when this version is installed send
   nothing until their review changes.
+- **A correction asked for is a decision task** of the platform: `content:decision:correction-{postId}`, put to everyone
+  who holds `content.publish` in the post's scopes, but the writer. "My work" lists it and tells them as it is asked; the
+  host's dialog reads and answers it at `/decisions/{id}` (404 for who may not answer). It ends `answered`, or
+  `cancelled` when the post is published again or taken down first. By the platform's rule a tenant-wide grant is not
+  told; such a user still sees it on My desk.
 
 **DynamicFields checks first.**
 
@@ -684,8 +701,8 @@ outbox in the save that makes the change, and sent once it commits.
 | `content.post-updated.v1` | the live version changed: `change` = `republished`, `translations` or `filing` (categories or unit) | `post:{id}` | `PostPublication` |
 | `content.post-unpublished.v1` | the live version was taken down | `post:{id}` | `PostUnpublished`: `postId, publicId, version, reason (unpublished/takedown/deleted), postKind, pressId, primaryCategoryId, categories, unitId, unitPath, publicPath, permalink, addresses, languages, ownerId, writerIds, at, by` |
 | `content.validation-failed.v1` | DynamicFields refused a step | `post:{id}` or `content:{id}` | `ContentValidationFailed`: `check (node/post), action, contentId, postId, version, problems, by, at` |
-| `content.work-item-assigned.v1` | a content got an assignee; a post's review got a reviewer | `content:content:{id}`, `content:post-review:{postId}` | the platform's `WorkItemAssigned` |
-| `content.work-item-state-changed.v1` | a content moved to another stage; a post left review | `content:content:{id}`, `content:post-review:{postId}` | the platform's `WorkItemStateChanged` |
+| `content.work-item-assigned.v1` | a content got an assignee; a post's review got a reviewer; a correction was asked for | `content:content:{id}`, `content:post-review:{postId}`, `content:decision:correction-{postId}` | the platform's `WorkItemAssigned` |
+| `content.work-item-state-changed.v1` | a content moved to another stage; a post left review; a correction was answered or closed | `content:content:{id}`, `content:post-review:{postId}`, `content:decision:correction-{postId}` | the platform's `WorkItemStateChanged` |
 | `content.work-item-removed.v1` | a content was archived or deleted | `content:content:{id}` | the platform's `WorkItemRemoved` |
 | one per feed type, below | every feed row (`GET /events`) | `post:{id}`, else `content:{id}` | `ContentFeedEvent`: `feedType, postId, contentId, version, revision, stage, postState, by, at, detail` |
 

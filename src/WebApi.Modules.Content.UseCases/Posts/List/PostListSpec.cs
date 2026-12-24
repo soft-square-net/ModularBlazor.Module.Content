@@ -13,6 +13,10 @@ public sealed class PostListSpec : Specification<Post, PostSummary>
         Query.OrderByDescending(a => a.UpdatedAt).Take(200).AsNoTracking();
         Query.Select(a => new PostSummary(a.Id, a.PostKind, a.PressId, a.PrimaryCategoryId, a.Title, a.OwnerId, a.State, a.Version,
             a.AcceptedAt, a.AcceptedShiftId, a.AssigneeId,
-            a.SubmittedAt, a.ScheduledFor, a.TransferredFromShift, a.UpdatedAt, a.UnitId));
+            a.SubmittedAt, a.ScheduledFor, a.TransferredFromShift, a.UpdatedAt, a.UnitId)
+        {
+            Correction = a.CorrectionAskedAt == null ? null
+                : new PostCorrectionDto(a.CorrectionAskedAt.Value, a.CorrectionNote ?? "", a.CorrectionDeclinedAt, a.CorrectionAnswer)
+        });
     }
 }

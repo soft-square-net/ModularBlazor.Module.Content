@@ -71,7 +71,9 @@ public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<Co
                 Post.KeysOf([post.PrimaryCategoryId], [post.PrimaryTermId]).Select(AccessScope.Category).Prepend(AccessScope.Press(post.PressId)).ToArray(), ct),
             Unpublish: post.CanBeUnpublished && await access.HasAsync(ContentPermissions.Publish, post.Scopes, ct))
         {
-            PublishOverride = publish && await access.HasAsync(ContentPermissions.PublishOverride, post.Scopes, ct)
+            PublishOverride = publish && await access.HasAsync(ContentPermissions.PublishOverride, post.Scopes, ct),
+            AskCorrection = !edit && post.CanAskCorrection(access.Me),
+            AnswerCorrection = post.HasOpenCorrection && await access.HasAsync(ContentPermissions.Publish, post.Scopes, ct)
         };
         // A post of a run moves only through the run; taking it down stays.
         var ofRun = await workflow.OwnsAsync(post, ct);
@@ -81,7 +83,7 @@ public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<Co
             ? actions with
             {
                 Accept = false, Assign = false, Return = false, Submit = false, Approve = false, Publish = false, Schedule = false,
-                Unschedule = false, PublishOverride = false
+                Unschedule = false, PublishOverride = false, AskCorrection = false, AnswerCorrection = false
             }
             : actions;
     }
@@ -158,6 +160,7 @@ public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<Co
         a.Slugs.OrderBy(s => s.Culture).ToDictionary(s => s.Culture, s => s.Slug),
         urlPrefix, a.CanonicalPath(), a.Categories, a.UnitId, a.UnitPath, actions, a.RunId)
     {
-        HeldTranslations = a.HeldTranslations
+        HeldTranslations = a.HeldTranslations,
+        Correction = a.CorrectionAskedAt is { } asked ? new PostCorrectionDto(asked, a.CorrectionNote ?? "", a.CorrectionDeclinedAt, a.CorrectionAnswer) : null
     };
 }

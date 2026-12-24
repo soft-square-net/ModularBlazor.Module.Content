@@ -10,7 +10,7 @@ public sealed class List : IPostEndpoint
 
     public static RouteHandlerBuilder Map(IEndpointRouteBuilder posts, string resourceSegment) =>
         posts.MapGet("/", HandleAsync)
-            .WithSummary("Posts by post kind: article, news, video, reportage, and more. ?view=Mine | Queue | Review | Desk.");
+            .WithSummary("Posts by post kind: article, news, video, reportage, and more. ?view=Mine | Queue | Review | Desk | Corrections.");
 
     private static async Task<Results<Ok<IReadOnlyList<PostSummary>>, ProblemHttpResult>> HandleAsync(PostView? view, ISender sender, CancellationToken ct) =>
         (await sender.Send(new ListPostsQuery(view ?? PostView.Mine), ct)).ToOkResult();

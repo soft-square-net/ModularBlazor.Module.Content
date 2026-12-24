@@ -20,6 +20,12 @@ public sealed class ListPostsHandler(IReadRepository<Post> reader, PostAccess ac
                 return scope is null ? [] : await reader.ListAsync(new PostListSpec(
                     a => a.State == PostState.Submitted || a.State == PostState.Accepted, scope), ct);
             }
+            case PostView.Corrections:
+            {
+                var scope = await access.ScopeFilterAsync([ContentPermissions.Publish], ct);
+                return scope is null ? [] : await reader.ListAsync(new PostListSpec(
+                    a => a.CorrectionAskedAt != null && a.CorrectionDeclinedAt == null, scope), ct);
+            }
             default:
             {
                 var scope = await access.ScopeFilterAsync([ContentPermissions.Publish], ct);

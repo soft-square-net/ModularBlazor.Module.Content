@@ -40,6 +40,8 @@ public sealed class PostConfiguration : IEntityTypeConfiguration<Post>
         post.Property(a => a.Version).IsConcurrencyToken();
         foreach (var user in new[] { nameof(Post.AcceptedBy), nameof(Post.AssigneeId), nameof(Post.ReviewerId), nameof(Post.ScheduledBy), nameof(Post.PublishedBy) })
             post.Property(user).HasMaxLength(DataSchemaConstants.UserIdLength);
+        post.Property(a => a.CorrectionNote).HasMaxLength(Post.MaxNote);
+        post.Property(a => a.CorrectionAnswer).HasMaxLength(Post.MaxNote);
         post.Property(a => a.TransferredFromShift).HasMaxLength(DataSchemaConstants.SlugLength);
         post.Ignore(a => a.Scopes);
         post.Ignore(a => a.IsWorkflowManaged);
