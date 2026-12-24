@@ -186,7 +186,7 @@ only. The new post opens in the Content Designer's Writer workspace when that mo
 page of the people who have it, name it in the host's `Shell:HomePage`.
 
 A new post also starts with what the module knows: a kind with an `author` value gets the display name of the person who
-made it, and `datePublished` gets the time it was made. While nobody changed that time, the first publication replaces it.
+made it, and `datePublished` gets the time it was made, in the time zone of the server (set `TZ` in a container: pages show the clock time as written). While nobody changed that time, the first publication replaces it.
 
 ## Post kinds and URLs
 

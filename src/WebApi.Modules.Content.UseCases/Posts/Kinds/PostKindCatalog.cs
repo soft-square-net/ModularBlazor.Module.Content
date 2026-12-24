@@ -126,7 +126,7 @@ public sealed class PostKindRules(IPostKindCatalog catalog, IContentStore store,
             if (ownerId is null) return root;
             var known = await catalog.DefaultsAsync(kind.Key, kind.Version, ct);
             return root.WithDefaults(known.Author ? await NameOfAsync(ownerId, ct) : null, known.AuthorMultiple,
-                known.DatePublished ? clock.GetUtcNow() : null);
+                known.DatePublished ? clock.GetLocalNow() : null);
         }
         catch (PostKindCatalogUnavailableException e)
         {

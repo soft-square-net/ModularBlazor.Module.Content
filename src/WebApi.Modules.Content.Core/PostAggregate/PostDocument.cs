@@ -81,7 +81,7 @@ public sealed record PostDocument(
     /// <summary>
     /// The document as first published at <paramref name="published"/>: a publish date still the one Content filled in when
     /// the post was made (<paramref name="created"/>, to the minute, as an editor of the values may drop the seconds) becomes
-    /// the real one. Any other date is the writer's own and stays.
+    /// the real one, at the same offset. Any other date is the writer's own and stays.
     /// </summary>
     public PostDocument WithPublishDate(DateTimeOffset created, DateTimeOffset published)
     {
@@ -89,11 +89,13 @@ public sealed record PostDocument(
             || !DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var held)
             || (held - created).Duration() >= TimeSpan.FromMinutes(1)) return this;
         var root = JsonNode.Parse(Content.GetRawText())!.AsObject();
-        root[DatePublishedKey] = DateText(published);
+        root[DatePublishedKey] = DateText(published.ToOffset(held.Offset));
         return this with { Content = JsonSerializer.SerializeToElement(root) };
     }
 
-    private static string DateText(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+    /// <summary>With its offset: a page shows readers the clock time a date is written with.</summary>
+    private static string DateText(DateTimeOffset at) =>
+        at.ToString(at.Offset == TimeSpan.Zero ? "yyyy-MM-dd'T'HH:mm:ss'Z'" : "yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture);
 
     /// <summary>Whether the document holds a body at its top: its text is in the body, not in a plain body beside it.</summary>
     public bool HasBody => (Children ?? []).Any(c => BodyTree.IsBody(c.SchemaId));

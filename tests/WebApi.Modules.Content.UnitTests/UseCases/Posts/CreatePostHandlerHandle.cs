@@ -92,6 +92,15 @@ public class CreatePostHandlerHandle
     }
 
     [Fact]
+    public async Task WritesThePublishDateInTheServersTimeZone()
+    {
+        _fixture.Clock.Zone = TimeZoneInfo.CreateCustomTimeZone("test", TimeSpan.FromHours(2), "test", "test");
+        _fixture.KindCatalog.Defaults[PostKinds.Article] = new(Author: false, AuthorMultiple: false, DatePublished: true);
+
+        (await CreatedDocumentAsync()).RootText("datePublished").ShouldBe("2026-11-20T11:00:00+02:00");
+    }
+
+    [Fact]
     public async Task LeavesTheBylineToFillInWhenTheOwnerHasNoName()
     {
         _fixture.KindCatalog.Defaults[PostKinds.Article] = new(Author: true, AuthorMultiple: false, DatePublished: false);

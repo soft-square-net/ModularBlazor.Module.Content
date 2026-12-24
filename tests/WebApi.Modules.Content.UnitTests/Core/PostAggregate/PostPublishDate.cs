@@ -30,16 +30,16 @@ public class PostPublishDate
             ? date.GetString() : null;
 
     [Theory]
-    [InlineData("2026-12-01T09:30:42Z")] // as Content wrote it
-    [InlineData("2026-12-01T09:30:00Z")] // saved again by an editor that keeps minutes
-    [InlineData("2026-12-01T11:30:42+02:00")]
-    public void TheDateContentFilledInBecomesThePublicationsDate(string filledIn)
+    [InlineData("2026-12-01T09:30:42Z", "2026-12-03T09:30:42Z")] // as Content wrote it
+    [InlineData("2026-12-01T09:30:00Z", "2026-12-03T09:30:42Z")] // saved again by an editor that keeps minutes
+    [InlineData("2026-12-01T11:30:42+02:00", "2026-12-03T11:30:42+02:00")] // at the server's or the writer's offset, which stays
+    public void TheDateContentFilledInBecomesThePublicationsDate(string filledIn, string expected)
     {
         var post = Approved(Document(filledIn));
 
         post.Publish(PostBuilder.Reviewer, Created.AddDays(2));
 
-        PublishedDate(post).ShouldBe("2026-12-03T09:30:42Z");
+        PublishedDate(post).ShouldBe(expected);
     }
 
     [Theory]
