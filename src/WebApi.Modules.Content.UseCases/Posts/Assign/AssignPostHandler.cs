@@ -13,7 +13,7 @@ public sealed class AssignPostHandler(PostChanges changes, PostAccess access, As
             if (!manual.IsSuccess) return manual;
             if (string.IsNullOrWhiteSpace(command.AssigneeId)) return Result.Invalid(new ValidationError(nameof(command.AssigneeId), Texts.T("Name a reviewer.")));
             if (!await access.UserHasAsync(command.AssigneeId, ContentPermissions.Review, post.Scopes, ct))
-                return Result.Conflict(Texts.T("'{0}' does not hold the review right for this post now (is their shift running?).", command.AssigneeId));
+                return await shifts.NotAReviewerAsync(command.AssigneeId, ct);
             post.Assign(access.Me, command.AssigneeId, access.Now,
                 await shifts.OfReviewAsync(command.AssigneeId, post.Scopes, post.AcceptedShiftId, ct));
             return Result.Success();

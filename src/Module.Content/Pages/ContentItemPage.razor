@@ -110,8 +110,14 @@
             <UserField Label="@L["Assign to"]" Required @bind-Value="_assigneeId" UnitId="@_item.UnitId?.ToString("D")"
                        PickerTitle="@L["Assign to"]" />
           </div>
+          <div class="mud-input-control ct-inline">
+            <label class="mud-input-label" for="ct-due">@L["Due (optional)"]</label>
+            <div class="mud-input-wrapper"><input id="ct-due" type="datetime-local" class="mud-input-slot" @bind="_due" /></div>
+          </div>
           <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="AssignAsync"
-                  disabled="@(Busy || string.IsNullOrWhiteSpace(_assigneeId) || _assigneeId == _item.AssigneeId)">@L["Assign"]</button>
+                  disabled="@(Busy || string.IsNullOrWhiteSpace(_assigneeId) || (_assigneeId == _item.AssigneeId && !DueChanged))">
+            @(_assigneeId is { Length: > 0 } && _assigneeId == _item.AssigneeId ? L["Save the deadline"] : L["Assign"])
+          </button>
         </div>
       }
     </section>
@@ -245,6 +251,7 @@
   {
     // What the user typed stays, unless the assignee itself changed.
     if (_item is null || _item.AssigneeId != item.AssigneeId) _assigneeId = item.AssigneeId;
+    if (_item is null || _item.DueAt != item.DueAt) _due = Local(item.DueAt);
     _item = item;
   }
 
@@ -367,12 +374,37 @@
         && note is not null) _note = null;
   }
 
-  private Task AssignAsync() => StepAsync((c, v) => c.AssignContentAsync(Id, new ContentAssignment
+  private DateTime? _due;
+
+  /// <summary>The deadline to the minute, in local time, as the field shows it.</summary>
+  private static DateTime? Local(DateTimeOffset? at) =>
+    at?.LocalDateTime is { } t ? new DateTime(t.Year, t.Month, t.Day, t.Hour, t.Minute, 0) : null;
+
+  private bool DueChanged => _item is not null && _due != Local(_item.DueAt);
+
+  private DateTimeOffset? Due => _due is { } at ? new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Local)) : null;
+
+  /// <summary>
+  /// Gives the task to the person chosen, with its deadline; for the person who has it, changes only the deadline. An
+  /// assignment without a deadline keeps the one there is, so removing it is a step of its own, taken first.
+  /// </summary>
+  private async Task AssignAsync()
   {
-    Version = v,
-    SectionId = _item!.SectionId,
-    AssigneeId = (_assigneeId ?? "").Trim(),
-  }), "Assigned.");
+    var due = Due;
+    var assignee = (_assigneeId ?? "").Trim();
+    if (assignee == _item!.AssigneeId || (due is null && _item.DueAt is not null))
+    {
+      if (!await StepAsync((c, v) => c.SetContentDueAsync(Id, new ContentDeadline { Version = v, DueAt = due }), due is null ? "The deadline is removed." : "The deadline is saved.")) return;
+      if (assignee == _item.AssigneeId) return;
+    }
+    await StepAsync((c, v) => c.AssignContentAsync(Id, new ContentAssignment
+    {
+      Version = v,
+      SectionId = _item.SectionId,
+      AssigneeId = assignee,
+      DueAt = due,
+    }), "Assigned.");
+  }
 
   private async Task EditValuesAsync()
   {

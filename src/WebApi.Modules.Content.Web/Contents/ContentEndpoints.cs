@@ -14,7 +14,14 @@ public sealed record ContentEdit(int Version, PostNode Values);
 public sealed record ContentAction(string Action, int Version, string? Note = null);
 
 /// <summary>The body of <see cref="Assign"/>.</summary>
-public sealed record ContentAssignment(int Version, string? SectionId, string? AssigneeId);
+public sealed record ContentAssignment(int Version, string? SectionId, string? AssigneeId)
+{
+    /// <summary>When the task is due; without it the deadline stays as it is.</summary>
+    public DateTimeOffset? DueAt { get; init; }
+}
+
+/// <summary>The body of <see cref="SetDue"/>: the deadline, or null for none.</summary>
+public sealed record ContentDeadline(int Version, DateTimeOffset? DueAt);
 
 /// <summary>The body of the steps that need only the version the caller saw (<see cref="Archive"/>).</summary>
 public sealed record ContentVersion(int Version);
@@ -86,10 +93,20 @@ public sealed class Assign : IEndpoint
 {
     public static RouteHandlerBuilder Map(IEndpointRouteBuilder app) =>
         app.MapPost("/contents/{id:guid}/assign", async (Guid id, ContentAssignment r, ISender sender, CancellationToken ct) =>
-            (await sender.Send(new AssignContentCommand(id, r.Version, r.SectionId, r.AssigneeId), ct)).ToOkResult())
+            (await sender.Send(new AssignContentCommand(id, r.Version, r.SectionId, r.AssigneeId, r.DueAt), ct)).ToOkResult())
             // Either gets in; the use case asks for the one Content:Newsroom:WorkflowOwnsAssignment calls for.
             .RequirePermission(ContentPermissions.Assign, ContentPermissions.UnitAssign)
             .WithName("Content_AssignContent");
+}
+
+/// <summary>PUT /contents/{id}/due: when its task is due, or no deadline (whoever may assign it).</summary>
+public sealed class SetDue : IEndpoint
+{
+    public static RouteHandlerBuilder Map(IEndpointRouteBuilder app) =>
+        app.MapPut("/contents/{id:guid}/due", async (Guid id, ContentDeadline r, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new SetContentDueCommand(id, r.Version, r.DueAt), ct)).ToOkResult())
+            .RequirePermission(ContentPermissions.Assign, ContentPermissions.UnitAssign)
+            .WithName("Content_SetContentDue");
 }
 
 /// <summary>PUT /contents/{id}/unit: give it to an Organization unit, or to none (the workflow only: content.unit.assign).</summary>

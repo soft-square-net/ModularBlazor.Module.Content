@@ -74,6 +74,15 @@ public sealed record PostActions(bool Accept, bool Assign, bool Return, bool Sav
     /// post, as well as <see cref="Publish"/>).
     /// </summary>
     public bool PublishOverride { get; init; }
+
+    /// <summary>
+    /// The caller may take the post as its reviewer and approve it, every step to there being theirs to take now (accept,
+    /// assign to themselves, approve): a page can offer them as one. Each step is still taken and checked on its own.
+    /// </summary>
+    public bool ApproveInOne { get; init; }
+
+    /// <summary><see cref="ApproveInOne"/>, and the caller may then publish what they approved.</summary>
+    public bool ApproveAndPublish { get; init; }
 }
 
 /// <summary>One entry of <see cref="PostDetail.History"/>.</summary>

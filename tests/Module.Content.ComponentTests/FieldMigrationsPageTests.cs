@@ -155,7 +155,7 @@ public sealed class FieldMigrationsPageTests : ContentPageHost
         Button(page, "محاكاة").ShouldNotBeNull();
         Button(page, "ترحيل").ShouldNotBeNull();
         page.Markup.ShouldContain("اختر حقلًا");
-        page.Markup.ShouldContain("أحدث إصدار");
+        page.Markup.ShouldContain("أحدث نسخة");
     }
 
     [Fact]

@@ -39,8 +39,57 @@ public sealed class PostPageTests : ContentPageHost
 
         // Plus the field version of its values, to tell the ones the field no longer has.
         page.WaitForAssertion(() => Api.Calls.Select(c => c.Path).ShouldBe(
-            ["api/content/kinds", "api/content/categories", "api/content/presses", $"api/content/posts/{PostId}",
+            ["api/content/kinds", "api/content/kinds/settings", "api/content/categories", "api/content/presses", $"api/content/posts/{PostId}",
                 "api/dynamicfields/fields/news.article/versions/2"], ignoreOrder: true));
+    }
+
+    private void ServeSteps(PostActions actions)
+    {
+        ServePost(Post(p => { p.State = PostState.Submitted; p.Actions = actions; }));
+        void Step(string name, int version, PostState state) => Api.Answer(HttpMethod.Post, $"api/content/posts/{PostId}/{name}",
+            _ => FakeContentApi.Ok(Post(p => { p.State = state; p.Version = version; p.Actions = new PostActions(); })));
+        Step("accept", 4, PostState.Accepted);
+        Step("assign", 5, PostState.InReview);
+        Step("approve", 6, PostState.Approved);
+        Step("publish", 7, PostState.Published);
+    }
+
+    private List<string> Steps() => [.. Api.Calls.Where(c => c.Method == HttpMethod.Post && c.Path.StartsWith($"api/content/posts/{PostId}/", StringComparison.Ordinal))
+        .Select(c => $"{c.Path[(c.Path.LastIndexOf('/') + 1)..]} {JsonDocument.Parse(c.Body!).RootElement.GetProperty("version").GetInt32()}")];
+
+    [Fact]
+    public void One_button_takes_every_step_each_with_the_version_of_the_one_before()
+    {
+        ServeSteps(new PostActions { Accept = true, Assign = true, ApproveInOne = true, ApproveAndPublish = true });
+        var page = Open();
+
+        page.Find("[data-one-step] button").TextContent.Trim().ShouldBe("Approve and publish");
+        page.Find("[data-one-step] button").Click();
+
+        page.WaitForAssertion(() => Steps().ShouldBe(["accept 3", "assign 4", "approve 5", "publish 6"]));
+    }
+
+    [Fact]
+    public void Who_may_not_publish_approves_in_one_step_and_a_refused_step_stops_there()
+    {
+        ServeSteps(new PostActions { Accept = true, Assign = true, ApproveInOne = true });
+        Api.Answer(HttpMethod.Post, $"api/content/posts/{PostId}/assign", _ => FakeContentApi.Problem(HttpStatusCode.Conflict, new { detail = "No review right now." }));
+        var page = Open();
+
+        page.Find("[data-one-step] button").TextContent.Trim().ShouldBe("Approve");
+        page.Find("[data-one-step] button").Click();
+
+        page.WaitForAssertion(() => page.Find("[role=alert]").TextContent.ShouldContain("No review right now."));
+        Steps().ShouldBe(["accept 3", "assign 4"]);
+        page.Find(".ct-state strong").TextContent.ShouldBe("Accepted"); // where the last step that worked left it
+    }
+
+    [Fact]
+    public void Without_a_step_to_save_there_is_no_one_step_button()
+    {
+        ServePost(Post(p => { p.State = PostState.InReview; p.Actions = new PostActions { Approve = true, ApproveInOne = true }; }));
+
+        Open().FindAll("[data-one-step]").ShouldBeEmpty();
     }
 
     [Fact]

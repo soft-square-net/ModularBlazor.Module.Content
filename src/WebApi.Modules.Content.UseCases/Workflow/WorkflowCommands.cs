@@ -222,7 +222,7 @@ public sealed class RunWorkflowCommandHandler(IRepository<Post> posts, IContentS
                     return Result.Success();
                 }
                 if (!await access.UserHasAsync(command.AssigneeId, ContentPermissions.Review, post.Scopes, ct))
-                    return Result.Conflict(Texts.T("'{0}' does not hold the review right for this post now (is their shift running?).", command.AssigneeId));
+                    return await shifts.NotAReviewerAsync(command.AssigneeId, ct);
                 post.Assign(actor, command.AssigneeId, now,
                     await shifts.OfReviewAsync(command.AssigneeId, post.Scopes, post.AcceptedShiftId, ct), byRun: true);
                 return Result.Success();

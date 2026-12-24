@@ -190,3 +190,5 @@
 .ct-desk-reason { border-inline-start: 3px solid var(--mud-palette-warning); padding-inline-start: 8px; }
 .ct-desk-late { border-color: var(--mud-palette-error); color: var(--mud-palette-error); }
 .ct-desk-empty { text-align: center; }
+.ct-one-step { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 8px 0 12px; }
+.ct-one-step > span { flex: 1 1 260px; }

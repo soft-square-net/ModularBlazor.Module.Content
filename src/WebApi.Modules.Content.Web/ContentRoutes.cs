@@ -63,6 +63,7 @@ public sealed class ContentRoutes : ICarterModule
         Contents.Edit.Map(content);
         Contents.Act.Map(content);
         Contents.Assign.Map(content);
+        Contents.SetDue.Map(content);
         Contents.SetUnit.Map(content);
         Contents.Archive.Map(content);
         Contents.Delete.Map(content);

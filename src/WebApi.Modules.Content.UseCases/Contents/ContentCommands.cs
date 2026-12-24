@@ -173,9 +173,10 @@ public sealed class ContentAssignmentRights(ContentAccess access, AssignmentRigh
 
 /// <summary>
 /// Give a content to a section and/or a person (the assign right in its category; only the workflow for the contents of its
-/// posts while it owns assignment, <see cref="AssignmentRights"/>).
+/// posts while it owns assignment, <see cref="AssignmentRights"/>). With <c>DueAt</c> also when the task is due; without
+/// one the deadline stays as it is (<see cref="SetContentDueCommand"/> removes it).
 /// </summary>
-public sealed record AssignContentCommand(Guid Id, int Version, string? SectionId, string? AssigneeId) : ICommand<Result<ContentDetail>>;
+public sealed record AssignContentCommand(Guid Id, int Version, string? SectionId, string? AssigneeId, DateTimeOffset? DueAt = null) : ICommand<Result<ContentDetail>>;
 
 public sealed class AssignContentHandler(ContentChanges changes, ContentAccess access, ContentAssignmentRights rights,
     WorkflowSwitch workflow, IContentStore store, IOptions<ContentOptions> options)
@@ -188,7 +189,26 @@ public sealed class AssignContentHandler(ContentChanges changes, ContentAccess a
             if (!allowed.IsSuccess) return allowed;
             var manual = await ContentAssignmentRights.RequireNotEngineAsync(content, access, workflow, store, options.Value, ct);
             if (!manual.IsSuccess) return manual;
-            content.Assign(access.Me, command.SectionId, command.AssigneeId, access.Now);
+            content.Assign(access.Me, command.SectionId, command.AssigneeId, access.Now, command.DueAt);
+            return Result.Success();
+        }, ct);
+}
+
+/// <summary>When the task on a content is due, or null for no deadline: whoever may assign the content sets it.</summary>
+public sealed record SetContentDueCommand(Guid Id, int Version, DateTimeOffset? DueAt) : ICommand<Result<ContentDetail>>;
+
+public sealed class SetContentDueHandler(ContentChanges changes, ContentAccess access, ContentAssignmentRights rights,
+    WorkflowSwitch workflow, IContentStore store, IOptions<ContentOptions> options)
+    : ICommandHandler<SetContentDueCommand, Result<ContentDetail>>
+{
+    public async ValueTask<Result<ContentDetail>> Handle(SetContentDueCommand command, CancellationToken ct) =>
+        await changes.ChangeAsync(command.Id, command.Version, async content =>
+        {
+            var allowed = await rights.RequireAsync(content, ct);
+            if (!allowed.IsSuccess) return allowed;
+            var manual = await ContentAssignmentRights.RequireNotEngineAsync(content, access, workflow, store, options.Value, ct);
+            if (!manual.IsSuccess) return manual;
+            content.SetDue(access.Me, command.DueAt, access.Now);
             return Result.Success();
         }, ct);
 }

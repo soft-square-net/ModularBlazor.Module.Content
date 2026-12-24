@@ -1,3 +1,5 @@
+using soft.square.net.WebApi.Contracts.Security;
+using soft.square.net.WebApi.Modules.Content.Core;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 
 namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts;
@@ -7,9 +9,28 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts;
 /// where they come from (<c>shift:{id}</c>, <see cref="GrantSources.Shift"/>), so a post can show the shift that holds its
 /// review without whoever assigns it having to name it.
 /// </summary>
-public sealed class ReviewShifts(IGrantStore grants, TimeProvider clock)
+public sealed class ReviewShifts(IGrantStore grants, TimeProvider clock, IServiceProvider? services = null)
 {
     private static readonly string ShiftSource = GrantSources.Shift("");
+
+    /// <summary>The refusal of a reviewer who does not hold the review now, naming them; never their user id.</summary>
+    public async Task<Result> NotAReviewerAsync(string userId, CancellationToken ct) =>
+        Result.Conflict(await NameOfAsync(userId, ct) is { Length: > 0 } name
+            ? Texts.T("'{0}' does not hold the review right for this post now (is their shift running?).", name)
+            : Texts.T("The person you chose does not hold the review right for this post now (is their shift running?)."));
+
+    private async Task<string?> NameOfAsync(string userId, CancellationToken ct)
+    {
+        if (services?.GetService(typeof(IUserNames)) is not IUserNames names) return null;
+        try
+        {
+            return (await names.ResolveAsync([userId], ct)).FirstOrDefault(n => n.UserId == userId)?.DisplayName;
+        }
+        catch (Exception e) when (e is UserNamesUnavailableException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>
     /// The shift of the user's active <c>content.review</c> grant on these scopes: <paramref name="preferred"/> when it is

@@ -470,8 +470,9 @@ public abstract class ContentPageBase : ComponentBase
     /// <summary>A history entry's action in the UI language (<see cref="ContentNames.HistoryAction"/>).</summary>
     protected string HistoryActionName(string? action) => ContentNames.HistoryAction(action, text => L[text]);
 
-    /// <summary>A history entry's detail: Content's own labels translated, the people it names by name.</summary>
+    /// <summary>A history entry's detail: Content's own labels translated, the people it names by name, a deadline as a time here.</summary>
     protected string HistoryDetail(string? action, string? detail) =>
+        action == "deadline set" && DateTimeOffset.TryParse(detail, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var due) ? When(due) :
         PeopleIn(ContentNames.HistoryDetail(action, detail, (template, value) => L[template, value]));
 
     protected static string When(DateTimeOffset? at) => at?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "";
@@ -502,10 +503,33 @@ public abstract class ContentPageBase : ComponentBase
             Kinds = null;
             KindsError = Describe(ex);
         }
+        try
+        {
+            KindSettings = [.. await Content.ListPostKindSettingsAsync()];
+        }
+        catch (Exception ex) when (ex is ContentApiException or HttpRequestException or TaskCanceledException or AccessTokenNotAvailableException)
+        {
+            KindSettings = []; // the kinds go by their own titles, and every press offers each: Content still checks
+        }
     }
 
-    /// <summary>A post kind (a root field key) by name, in the UI language where the module knows it (see <see cref="ContentNames.Kind"/>).</summary>
-    protected string KindName(string? kind) =>
+    /// <summary>The kinds' content type settings (names by language, presses), as <see cref="LoadKindsAsync"/> read them.</summary>
+    protected IReadOnlyList<PostKindSettingsDto> KindSettings { get; private set; } = [];
+
+    /// <summary>The name the tenant gave a kind on the content types page, in the UI language.</summary>
+    private string? TenantKindName(string? kind)
+    {
+        if (KindSettings.FirstOrDefault(s => s.Kind == kind)?.Names is not { Count: > 0 } names) return null;
+        var culture = CultureInfo.CurrentUICulture;
+        return names.TryGetValue(culture.Name.ToLowerInvariant(), out var exact) ? exact
+            : names.TryGetValue(culture.TwoLetterISOLanguageName, out var name) ? name : null;
+    }
+
+    /// <summary>
+    /// A post kind (a root field key) by name: the tenant's own for the UI language, else the kind's title, translated where
+    /// the module knows it (see <see cref="ContentNames.Kind"/>).
+    /// </summary>
+    protected string KindName(string? kind) => TenantKindName(kind) ??
         ContentNames.Kind(kind, Kinds?.FirstOrDefault(k => k.Key == kind)?.Title, text => L[text]);
 
     /// <summary>"InReview" → "In review", in the user's language (the key is the English words).</summary>
