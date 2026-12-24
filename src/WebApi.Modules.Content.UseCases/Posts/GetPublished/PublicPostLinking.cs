@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using soft.square.net.DynamicFields.Rendering.Catalog;
 using soft.square.net.DynamicFields.Rendering.Model;
+using soft.square.net.WebApi.Modules.Content.Core.Common;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render;
 
@@ -78,6 +79,39 @@ public sealed class PublicPostLinking(IRenderCatalogSource catalogs, IPostConcep
         return [.. named.Keys.Select(id => found.FirstOrDefault(c => c.Id == id)).OfType<PostConcept>()
             .Select(c => c with { From = named[c.Id] })];
     }
+
+    /// <summary>
+    /// The ids of the concepts the tree's texts link to with the editor's keyword link button (<see cref="RichTextHtml.KeywordIds"/>),
+    /// in order, at most <see cref="MaxConcepts"/>. With <paramref name="translations"/>, also those in the translations of the
+    /// tree's values (a translation of a value the tree does not hold is not shown).
+    /// </summary>
+    public static IReadOnlyList<string> LinkedIn(RenderContent root, IReadOnlyList<PostTranslation>? translations = null)
+    {
+        var ids = new List<string>();
+        void Walk(RenderContent c, int depth)
+        {
+            if (depth > 12) return;
+            if (c.Content.ValueKind == JsonValueKind.Object)
+                foreach (var value in c.Content.EnumerateObject())
+                {
+                    ids.AddRange(LinkedIn(value.Value));
+                    foreach (var translation in translations ?? [])
+                        if (c.NodeId is { } node && translation.Nodes.TryGetValue(node, out var texts) && texts.TryGetValue(value.Name, out var text))
+                            ids.AddRange(LinkedIn(text.Value));
+                }
+            foreach (var child in c.Children ?? []) Walk(child, depth + 1);
+        }
+        Walk(root, 1);
+        return [.. ids.Distinct(StringComparer.Ordinal).Take(MaxConcepts)];
+    }
+
+    /// <summary>The concepts one value (a text, or a list of texts) links to.</summary>
+    private static IEnumerable<string> LinkedIn(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.String => RichTextHtml.KeywordIds(value.GetString()),
+        JsonValueKind.Array => value.EnumerateArray().Where(i => i.ValueKind == JsonValueKind.String).SelectMany(i => RichTextHtml.KeywordIds(i.GetString())),
+        _ => []
+    };
 
     /// <summary>The ids of the concepts the tree's Keyword values name, in order, each with where it is named.</summary>
     public async Task<Dictionary<string, List<string>>> NamedAsync(RenderContent root, CancellationToken ct)

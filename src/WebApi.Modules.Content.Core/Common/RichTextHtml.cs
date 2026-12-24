@@ -42,6 +42,19 @@ public static partial class RichTextHtml
     /// <summary>One piece of a value: a run of text, or a tag with its safe href.</summary>
     private readonly record struct Piece(string? Text, string Name, bool Closing, string? Href);
 
+    [GeneratedRegex("^/tags/([0-9]{1,10})$")]
+    private static partial Regex KeywordHrefPattern();
+
+    /// <summary>
+    /// The Keywords concepts a value links to with the editor's keyword link button, each once, in order: links stored as
+    /// <c>/tags/{id}</c> (the platform's <c>KeywordLinks</c>), which Module.Site points at the concept's page.
+    /// </summary>
+    public static IReadOnlyList<string> KeywordIds(string? html) =>
+        html is null || !html.Contains("/tags/", StringComparison.Ordinal)
+            ? []
+            : [.. Pieces(html).Select(p => p.Href is { } href ? KeywordHrefPattern().Match(href) : Match.Empty)
+                .Where(m => m.Success).Select(m => m.Groups[1].Value).Distinct(StringComparer.Ordinal)];
+
     /// <summary>Whether a value holds any markup at all.</summary>
     public static bool HasMarkup(string? html) => html is not null && TagPattern().IsMatch(html);
 

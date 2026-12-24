@@ -61,7 +61,8 @@ public sealed class PostListingWriter(IPostListings listings) : IDomainEventHand
             return;
         }
         await listings.SyncAsync(post.Id, Languages(post), post.FirstPublishedAt ?? publishedAt,
-            newValues: change.Change is PostLiveChange.Published or PostLiveChange.Republished, ct);
+            // Translations too: a translated text may link to concepts the original does not.
+            newValues: change.Change is PostLiveChange.Published or PostLiveChange.Republished or PostLiveChange.Translations, ct);
     }
 
     /// <summary>The post's languages as the lists hold them: its subfolder segments.</summary>
@@ -72,7 +73,9 @@ public sealed class PostListingWriter(IPostListings listings) : IDomainEventHand
 /// <summary>
 /// Fills the concepts of listed posts whose live version has not been read yet: the ids its Keyword values name (root and
 /// children, at most <see cref="PublicPostLinking.MaxConcepts"/>), which only DynamicFields' fields point out, after their
-/// value rules (<see cref="PublishedFieldRules"/>): a post is not listed under a concept only a hidden value names. Done
+/// value rules (<see cref="PublishedFieldRules"/>): a post is not listed under a concept only a hidden value names. The
+/// concepts its texts link to with the editor's keyword link button count too, in every live language, so such a link never
+/// leads to a page without posts (which is no page). Done
 /// before a concept's list is read, a batch at a time; when DynamicFields does not answer, the posts wait for the next time.
 /// </summary>
 public sealed class ListingConcepts(IPostListings listings, IReadRepository<Post> reader, PublicPostLinking linking, PublishedFieldRules rules,
@@ -99,7 +102,9 @@ public sealed class ListingConcepts(IPostListings listings, IReadRepository<Post
                 else
                 {
                     var read = await rules.ApplyAsync(document, post.PublishedBody ?? "", SitePaths.Original(post, document), ct);
-                    named = (await linking.NamedAsync(PostRendering.Tree(read.Document), ct)).Keys;
+                    var tree = PostRendering.Tree(read.Document);
+                    named = [.. (await linking.NamedAsync(tree, ct)).Keys
+                        .Union(PublicPostLinking.LinkedIn(tree, post.PublishedTranslations), StringComparer.Ordinal)];
                 }
             }
             catch (Exception e) when (PublishedFieldRules.Unanswered(e, ct))

@@ -2,11 +2,15 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using soft.square.net.DynamicFields.Rendering.Catalog;
 using soft.square.net.DynamicFields.Rendering.Model;
+using soft.square.net.Seo.Linking.Rendering;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.Infrastructure.Http;
 using soft.square.net.WebApi.Modules.Content.UnitTests.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.GetPublished;
+using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Resolve;
+using soft.square.net.WebApi.Modules.Content.Web.Configurations;
+using PostConcept = soft.square.net.WebApi.Modules.Content.UseCases.Posts.GetPublished.PostConcept;
 using static soft.square.net.WebApi.Modules.Content.UnitTests.Core.ContentAggregate.ContentBuilder;
 
 namespace soft.square.net.WebApi.Modules.Content.UnitTests.UseCases.Posts;
@@ -239,6 +243,24 @@ public class PublicPostLinkingTests
         Assert.Null(bare.TagPrefix);
         Assert.Empty(bare.Concepts);
         Assert.Null(bare.PolicyVersion);
+    }
+
+    [Fact]
+    public async Task A_concept_an_editor_linked_in_the_text_gets_no_automatic_link_too()
+    {
+        var root = new PostDocument(Kind, 1, Json(new
+        {
+            headline = "The museum opens", inLanguage = "en", body = "<p>In <a href=\"/tags/12\">Cairo</a>, one of many museums</p>", keywords = new[] { "12", "7" }
+        }), Json(new { }), []);
+        var scope = new SeoRenderScope();
+
+        await new SeoPostRenderExtras(scope, Linking, _concepts, _policy, NullLogger<SeoPostRenderExtras>.Instance)
+            .BeforeRenderAsync(Published(), PostRendering.Tree(root), "en", Ct);
+
+        Assert.Equal(["12", "7"], scope.Concepts); // the related posts still know both
+        var links = JsonSerializer.Serialize(scope.KeywordLinks);
+        Assert.Contains("museums", links);
+        Assert.DoesNotContain("cairo", links);
     }
 
     /// <summary>DynamicFields' fields: the news kind with Keyword values (<c>keywords</c>, <c>about</c>) and a text block with tags.</summary>

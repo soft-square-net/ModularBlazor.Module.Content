@@ -308,6 +308,26 @@ public class PublicListTests
     }
 
     [Fact]
+    public async Task A_post_is_listed_under_the_concepts_its_texts_link_to_in_every_language()
+    {
+        _catalog.Fields[(Kind, 1)] = _catalog.Fields[(Kind, 1)] with
+        {
+            Properties = [.. _catalog.Fields[(Kind, 1)].Properties, new RenderProperty("keywords", "Keywords", PropertyKind.Keyword, SchemaProperty: "keywords")]
+        };
+        var post = Live(new { headline = "The port", description = "<p>From <a href=\"/tags/12\">the port</a></p>", inLanguage = "en", keywords = new[] { "7", "12" } });
+        post.Translate(PostBuilder.Desk, "ar", new Dictionary<string, IReadOnlyDictionary<string, TranslatedText>>
+        {
+            [PostTranslationRules.RootId] = new Dictionary<string, TranslatedText> { ["description"] = new(Json("<p>من <a href=\"/tags/34\">الميناء</a></p>"), "x") }
+        }, _fixture.Clock.Now);
+        _listings.Unindexed.Add(post.Id);
+        _subjects.ConceptAsync("34", "ar", Arg.Any<CancellationToken>()).Returns(new ListSubject("34", "الميناء", "port", null, "ar"));
+
+        await ListAsync(new ListPublicPostsQuery("ar", Concept: "34"));
+
+        Assert.Equal(["7", "12", "34"], _listings.Concepts[post.Id]);
+    }
+
+    [Fact]
     public async Task When_DynamicFields_does_not_answer_the_concepts_wait()
     {
         var post = Live(new { headline = "Museum", inLanguage = "en" });

@@ -954,6 +954,10 @@ the post, its translations and who may see them, so it hosts the render. The ans
 - **Caching.** Published pages are cached by (tenant, field, field version, display, display revision, device, culture,
   post, content version, AMP) for `Content:Render:CacheMinutes` (10), at most `CacheEntries` (500) pages.
   `dynamicfields.display-published.v1` drops every page its field is part of, and the resolved displays of that field.
+- **Keyword links an editor made** (the text editor's keyword link button) are kept as `<a href="/tags/{concept id}">`:
+  Module.Site points them at the keyword's page in the reader's language. The post is listed on that page also when no
+  Keyword value names the concept, for links in the original and in published translations, and the concept gets no
+  automatic keyword link in the same post.
 - **Files that are not images** (a document, a video) get their name and type from Storage's `GET /items/{id}` and the
   public address `/api/storage/public/{tenant}/{id}/{name}`, which works for files in public folders. Storage has no
   anonymous route for a file's name, so an anonymous render has them only when the service client may read them (or from
