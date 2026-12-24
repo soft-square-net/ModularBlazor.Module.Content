@@ -967,7 +967,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     {
         Expect("publish", byRun ? RunPublishableStates : PublishableStates);
         var pinned = RequirePins(plan?.Pins);
-        var document = PublishedDocument(plan?.Document);
+        var document = PublishedDocument(plan?.Document, now);
         var prefix = UrlPrefixOrNull(urlPrefix);
         var pattern = UrlPatternOrNull(prefix, urlPattern);
         Change(actor, "published", now, () => { Pin(pinned); MarkPublished(actor, now, document, prefix, pattern)(); });
@@ -998,7 +998,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         string? urlPattern = null)
     {
         if (!IsDue(now)) return false;
-        var document = PublishedDocument(pinnedDocument);
+        var document = PublishedDocument(pinnedDocument, now);
         var prefix = UrlPrefixOrNull(urlPrefix);
         var pattern = UrlPatternOrNull(prefix, urlPattern);
         Change(actor, "published (scheduled)", now, MarkPublished(ScheduledBy ?? actor, now, document, prefix, pattern),
@@ -1232,11 +1232,21 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         PublishedTranslationsJson = TranslationsJson;
     };
 
-    /// <summary>The document a publication goes live with: assembled from the pinned revisions, or the working one without contents.</summary>
-    private string PublishedDocument(PostDocument? assembled)
+    /// <summary>
+    /// The document a publication goes live with: assembled from the pinned revisions, or the working one without contents;
+    /// its publish date is the first publication's while nobody chose another (<see cref="PostDocument.WithPublishDate"/>).
+    /// </summary>
+    private string PublishedDocument(PostDocument? assembled, DateTimeOffset now)
     {
+        var first = FirstPublishedAt ?? EarliestPublication() ?? now;
         if (assembled is null)
-            return _contents.Count == 0 ? DocumentJson : throw new DomainException(Texts.T("A Post with contents is published from its accepted contents."));
+        {
+            if (_contents.Count > 0) throw new DomainException(Texts.T("A Post with contents is published from its accepted contents."));
+            var working = Working;
+            var dated = working.WithPublishDate(CreatedAt, first);
+            return ReferenceEquals(dated, working) ? DocumentJson : JsonSerializer.Serialize(dated, PostJson.Options);
+        }
+        assembled = assembled.WithPublishDate(CreatedAt, first);
         PostDocumentRules.Validate(assembled);
         return JsonSerializer.Serialize(assembled, PostJson.Options);
     }

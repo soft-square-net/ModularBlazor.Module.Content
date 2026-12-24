@@ -176,6 +176,18 @@ To translate posts in the playground, load the DynamicFields module beside Conte
 dotnet run --project playground -- --Playground:DynamicFields=../Module.DynamicFields
 ```
 
+## My desk
+
+`/contents/desk` (menu "My desk", for `content.author`) is the simple editor's start page: the user's posts and tasks
+by what they have to do next (came back to me, with what the reviewer asked for; tasks by deadline; drafts; waiting for
+others, with who has them; published in the last 7 days), and **New post**, which asks for a title, a category and a kind
+only. The new post opens in the Content Designer's Writer workspace when that module is in the user's menu
+(`contentdesigner/studio-new/{id}?workspace=writer&returnTo=contents/desk`), else on its own page. To make it the home
+page of the people who have it, name it in the host's `Shell:HomePage`.
+
+A new post also starts with what the module knows: a kind with an `author` value gets the display name of the person who
+made it, and `datePublished` gets the time it was made, in the time zone of the server (set `TZ` in a container: pages show the clock time as written). While nobody changed that time, the first publication replaces it.
+
 ## Post kinds and URLs
 
 A post's kind (`postKind`) is the key of a **DynamicFields root post field**: `post.article`, `post.news`, or any root

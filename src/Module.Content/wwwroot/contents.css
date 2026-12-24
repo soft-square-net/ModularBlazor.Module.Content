@@ -181,3 +181,12 @@
 [dir="rtl"] .ct-move--tray { border-radius: 6px 0 0 6px; }
 @media (max-width: 600px) { .ct-outline-moves { inline-size: 100%; justify-content: flex-end; } }
 .ct-item-title a strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-weight: 600; }
+/* My desk: one list per thing to do, each row with its next step. */
+.ct-desk .ct-card h2 .ct-chip { margin-inline-start: 6px; vertical-align: middle; }
+.ct-desk-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.ct-desk-list li { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 10px 0; border-top: 1px solid var(--mud-palette-lines-default); }
+.ct-desk-what { flex: 1 1 260px; min-width: 0; display: grid; gap: 2px; }
+.ct-desk-what a { font-weight: 600; overflow-wrap: anywhere; }
+.ct-desk-reason { border-inline-start: 3px solid var(--mud-palette-warning); padding-inline-start: 8px; }
+.ct-desk-late { border-color: var(--mud-palette-error); color: var(--mud-palette-error); }
+.ct-desk-empty { text-align: center; }

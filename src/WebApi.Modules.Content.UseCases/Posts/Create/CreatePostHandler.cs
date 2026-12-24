@@ -66,7 +66,7 @@ public sealed class CreatePostHandler(IReadRepository<Category> categories, IRep
         var text = command.Body;
         if (given is null)
         {
-            var root = await kinds.NewRootAsync(kind.Value, command.Title, command.Body, ct);
+            var root = await kinds.NewRootAsync(kind.Value, command.Title, command.Body, ct, access.Me);
             if (!root.IsSuccess) return root.As<PostDetail>();
             given = root.Value;
             if (given.HasBody) text = "";

@@ -1,5 +1,6 @@
 using soft.square.net.WebApi.Modules.Content.Core;
 using Microsoft.Extensions.Logging;
+using soft.square.net.WebApi.Contracts.Security;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 
@@ -39,6 +40,12 @@ public interface IPostKindCatalog
     Task<IReadOnlyList<string>> ValueKeysAsync(string key, int version, CancellationToken ct);
 
     /// <summary>
+    /// Which of the values Content fills in on a new post (<see cref="PostDefaultKeys"/>) a published field version defines.
+    /// Throws <see cref="PostKindCatalogUnavailableException"/> when DynamicFields cannot answer.
+    /// </summary>
+    Task<PostDefaultKeys> DefaultsAsync(string key, int version, CancellationToken ct);
+
+    /// <summary>
     /// The version of <c>block.body</c> a published field version takes as its child (its child rules,
     /// <c>GET /api/dynamicfields/fields/{key}/versions/{version}</c>), or null when it takes none: its posts hold their
     /// blocks at the top. Throws <see cref="PostKindCatalogUnavailableException"/> when DynamicFields cannot answer.
@@ -50,6 +57,16 @@ public interface IPostKindCatalog
     /// Throws <see cref="PostKindCatalogUnavailableException"/> when DynamicFields cannot answer.
     /// </summary>
     Task<IReadOnlySet<string>?> RichTextKeysAsync(string key, int version, CancellationToken ct);
+}
+
+/// <summary>
+/// The values of a kind that Content fills in on a new post, so its writer is not asked for what is already known: the
+/// byline (<c>author</c>, a text value; <paramref name="AuthorMultiple"/>: a list of names) and the publish date
+/// (<c>datePublished</c>, a date-time value).
+/// </summary>
+public sealed record PostDefaultKeys(bool Author, bool AuthorMultiple, bool DatePublished)
+{
+    public static PostDefaultKeys None { get; } = new(false, false, false);
 }
 
 /// <summary>DynamicFields could not be reached, or refused the call: the kinds are unknown for now.</summary>
@@ -68,7 +85,8 @@ public sealed class PostKindCatalogUnavailableException(string message, Exceptio
 /// <item>when DynamicFields cannot answer, creating and publishing are refused with 503, and reads go without a prefix.</item>
 /// </list>
 /// </summary>
-public sealed class PostKindRules(IPostKindCatalog catalog, IContentStore store, TimeProvider clock, ILoggerFactory loggers)
+public sealed class PostKindRules(IPostKindCatalog catalog, IContentStore store, TimeProvider clock, ILoggerFactory loggers,
+    IServiceProvider? services = null)
 {
     private readonly ILogger _log = loggers.CreateLogger("soft.square.net.WebApi.Modules.Content.UseCases.PostKinds");
     private Dictionary<string, PostKindUrl>? _urls;
@@ -94,20 +112,41 @@ public sealed class PostKindRules(IPostKindCatalog catalog, IContentStore store,
     /// <summary>
     /// The root of a new post of this kind: made against the field's published version, with the title as its headline when
     /// the field has one, and, when the version takes a body, a body whose first paragraph is <paramref name="text"/>.
-    /// Unavailable when DynamicFields cannot answer.
+    /// The byline is the name of <paramref name="ownerId"/> and the publish date is now, when the version has those values: the
+    /// writer may change both, and a date left as it is becomes the real one when the post is first published
+    /// (<see cref="Post.Publish"/>). Unavailable when DynamicFields cannot answer.
     /// </summary>
-    public async Task<Result<PostDocument>> NewRootAsync(PostKindInfo kind, string title, string? text, CancellationToken ct)
+    public async Task<Result<PostDocument>> NewRootAsync(PostKindInfo kind, string title, string? text, CancellationToken ct, string? ownerId = null)
     {
         try
         {
             var keys = await catalog.ValueKeysAsync(kind.Key, kind.Version, ct);
             var body = await catalog.BodyVersionAsync(kind.Key, kind.Version, ct);
-            return PostDocument.NewRoot(kind.Key, kind.Version, keys.Contains(PostDocument.HeadlineKey, StringComparer.Ordinal), title, body, text);
+            var root = PostDocument.NewRoot(kind.Key, kind.Version, keys.Contains(PostDocument.HeadlineKey, StringComparer.Ordinal), title, body, text);
+            if (ownerId is null) return root;
+            var known = await catalog.DefaultsAsync(kind.Key, kind.Version, ct);
+            return root.WithDefaults(known.Author ? await NameOfAsync(ownerId, ct) : null, known.AuthorMultiple,
+                known.DatePublished ? clock.GetLocalNow() : null);
         }
         catch (PostKindCatalogUnavailableException e)
         {
             _log.LogWarning(e, "The post kind {Kind} could not be read from DynamicFields: {Reason}", kind.Key, e.Message);
             return Result<PostDocument>.Unavailable(Texts.T("The post kinds could not be read from DynamicFields ({0}); try again later.", e.Message));
+        }
+    }
+
+    /// <summary>A member's display name; null when they have none, or the names cannot be read (the byline is then left to fill in).</summary>
+    private async Task<string?> NameOfAsync(string userId, CancellationToken ct)
+    {
+        if (services?.GetService(typeof(IUserNames)) is not IUserNames names) return null;
+        try
+        {
+            return (await names.ResolveAsync([userId], ct)).FirstOrDefault(n => n.UserId == userId)?.DisplayName;
+        }
+        catch (Exception e) when (e is UserNamesUnavailableException or UnauthorizedAccessException)
+        {
+            _log.LogDebug(e, "The name of a new post's owner is not available; its byline is left empty");
+            return null;
         }
     }
 

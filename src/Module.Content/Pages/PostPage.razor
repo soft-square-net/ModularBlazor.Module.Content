@@ -23,7 +23,11 @@
 
 <div class="mud-container ct-page">
   <a href="contents" class="mud-button-root mud-button-text mud-button-primary mud-button-small ct-back">@L["← Contents Management"]</a>
-  @if (_post is not null && ReturnTarget.WithReport(ReturnTo, _post.PublicId) is { } backHref)
+  @if (ReturnTarget.Safe(ReturnTo)?.Trim('/') == "contents/desk")
+  {
+    <a href="contents/desk" class="mud-button-root mud-button-outlined mud-button-primary mud-button-small ct-back-to">@L["Back to my desk"]</a>
+  }
+  else if (_post is not null && ReturnTarget.WithReport(ReturnTo, _post.PublicId) is { } backHref)
   {
     <a href="@backHref" class="mud-button-root mud-button-outlined mud-button-primary mud-button-small ct-back-to">@L["Back, with this post's id"]</a>
   }

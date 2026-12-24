@@ -8,3 +8,5 @@ using soft.square.net.ModularBlazor.Abstractions;
 
 // Its entry in the main menu, with an icon (a Lucide name the shell's sprite carries).
 [assembly: MenuLink("contents", "Contents Management", "contents", Icon = "notebook-pen", Order = 40)]
+// The home of someone who writes: what waits for them, and New post. Listed for people who may write somewhere.
+[assembly: MenuLink("contents-desk", "My desk", "contents/desk", Icon = "inbox", Order = 5, Permissions = new[] { "content.author" })]
