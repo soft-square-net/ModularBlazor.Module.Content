@@ -57,7 +57,9 @@ public sealed class SeoPostRenderExtras(SeoRenderScope scope, PublicPostLinking 
             return;
         }
         var found = named.Count == 0 ? [] : await concepts.ConceptsAsync([.. named.Keys], ct) ?? [];
-        var picked = named.Keys.Select(id => found.FirstOrDefault(c => c.Id == id)).OfType<UseCases.Posts.GetPublished.PostConcept>()
+        // A concept an editor linked in the text already has its link on the page.
+        var byHand = PublicPostLinking.LinkedIn(content).ToHashSet(StringComparer.Ordinal);
+        var picked = named.Keys.Where(id => !byHand.Contains(id)).Select(id => found.FirstOrDefault(c => c.Id == id)).OfType<UseCases.Posts.GetPublished.PostConcept>()
             .Select(c => new SeoConcept(c.Id, c.Slug, [.. c.Labels.Select(l => new PostConceptNames(l.Language, l.Name, l.Alternates))], c.SameAs,
                 named[c.Id]))
             .ToList();
