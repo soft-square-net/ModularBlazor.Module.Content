@@ -165,7 +165,7 @@ public sealed class RefusalDisplayTests : ContentPageHost
         Api.Answer(HttpMethod.Put, $"api/content/posts/{PostId}/root", _ => FakeContentApi.Problem(HttpStatusCode.Conflict,
             new { title = "تعارض", status = 409, detail = "المنشور قيد المراجعة." }));
 
-        var page = ClickAfterLoad("تعديل القيم"); // "Edit values"
+        var page = ClickAfterLoad("تعديل المحتوى"); // "Edit values"
 
         page.WaitForAssertion(() => options.Count.ShouldBe(2));
         options[1]!.Title.ShouldBe("لم يُحفظ: 409: المنشور قيد المراجعة.");

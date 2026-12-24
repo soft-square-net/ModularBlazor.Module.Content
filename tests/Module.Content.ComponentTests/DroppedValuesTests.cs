@@ -236,8 +236,8 @@ public abstract partial class DroppedValuesTests<TPage> : ContentPageHost
         DialogAnswers(Answer("""{"note":"new"}"""), DialogResult.Cancel());
         UseCulture("ar");
 
-        var page = OpenWith("تعديل القيم");
-        Click(page, "تعديل القيم");
+        var page = OpenWith("تعديل المحتوى");
+        Click(page, "تعديل المحتوى");
 
         page.WaitForAssertion(() => _opened.Count.ShouldBe(2));
         Saves().ShouldBeEmpty();
@@ -427,8 +427,8 @@ public abstract partial class DroppedValuesTests<TPage> : ContentPageHost
         DialogAnswers(Answer("""{"note":"new"}""", style: """{"tone":"urgent"}"""), DialogResult.Cancel());
         UseCulture("ar");
 
-        var page = OpenWith("تعديل القيم");
-        Click(page, "تعديل القيم");
+        var page = OpenWith("تعديل المحتوى");
+        Click(page, "تعديل المحتوى");
 
         page.WaitForAssertion(() => _opened.Count.ShouldBe(2));
         Saves().ShouldBeEmpty();
