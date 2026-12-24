@@ -84,6 +84,19 @@
       {
         <p class="mud-typography mud-typography-body2 ct-muted">@L["There is no workflow step for you on this post now."]</p>
       }
+      @if (OneStep)
+      {
+        <div class="ct-one-step" data-one-step>
+          <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-large" @onclick="ApproveInOneAsync" disabled="@Busy">
+            @(Actions.ApproveAndPublish == true ? L["Approve and publish"] : L["Approve"])
+          </button>
+          <span class="mud-typography mud-typography-body2 ct-muted">
+            @(Actions.ApproveAndPublish == true
+              ? L["You become its reviewer, approve it and publish it, in one step. If a publish check stops it, it stays approved."]
+              : L["You become its reviewer and approve it, in one step."])
+          </span>
+        </div>
+      }
       <div class="ct-row-actions">
         @if (Actions.Submit)
         {
@@ -91,11 +104,11 @@
         }
         @if (Actions.Accept)
         {
-          <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" @onclick="AcceptAsync" disabled="@Busy">@L["Accept"]</button>
+          <button type="button" class="mud-button-root @StepLook mud-button-primary mud-button-medium" @onclick="AcceptAsync" disabled="@Busy">@L["Accept"]</button>
         }
         @if (Actions.Approve)
         {
-          <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" @onclick="ApproveAsync" disabled="@Busy">@L["Approve"]</button>
+          <button type="button" class="mud-button-root @StepLook mud-button-primary mud-button-medium" @onclick="ApproveAsync" disabled="@Busy">@L["Approve"]</button>
         }
         @if (Actions.Publish)
         {
@@ -1182,6 +1195,33 @@
   private Task AssignAsync() => StepAsync((c, v) => c.AssignPostAsync(Id, new Assignment { Version = v, AssigneeId = (_assigneeId ?? "").Trim() }), "Assigned.");
 
   private Task ApproveAsync() => StepAsync((c, v) => c.ApprovePostAsync(Id, new VersionRequest { Version = v }), "Approved.");
+
+  /// <summary>
+  /// One button for the whole review is worth it when it saves a step: the post is not yet the user's to approve, or they
+  /// may publish it too.
+  /// </summary>
+  private bool OneStep => Actions.ApproveAndPublish == true || (Actions.ApproveInOne == true && !Actions.Approve);
+
+  /// <summary>The single steps stand back while one button does them all.</summary>
+  private string StepLook => OneStep ? "mud-button-outlined" : "mud-button-filled";
+
+  /// <summary>
+  /// Accept, assign to me, approve and, when they may, publish: each its own call with the version the last one gave, so the
+  /// API checks every step and one that is refused leaves the post where the step before it put it, with the reason shown.
+  /// </summary>
+  private async Task ApproveInOneAsync()
+  {
+    if (_post is null) return;
+    var publish = Actions.ApproveAndPublish == true;
+    var me = await UserIdAsync();
+    await StepAsync(async (c, _) =>
+    {
+      if (_post.State == PostState.Submitted) Show(await c.AcceptPostAsync(Id, new AcceptRequest { Version = _post.Version }));
+      if (_post.State == PostState.Accepted) Show(await c.AssignPostAsync(Id, new Assignment { Version = _post.Version, AssigneeId = me ?? "" }));
+      return await c.ApprovePostAsync(Id, new VersionRequest { Version = _post.Version });
+    }, "Approved.");
+    if (publish && _post.State == PostState.Approved) await PublishAsync();
+  }
 
   private Task ReturnAsync() => StepAsync((c, v) => c.ReturnPostAsync(Id, new ReturnRequest
   {

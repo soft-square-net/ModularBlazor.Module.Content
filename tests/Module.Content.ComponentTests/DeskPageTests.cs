@@ -42,7 +42,14 @@ public sealed class DeskPageTests : ContentPageHost
     private void StudioInMenu() => _menus.Zone("main").Returns(
         [new MenuNode(new MenuItem("cd", MenuItemKinds.Link, "main", "Designs", "contentdesigner"), [])]);
 
-    private void Posts(params PostSummary[] posts) => Api.Answer(HttpMethod.Get, "api/content/posts", _ => FakeContentApi.Ok(posts));
+    private void Posts(params PostSummary[] posts) => Views(new() { ["Mine"] = posts });
+
+    /// <summary>The lists by view: an editor's beside the user's own.</summary>
+    private void Views(Dictionary<string, PostSummary[]> views) => Api.Answer(HttpMethod.Get, "api/content/posts", request =>
+    {
+        var view = System.Web.HttpUtility.ParseQueryString(request.RequestUri!.Query)["view"] ?? "";
+        return FakeContentApi.Ok(views.GetValueOrDefault(view) ?? []);
+    });
 
     private void Work(params object[] items) =>
         Api.Answer(HttpMethod.Get, "api/my-work", _ => FakeContentApi.Ok(new { items, total = items.Length, shiftIds = Array.Empty<string>() }));
@@ -72,6 +79,47 @@ public sealed class DeskPageTests : ContentPageHost
         done.ShouldContain("Post 4");
         done.ShouldNotContain("Post 5");
         GroupText(desk, "returned").ShouldBeNull();
+    }
+
+    [Fact]
+    public void An_editor_sees_what_waits_for_their_review_and_what_is_ready_to_publish()
+    {
+        PostSummary Of(int id, PostState state, string? assignee = null) { var p = Summary(id, state, assignee); p.OwnerId = "u-owner"; return p; }
+        Views(new()
+        {
+            ["Mine"] = [Summary(1, PostState.Submitted)],
+            ["Queue"] = [Summary(1, PostState.Submitted), Of(2, PostState.Submitted)],
+            ["Review"] = [Of(3, PostState.InReview, "u-me")],
+            ["Desk"] = [Of(4, PostState.Approved), Of(5, PostState.Scheduled)],
+        });
+
+        var desk = Render<Desk>();
+
+        desk.WaitForAssertion(() => GroupText(desk, "review").ShouldNotBeNull().ShouldContain("Written by Mona Owner"));
+        var review = GroupText(desk, "review")!;
+        review.IndexOf("Post 3", StringComparison.Ordinal).ShouldBeLessThan(review.IndexOf("Post 2", StringComparison.Ordinal)); // theirs first
+        review.ShouldNotContain("Post 1"); // their own waits for someone else
+        GroupText(desk, "waiting").ShouldNotBeNull().ShouldContain("Post 1");
+        var publish = GroupText(desk, "publish").ShouldNotBeNull();
+        publish.ShouldContain("Post 4");
+        publish.ShouldNotContain("Post 5"); // it has its time already
+    }
+
+    [Fact]
+    public void A_kind_goes_by_the_name_the_tenant_gave_it_in_the_users_language()
+    {
+        UseCulture("ar");
+        Api.Answer(HttpMethod.Get, "api/content/kinds/settings", _ => FakeContentApi.Ok(new[]
+        {
+            new PostKindSettingsDto { Kind = "post.recipe", PressIds = [], Names = new Dictionary<string, string> { ["ar"] = "وصفة طعام", ["en"] = "Dish" } },
+        }));
+        Posts(Summary(1, PostState.Draft), new PostSummary { Id = 2, Title = "كشري", PostKind = "post.recipe", PressId = "weekly", CategoryId = "food", OwnerId = "u-me", State = PostState.Draft, UpdatedAt = DateTimeOffset.Now });
+
+        var desk = Render<Desk>();
+
+        desk.WaitForAssertion(() => GroupText(desk, "drafts").ShouldNotBeNull());
+        desk.FindAll("button").First(b => b.TextContent.Contains("منشور جديد")).Click();
+        desk.WaitForAssertion(() => desk.FindAll("option").Select(o => o.TextContent).ShouldContain("وصفة طعام"));
     }
 
     [Fact]

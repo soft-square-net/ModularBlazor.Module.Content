@@ -74,7 +74,10 @@ public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<Co
             PublishOverride = publish && await access.HasAsync(ContentPermissions.PublishOverride, post.Scopes, ct)
         };
         // A post of a run moves only through the run; taking it down stays.
-        return await workflow.OwnsAsync(post, ct)
+        var ofRun = await workflow.OwnsAsync(post, ct);
+        if (!ofRun && await MayApproveInOneAsync(post, actions, ct))
+            actions = actions with { ApproveInOne = true, ApproveAndPublish = await MayPublishOwnReviewAsync(post, ct) };
+        return ofRun
             ? actions with
             {
                 Accept = false, Assign = false, Return = false, Submit = false, Approve = false, Publish = false, Schedule = false,
@@ -82,6 +85,25 @@ public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<Co
             }
             : actions;
     }
+
+    /// <summary>
+    /// Whether every step from here to the caller's own approval is theirs: accepting what was sent, assigning it to
+    /// themselves (which asks for a review grant of their own, as <see cref="Assign.AssignPostHandler"/> does), approving. A post
+    /// another reviewer has is not taken from them.
+    /// </summary>
+    private async Task<bool> MayApproveInOneAsync(Post post, PostActions actions, CancellationToken ct)
+    {
+        if (actions.Approve) return true;
+        if (post.State is not (PostState.Submitted or PostState.Accepted)) return false;
+        return (post.State != PostState.Submitted || actions.Accept)
+            && (await rights.RequireAssignAsync(post, ct)).IsSuccess
+            && await access.UserHasAsync(access.Me, ContentPermissions.Review, post.Scopes, ct);
+    }
+
+    /// <summary>The rule of <see cref="PostAccess.RequirePublisherAsync"/> for a post its publisher has reviewed.</summary>
+    private async Task<bool> MayPublishOwnReviewAsync(Post post, CancellationToken ct) =>
+        await access.HasAsync(ContentPermissions.Publish, post.Scopes, ct)
+        && await access.HasAsync(ContentPermissions.Editor, [.. post.CategoryKeys.Select(AccessScope.Category)], ct);
 
     /// <summary>
     /// Whether the caller may see the post, as its pages decide it, and the post is bound to this run (the platform's

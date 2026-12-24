@@ -264,10 +264,11 @@ public sealed class ContentItem : AggregateRoot<Guid>, ITenantOwned
         MoveTo(actor, action.Key, action.To, note, now);
     }
 
-    public void Assign(string actor, string? sectionId, string? assigneeId, DateTimeOffset now)
+    public void Assign(string actor, string? sectionId, string? assigneeId, DateTimeOffset now, DateTimeOffset? dueAt = null)
     {
         RequireActive("assign");
         RequireUnlocked(actor, now);
+        if (dueAt is not null) DueAt = dueAt.Value.ToUniversalTime();
         // A content of a unit has no section any more (the unit replaced it): a legacy section id given with it is dropped.
         var previous = AssigneeId;
         SectionId = UnitId is null ? Optional(sectionId) : null;
@@ -413,7 +414,8 @@ public sealed class ContentItem : AggregateRoot<Guid>, ITenantOwned
     }
 
     /// <summary>
-    /// Sets when the assignee's task is due (the workflow's deadline), or none, and tells the lists of work items. False when
+    /// Sets when the assignee's task is due (the workflow's deadline, or one set by hand), or none, and tells the lists of work
+    /// items. False when
     /// nothing changes.
     /// </summary>
     public bool SetDue(string actor, DateTimeOffset? dueAt, DateTimeOffset now)

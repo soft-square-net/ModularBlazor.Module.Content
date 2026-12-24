@@ -1672,6 +1672,47 @@
         }
       }
     },
+    "/api/content/contents/{id}/due": {
+      "put": {
+        "tags": [
+          "Content"
+        ],
+        "operationId": "Content_SetContentDue",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContentDeadline"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/content/contents/{id}/unit": {
       "put": {
         "tags": [
@@ -4157,6 +4198,33 @@
               "null",
               "string"
             ]
+          },
+          "dueAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "ContentDeadline": {
+        "required": [
+          "version",
+          "dueAt"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "dueAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -5935,6 +6003,12 @@
             "type": "boolean"
           },
           "publishOverride": {
+            "type": "boolean"
+          },
+          "approveInOne": {
+            "type": "boolean"
+          },
+          "approveAndPublish": {
             "type": "boolean"
           }
         }

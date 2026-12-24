@@ -38,7 +38,7 @@ public class PostActionsAndShifts
         return new PostActions(Accept: Has("Accept"), Assign: Has("Assign"), Return: Has("Return"),
             SaveCategories: Has("SaveCategories"), EditValues: Has("EditValues"), Submit: Has("Submit"), Approve: Has("Approve"),
             Publish: Has("Publish"), Schedule: Has("Schedule"), Unschedule: Has("Unschedule"), Translate: Has("Translate"), AddContent: Has("AddContent"),
-            Unpublish: Has("Unpublish"));
+            Unpublish: Has("Unpublish")) { ApproveInOne = Has("ApproveInOne"), ApproveAndPublish = Has("ApproveAndPublish") };
     }
 
     private static Post OfTheWorkflow(Post post)
@@ -62,7 +62,7 @@ public class PostActionsAndShifts
         var actions = await ActionsAsync(OfTheWorkflow(PostBuilder.InReview(Now)), PostBuilder.Reviewer, workflowOwns: true,
             ContentPermissions.Review);
 
-        actions.ShouldBe(Only("Return", "Approve", "SaveCategories", "EditValues", "Translate"));
+        actions.ShouldBe(Only("Return", "Approve", "ApproveInOne", "SaveCategories", "EditValues", "Translate"));
     }
 
     [Fact]
@@ -72,6 +72,60 @@ public class PostActionsAndShifts
             ContentPermissions.Accept, ContentPermissions.Assign, ContentPermissions.Return);
 
         actions.ShouldBe(Only("Accept", "Assign", "Return"));
+    }
+
+    private void HoldsReview(string user) => _fixture.Access.UserHasPermissionAsync(user, ContentPermissions.Review,
+        Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>()).Returns(true);
+
+    /// <summary>One step to an approval, and to the site, only for who may take every step in between.</summary>
+    [Theory]
+    [InlineData(false, new[] { ContentPermissions.Assign }, true, false, false)] // may not accept
+    [InlineData(false, new[] { ContentPermissions.Accept }, true, false, false)] // may not assign
+    [InlineData(false, new[] { ContentPermissions.Accept, ContentPermissions.Assign }, false, false, false)] // no review
+    [InlineData(false, new[] { ContentPermissions.Accept, ContentPermissions.Assign }, true, true, false)]
+    [InlineData(false, new[] { ContentPermissions.Accept, ContentPermissions.Assign, ContentPermissions.Publish }, true, true, false)] // not of their own review
+    [InlineData(false, new[] { ContentPermissions.Accept, ContentPermissions.Assign, ContentPermissions.Publish, ContentPermissions.Editor }, true, true, true)]
+    [InlineData(true, new[] { ContentPermissions.Assign, ContentPermissions.Publish, ContentPermissions.Editor }, true, true, true)] // accepted already
+    public async Task OneStepIsOfferedToWhoMayTakeThemAll(bool accepted, string[] permissions, bool review, bool approve, bool publish)
+    {
+        var post = PostBuilder.Submitted(Now);
+        if (accepted) post.Accept(PostBuilder.Manager, PostBuilder.Shift, Now);
+        if (review) HoldsReview("editor-1");
+
+        var actions = await ActionsAsync(post, "editor-1", workflowOwns: false, permissions);
+
+        actions.ApproveInOne.ShouldBe(approve);
+        actions.ApproveAndPublish.ShouldBe(publish);
+    }
+
+    /// <summary>A post in someone else's review is not taken from them, whatever the caller may do.</summary>
+    [Fact]
+    public async Task APostInAnothersReviewIsNotOfferedInOneStep()
+    {
+        HoldsReview("editor-1");
+        var actions = await ActionsAsync(PostBuilder.InReview(Now), "editor-1", workflowOwns: false,
+            ContentPermissions.Accept, ContentPermissions.Assign, ContentPermissions.Publish, ContentPermissions.Editor);
+
+        actions.ApproveInOne.ShouldBeFalse();
+        actions.ApproveAndPublish.ShouldBeFalse();
+    }
+
+    /// <summary>A reviewer without the review now is named in the refusal, never shown as a user id.</summary>
+    [Theory]
+    [InlineData("Mona Reviewer", "'Mona Reviewer' does not hold")]
+    [InlineData(null, "The person you chose does not hold")]
+    public async Task ARefusedReviewerIsNamed(string? name, string expected)
+    {
+        var names = Substitute.For<IUserNames>();
+        names.ResolveAsync(Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>())
+            .Returns(name is null ? [] : [new UserDisplayName("reviewer-2", name)]);
+        _fixture.Services.GetService(typeof(IUserNames)).Returns(names);
+
+        var result = await new ReviewShifts(_fixture.Grants, _fixture.Clock, _fixture.Services).NotAReviewerAsync("reviewer-2", Ct);
+
+        result.IsSuccess.ShouldBeFalse();
+        result.Errors.Single().ShouldStartWith(expected);
+        result.Errors.Single().ShouldNotContain("reviewer-2");
     }
 
     /// <summary>The state decides too: a post in review is neither accepted nor assigned, a published one not returned.</summary>

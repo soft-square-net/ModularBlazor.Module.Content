@@ -160,7 +160,7 @@ public class PublishGateTests
         {
             var problem = PublishCheckErrors.Problems(new PublishCheckOutcome(
                 [new ProviderAnswer<PublishCheckResult>("seo", "seo") { Problem = "It failed." }])).ShouldHaveSingleItem();
-            problem.Message.ShouldBe("تعذّر تشغيل فحص seo، لذا لم يُفحص هذا الإصدار: أخفق بخطأ؛ التفاصيل في سجل الخادم.");
+            problem.Message.ShouldBe("تعذّر تشغيل فحص seo، لذا لم تُفحص هذه النسخة: أخفق بخطأ؛ التفاصيل في سجل الخادم.");
             problem.Fix.ShouldStartWith("أعد المحاولة");
         }
         finally

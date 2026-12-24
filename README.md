@@ -185,6 +185,15 @@ only. The new post opens in the Content Designer's Writer workspace when that mo
 (`contentdesigner/studio-new/{id}?workspace=writer&returnTo=contents/desk`), else on its own page. To make it the home
 page of the people who have it, name it in the host's `Shell:HomePage`.
 
+Someone who reviews or publishes gets two more groups first: **Waiting for your review** (assigned to them, then what
+nobody has yet) and **Ready to publish**. On the post, one button then does the rest: **Approve and publish**, or
+**Approve** for who may not publish. The API says who gets it (`actions.approveInOne`, `actions.approveAndPublish`): only
+a user who may take every step from there. The page takes the same steps as before one by one (accept, assign to me,
+approve, publish), so each is checked and kept in the history, and one that is refused leaves the post where the step
+before it put it. A post in another reviewer's hands is not offered.
+
+A kind goes by the name the tenant gave it on the **Content types** page in the user's language, else by its field's title.
+
 A new post also starts with what the module knows: a kind with an `author` value gets the display name of the person who
 made it, and `datePublished` gets the time it was made, in the time zone of the server (set `TZ` in a container: pages show the clock time as written). While nobody changed that time, the first publication replaces it.
 
@@ -424,7 +433,8 @@ publishes are listed under "Work items, checks and events".
 ## Who assigns work
 
 Moving work between people is five steps: a post's **accept**, **assign**, **transfer** and **return**, and a content's
-**assign** (`POST /contents/{id}/assign`). The setting `Content:Newsroom:WorkflowOwnsAssignment` (default **false**) says
+**assign** (`POST /contents/{id}/assign`). A task can be given a deadline there (`dueAt`), or later with
+`PUT /contents/{id}/due` (null removes it), by the same people. The setting `Content:Newsroom:WorkflowOwnsAssignment` (default **false**) says
 who may take them. With `true` it matters whether the newsroom workflow is working on the post: it is, from the first
 NewsRoom event that names the post with a project, until that project is `Killed` or `Published`
 (`newsroom.project-approved.v1`, `newsroom.project-reapproved.v1`, `newsroom.project-state-changed.v1`). A content is

@@ -62,6 +62,46 @@ public class WorkflowOwnsAssignment
         MayReview(PostBuilder.Reviewer);
     }
 
+    /// <summary>The desk gives a task with its deadline, moves it and takes it away; assigning without one leaves it.</summary>
+    [Fact]
+    public async Task TheDeskSetsAndRemovesTheDeadlineOfATask()
+    {
+        SignInTheManager();
+        var ct = TestContext.Current.CancellationToken;
+        var content = Item();
+        _fixture.Store.Contents.Add(content);
+        var due = _fixture.Clock.Now.AddDays(2);
+        var assign = new AssignContentHandler(_fixture.ContentChanges, _fixture.ContentAccess, _fixture.AssignContentRights(Rights(false)),
+            _fixture.Workflow, _fixture.Store, _fixture.Options);
+        var deadline = new SetContentDueHandler(_fixture.ContentChanges, _fixture.ContentAccess, _fixture.AssignContentRights(Rights(false)),
+            _fixture.Workflow, _fixture.Store, _fixture.Options);
+
+        (await assign.Handle(new AssignContentCommand(content.Id, content.Version, null, "writer-2", due), ct)).IsSuccess.ShouldBeTrue();
+        content.DueAt.ShouldBe(due);
+        (await assign.Handle(new AssignContentCommand(content.Id, content.Version, null, "writer-3"), ct)).IsSuccess.ShouldBeTrue();
+        content.DueAt.ShouldBe(due);
+        (await deadline.Handle(new SetContentDueCommand(content.Id, content.Version, due.AddDays(1)), ct)).IsSuccess.ShouldBeTrue();
+        content.DueAt.ShouldBe(due.AddDays(1));
+        content.AssigneeId.ShouldBe("writer-3");
+        (await deadline.Handle(new SetContentDueCommand(content.Id, content.Version, null), ct)).IsSuccess.ShouldBeTrue();
+        content.DueAt.ShouldBeNull();
+    }
+
+    /// <summary>A deadline is the desk's to set: who may not assign the content is refused.</summary>
+    [Fact]
+    public async Task WhoMayNotAssignMayNotSetADeadline()
+    {
+        var content = Item();
+        _fixture.Store.Contents.Add(content);
+
+        var result = await new SetContentDueHandler(_fixture.ContentChanges, _fixture.ContentAccess, _fixture.AssignContentRights(Rights(false)),
+                _fixture.Workflow, _fixture.Store, _fixture.Options)
+            .Handle(new SetContentDueCommand(content.Id, content.Version, _fixture.Clock.Now.AddDays(1)), TestContext.Current.CancellationToken);
+
+        result.IsSuccess.ShouldBeFalse();
+        content.DueAt.ShouldBeNull();
+    }
+
     /// <summary>Takes the step on something in the state it starts from; also says whether anything changed.</summary>
     private async Task<(ResultStatus Status, string Errors, bool Changed)> TakeAsync(Step step, bool workflowOwns,
         bool project = true, bool projectEnded = false)

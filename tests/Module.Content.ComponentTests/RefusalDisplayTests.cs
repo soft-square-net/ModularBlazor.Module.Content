@@ -117,7 +117,7 @@ public sealed class RefusalDisplayTests : ContentPageHost
         Alert(page).ShouldBe("422: المحتوى غير صالح. · /headline العنوان الرئيسي مطلوب.");
         Alert(page).ShouldNotContain("required");
         // The page's own texts are the module's Arabic ones.
-        page.Find(".ct-header .ct-muted").TextContent.ShouldEndWith("الإصدار 3");
+        page.Find(".ct-header .ct-muted").TextContent.ShouldEndWith("النسخة 3");
         page.Find(".ct-header .ct-muted").TextContent.ShouldContain("الطقس"); // the category's Arabic name
         page.Find(".ct-state strong").TextContent.ShouldBe("قيد المراجعة");
     }

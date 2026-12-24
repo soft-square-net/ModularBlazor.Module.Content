@@ -174,7 +174,7 @@
 
   /// <summary>Of those, the ones the chosen press offers (Content types); all while no press is chosen.</summary>
   private List<string> FormKinds => _form is not { PressId.Length: > 0 } form ? PickerKinds
-    : PickerKinds.Where(kind => _settings.All(s => s.Kind != kind || s.PressIds.Count == 0 || s.PressIds.Contains(form.PressId))).ToList();
+    : PickerKinds.Where(kind => KindSettings.All(s => s.Kind != kind || s.PressIds.Count == 0 || s.PressIds.Contains(form.PressId))).ToList();
 
   private IReadOnlyList<object> ItemColumns =>
   [
@@ -194,7 +194,6 @@
   private List<PressDto> _presses = [];
   private List<CategoryDto> _categories = [];
   private PostForm? _form;
-  private List<PostKindSettingsDto> _settings = [];
 
   /// <summary>
   /// A page of another module may send the writer here with a new post to make: <c>?newKind=post.match-report&amp;newTitle=…&amp;returnTo=tournaments/8/results</c>
@@ -298,19 +297,6 @@
     if (!kinds.Contains(form.Kind)) form.Kind = kinds.Contains("post.article") ? "post.article" : kinds.FirstOrDefault() ?? "";
   }
 
-  /// <summary>Without the settings every kind is offered; Content still refuses one the press does not offer.</summary>
-  private async Task LoadKindSettingsAsync()
-  {
-    try
-    {
-      _settings = [.. await Content.ListPostKindSettingsAsync()];
-    }
-    catch (Exception ex) when (ex is ContentApiException or HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
-    {
-      _settings = [];
-    }
-  }
-
   private async Task ViewChangedAsync(ChangeEventArgs e)
   {
     if (Enum.TryParse<PostView>(e.Value?.ToString(), out var view)) _view = view;
@@ -320,7 +306,6 @@
   private async Task OpenCreate()
   {
     await LoadKindsAsync(); // a kind published since the page opened is offered too
-    await LoadKindSettingsAsync();
     var kinds = PickerKinds;
     _form = new PostForm
     {
