@@ -1,0 +1,349 @@
+@page "/contents/desk"
+@using System.Net.Http.Json
+@using soft.square.net.ModularBlazor.Abstractions.Menus
+@using soft.square.net.Share.All
+@inherits ContentPageBase
+@inject IServiceProvider HostServices
+
+@*
+  My desk: the home page of someone who writes. What is theirs, grouped by what they have to do about it, each row with the
+  one step that comes next; and New post, which asks only for the title, the kind and the category, then opens the post to
+  be written (in the ContentDesigner studio's Writer view when the user has it, else on the post's page). The groups come
+  from the user's own posts (GET /api/content/posts?view=Mine) and their open tasks on contents (GET /api/my-work); a list
+  the server does not give leaves its group out, not the page.
+*@
+
+<PageHeader Title="@L["My desk"]" />
+
+<div class="mud-container ct-page ct-desk">
+  <header class="ct-header">
+    <p class="mud-typography mud-typography-body1 ct-muted">@L["What needs you now, and where your posts are."]</p>
+    <div class="ct-actions">
+      <button type="button" class="mud-button-root mud-button-text mud-button-primary mud-button-medium" @onclick="LoadAsync" disabled="@Busy">@L["Refresh"]</button>
+      <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-large ct-desk-new" @onclick="OpenNewAsync" disabled="@Busy">@L["New post"]</button>
+    </div>
+  </header>
+
+  @if (Error is not null)
+  {
+    <p class="mud-typography mud-typography-body2 ct-error" role="alert">@Error</p>
+  }
+
+  @if (_form is { } form)
+  {
+    <section class="mud-paper mud-elevation-2 ct-card" aria-labelledby="ct-desk-new-title">
+      <h2 id="ct-desk-new-title" class="mud-typography mud-typography-h6">@L["New post"]</h2>
+      @if (_categories.Count == 0)
+      {
+        <p class="mud-typography mud-typography-body2 ct-muted">@L["There is no category to write in yet. Ask an administrator to add one."]</p>
+      }
+      <form class="ct-form" @onsubmit="CreateAsync" @onsubmit:preventDefault>
+        <div class="ct-grid">
+          <div class="mud-input-control ct-wide">
+            <label class="mud-input-label" for="ct-desk-title">@L["Title"]</label>
+            <div class="mud-input-wrapper">
+              <input id="ct-desk-title" class="mud-input-slot" @bind="form.Title" required maxlength="300" @ref="_titleRef" />
+            </div>
+            <div class="mud-input-helper-text">@L["You can change it while you write."]</div>
+          </div>
+          <div class="mud-input-control">
+            <label class="mud-input-label" for="ct-desk-category">@L["Category"]</label>
+            <div class="mud-input-wrapper mud-input-wrapper--select">
+              <select id="ct-desk-category" class="mud-input-slot" value="@form.CategoryId" @onchange="e => ChooseCategory(form, e.Value?.ToString())" required>
+                <option value="">@L["Choose…"]</option>
+                @foreach (var press in _categories.GroupBy(c => c.PressId).OrderBy(g => PressName(g.Key), StringComparer.CurrentCulture))
+                {
+                  <optgroup label="@PressName(press.Key)">
+                    @foreach (var category in press.OrderBy(CategoryName, StringComparer.CurrentCulture))
+                    {
+                      <option value="@category.Id">@CategoryName(category)</option>
+                    }
+                  </optgroup>
+                }
+              </select>
+            </div>
+          </div>
+          <div class="mud-input-control">
+            <label class="mud-input-label" for="ct-desk-kind">@L["Kind"]</label>
+            <div class="mud-input-wrapper mud-input-wrapper--select">
+              <select id="ct-desk-kind" class="mud-input-slot" @bind="form.Kind" required>
+                @foreach (var kind in KindsFor(form.CategoryId))
+                {
+                  <option value="@kind">@KindName(kind)</option>
+                }
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="ct-row-actions">
+          <button type="submit" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" disabled="@(Busy || form.CategoryId.Length == 0 || form.Kind.Length == 0)">@L["Start writing"]</button>
+          <button type="button" class="mud-button-root mud-button-text mud-button-surface mud-button-medium" @onclick="() => _form = null">@L["Cancel"]</button>
+        </div>
+      </form>
+    </section>
+  }
+
+  @if (_loaded)
+  {
+    @if (_tasks.Count + _posts.Count == 0)
+    {
+      <section class="mud-paper mud-elevation-1 ct-card ct-desk-empty">
+        <p class="mud-typography mud-typography-body1">@L["Nothing waits for you. Start with a new post."]</p>
+      </section>
+    }
+
+    @Group("returned", L["Came back to you"], L["Someone asked for a change. Fix it, then send it again."], Mine(PostState.Returned), Reason, L["Fix it"])
+
+    @if (_tasks.Count > 0)
+    {
+      <section class="mud-paper mud-elevation-1 ct-card" data-desk-group="tasks">
+        <h2 class="mud-typography mud-typography-h6">@L["Your tasks"] <span class="ct-chip">@_tasks.Count</span></h2>
+        <ul class="ct-desk-list">
+          @foreach (var task in _tasks)
+          {
+            <li>
+              <div class="ct-desk-what">
+                <a href="@task.Page"><bdi>@Title(task)</bdi></a>
+                <span class="ct-muted">@StateOf(task)</span>
+              </div>
+              @if (task.DueAt is { } due)
+              {
+                <span class="ct-chip @(due < DateTimeOffset.Now ? "ct-desk-late" : "")">@(due < DateTimeOffset.Now ? L["Late: was due {0}", When(due)] : L["Due {0}", When(due)])</span>
+              }
+              <a class="mud-button-root mud-button-outlined mud-button-primary mud-button-small" href="@task.Page" aria-label="@L["Open: {0}", Title(task)]">@L["Open"]</a>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+
+    @Group("drafts", L["Your drafts"], null, Mine(PostState.Draft), null, L["Keep writing"])
+    @Group("waiting", L["With others now"], L["Nothing for you to do. You see here who has each post."], Mine(Waiting), HolderNote, null)
+    @Group("done", L["Published this week"], null, [.. Mine(PostState.Published).Where(p => p.UpdatedAt >= DateTimeOffset.Now.AddDays(-7))], null, null)
+
+    @if (_otherWork > 0)
+    {
+      <p class="mud-typography mud-typography-body2"><a href="my-work">@L["Other things assigned to you: {0}", _otherWork]</a></p>
+    }
+  }
+</div>
+
+@code {
+  private sealed class NewPostForm
+  {
+    public string Title { get; set; } = "";
+    public string CategoryId { get; set; } = "";
+    public string Kind { get; set; } = "";
+  }
+
+  /// <summary>One row of GET /api/my-work, as far as this page reads it.</summary>
+  private sealed record WorkItem(WorkRef Item, string Title, string State, string? Page, DateTimeOffset? DueAt,
+    IReadOnlyDictionary<string, string>? Titles, IReadOnlyDictionary<string, string>? StateTitles);
+  private sealed record WorkRef(string ModuleId, string Type, string Id);
+  private sealed record WorkList(IReadOnlyList<WorkItem> Items, int Total);
+
+  /// <summary>Sent, and not published or sent back yet.</summary>
+  private static readonly PostState[] Waiting =
+    [PostState.Submitted, PostState.Accepted, PostState.InReview, PostState.Approved, PostState.Scheduled, PostState.AwaitingDeskReapproval];
+
+  private const int ReasonsRead = 5;
+
+  private List<PostSummary> _posts = [];
+  private List<WorkItem> _tasks = [];
+  private readonly Dictionary<int, string> _reasons = [];
+  private List<PressDto> _presses = [];
+  private List<CategoryDto> _categories = [];
+  private List<PostKindSettingsDto> _settings = [];
+  private int _otherWork;
+  private bool _loaded;
+  private NewPostForm? _form;
+  private ElementReference _titleRef;
+  private bool _focusTitle;
+
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (firstRender) await LoadAsync();
+    if (_focusTitle && _form is not null)
+    {
+      _focusTitle = false;
+      await _titleRef.FocusAsync();
+    }
+  }
+
+  private Task LoadAsync() => RunAsync(async () =>
+  {
+    var tasks = ReadTasksAsync();
+    _posts = (await Content.ListPostsAsync(PostView.Mine)).OrderByDescending(p => p.UpdatedAt).ToList();
+    (_tasks, _otherWork) = await tasks;
+    await LoadNamesAsync(_posts.Select(p => p.AssigneeId));
+    await ReadReasonsAsync();
+    _loaded = true;
+  });
+
+  /// <summary>
+  /// The user's open tasks on contents, the nearest deadline first, and how many other things My work lists. A post of their
+  /// own is in its own group already. Without an answer there are none: the posts still show.
+  /// </summary>
+  private async Task<(List<WorkItem> Tasks, int Others)> ReadTasksAsync()
+  {
+    try
+    {
+      var list = await HttpClients.CreateClient(HttpClientNames.WebApi).GetFromJsonAsync<WorkList>("api/my-work?take=200", WorkJson);
+      if (list?.Items is not { } items) return ([], 0);
+      var here = items.Where(i => i.Page?.TrimStart('/').StartsWith("contents/items/", StringComparison.Ordinal) == true)
+        .OrderBy(i => i.DueAt ?? DateTimeOffset.MaxValue).ToList();
+      return (here, Math.Max(0, list.Total - here.Count));
+    }
+    catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+    {
+      return ([], 0);
+    }
+  }
+
+  private static readonly System.Text.Json.JsonSerializerOptions WorkJson = new(System.Text.Json.JsonSerializerDefaults.Web);
+
+  /// <summary>Why the newest returned posts came back: the note of their last return.</summary>
+  private async Task ReadReasonsAsync()
+  {
+    _reasons.Clear();
+    var returned = Mine(PostState.Returned).Take(ReasonsRead).ToList();
+    var details = await Task.WhenAll(returned.Select(async p =>
+    {
+      try { return await Content.GetPostAsync(p.Id); }
+      catch (Exception e) when (e is ContentApiException or HttpRequestException or TaskCanceledException) { return null; }
+    }));
+    foreach (var post in details.OfType<PostDetail>())
+      if (post.History?.Where(h => h.Action == "returned").MaxBy(h => h.At)?.Detail is { Length: > 0 } reason) _reasons[post.Id] = reason;
+  }
+
+  private List<PostSummary> Mine(params PostState[] states) => _posts.Where(p => states.Contains(p.State)).ToList();
+
+  private RenderFragment Group(string id, string title, string? help, List<PostSummary> posts, RenderFragment<PostSummary>? note, string? action) =>
+    @<text>
+      @if (posts.Count > 0)
+      {
+        <section class="mud-paper mud-elevation-1 ct-card" data-desk-group="@id">
+          <h2 class="mud-typography mud-typography-h6">@title <span class="ct-chip">@posts.Count</span></h2>
+          @if (help is not null)
+          {
+            <p class="mud-typography mud-typography-body2 ct-muted">@help</p>
+          }
+          <ul class="ct-desk-list">
+            @foreach (var post in posts)
+            {
+              <li @key="post.Id">
+                <div class="ct-desk-what">
+                  <a href="@Address(post)"><bdi>@post.Title</bdi></a>
+                  @note?.Invoke(post)
+                </div>
+                <span class="ct-muted">@When(post.UpdatedAt)</span>
+                @if (action is not null)
+                {
+                  <a class="mud-button-root mud-button-outlined mud-button-primary mud-button-small" href="@Address(post)" aria-label="@($"{action}: {post.Title}")">@action</a>
+                }
+              </li>
+            }
+          </ul>
+        </section>
+      }
+    </text>;
+
+  /// <summary>Under a returned post: what its reviewer asked for.</summary>
+  private RenderFragment<PostSummary> Reason => post =>
+    @<text>
+      @if (_reasons.GetValueOrDefault(post.Id) is { Length: > 0 } reason)
+      {
+        <span class="ct-desk-reason">@L["Asked for: {0}", reason]</span>
+      }
+    </text>;
+
+  /// <summary>Under a sent post: who has it.</summary>
+  private RenderFragment<PostSummary> HolderNote => post => @<span class="ct-desk-holder">@Holder(post)</span>;
+
+  /// <summary>Who has a sent post now, in words.</summary>
+  private string Holder(PostSummary post) => post.State switch
+  {
+    PostState.Submitted => L["Waits for a reviewer. Reviewers take posts while they are on a shift."],
+    PostState.Accepted => L["Accepted. It waits to be given to a reviewer."],
+    PostState.InReview when post.AssigneeId is { } id && Person(id) is { } name && name != id => L["{0} is reviewing it", name],
+    PostState.InReview => L["A reviewer has it"],
+    PostState.Scheduled when post.ScheduledFor is { } at => L["Will be published {0}", When(at)],
+    _ => L["Approved. It waits for the desk to publish it."],
+  };
+
+  private static bool Writing(PostSummary post) => post.State is PostState.Draft or PostState.Returned;
+
+  /// <summary>A post still being written opens to be written; any other opens on its page.</summary>
+  private string Address(PostSummary post) => Writing(post) ? WriteAddress(post.Id) : $"contents/posts/{post.Id}?returnTo=contents%2Fdesk";
+
+  private string WriteAddress(int id) => HasStudio
+    ? $"contentdesigner/studio-new/{id}?workspace=writer&returnTo=contents%2Fdesk"
+    : $"contents/posts/{id}?returnTo=contents%2Fdesk";
+
+  /// <summary>Whether the user's menu leads to the ContentDesigner: it is installed and they may use it.</summary>
+  private bool HasStudio =>
+    HostServices.GetService(typeof(IMenuService)) is IMenuService menus && MenuZones.All.Any(zone => Leads(menus.Zone(zone), "contentdesigner"));
+
+  private static bool Leads(IReadOnlyList<MenuNode> nodes, string href) =>
+    nodes.Any(n => n.Item.Href?.Trim('/') == href || Leads(n.Children, href));
+
+  private static string Language => System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+  private static string Title(WorkItem item) => item.Titles?.GetValueOrDefault(Language) ?? item.Title;
+  private string StateOf(WorkItem item) => item.StateTitles?.GetValueOrDefault(Language) ?? StageName(item.State);
+  private string PressName(string id) => _presses.FirstOrDefault(p => p.Id == id)?.Name ?? id;
+
+  // ------------------------------------------------------------ a new post
+
+  private async Task OpenNewAsync()
+  {
+    var ok = await RunAsync(async () =>
+    {
+      await LoadKindsAsync();
+      _presses = (await Content.ListPressesAsync()).ToList();
+      _categories = (await Content.ListCategoriesAsync()).ToList();
+      try { _settings = [.. await Content.ListPostKindSettingsAsync()]; }
+      catch (Exception e) when (e is ContentApiException or HttpRequestException or TaskCanceledException) { _settings = []; } // every kind is offered; Content still checks
+    });
+    if (!ok) return;
+    _form = new NewPostForm { CategoryId = _categories is [var only] ? only.Id : "" };
+    KeepOffered(_form);
+    _focusTitle = true;
+    StateHasChanged();
+  }
+
+  private void ChooseCategory(NewPostForm form, string? category)
+  {
+    form.CategoryId = category ?? "";
+    KeepOffered(form);
+  }
+
+  private void KeepOffered(NewPostForm form)
+  {
+    var kinds = KindsFor(form.CategoryId);
+    if (!kinds.Contains(form.Kind)) form.Kind = kinds.Contains("post.article") ? "post.article" : kinds.FirstOrDefault() ?? "";
+  }
+
+  /// <summary>The kinds the category's press offers; every kind while none is chosen.</summary>
+  private List<string> KindsFor(string categoryId)
+  {
+    var press = _categories.FirstOrDefault(c => c.Id == categoryId)?.PressId;
+    var kinds = Kinds?.Select(k => k.Key) ?? ContentNames.StarterKinds.Select(k => k.Key);
+    return [.. kinds.Where(kind => press is null || _settings.All(s => s.Kind != kind || s.PressIds.Count == 0 || s.PressIds.Contains(press)))];
+  }
+
+  private async Task CreateAsync()
+  {
+    if (_form is not { } form) return;
+    PostDetail? created = null;
+    var ok = await RunAsync(async () => created = await Content.CreatePostAsync(new NewPost
+    {
+      CategoryId = form.CategoryId,
+      CategoryIds = [],
+      Title = form.Title.Trim(),
+      PostKind = form.Kind,
+    }));
+    if (!ok || created is null) return;
+    _form = null;
+    Nav.NavigateTo(WriteAddress(created.Id));
+  }
+}

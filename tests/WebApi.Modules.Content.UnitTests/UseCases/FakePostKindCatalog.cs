@@ -23,6 +23,14 @@ public sealed class FakePostKindCatalog : IPostKindCatalog
             ? throw new PostKindCatalogUnavailableException("DynamicFields answered 503 Service Unavailable")
             : Task.FromResult<IReadOnlyList<string>>(Values.TryGetValue(key, out var keys) ? keys : ["headline", "description"]);
 
+    /// <summary>The values Content fills in that each kind has; a kind not listed has none.</summary>
+    public Dictionary<string, PostDefaultKeys> Defaults { get; } = [];
+
+    public Task<PostDefaultKeys> DefaultsAsync(string key, int version, CancellationToken ct) =>
+        Down
+            ? throw new PostKindCatalogUnavailableException("DynamicFields answered 503 Service Unavailable")
+            : Task.FromResult(Defaults.GetValueOrDefault(key, PostDefaultKeys.None));
+
     /// <summary>The block.body version each kind takes; a kind not listed takes none.</summary>
     public Dictionary<string, int> Bodies { get; } = [];
 

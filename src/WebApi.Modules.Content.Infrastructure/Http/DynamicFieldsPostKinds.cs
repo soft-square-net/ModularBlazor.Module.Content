@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 using soft.square.net.WebApi.Contracts.Tenancy;
+using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Kinds;
 
@@ -28,7 +29,7 @@ public sealed class DynamicFieldsPostKinds(HttpClient http, IHttpContextAccessor
     /// <summary>What Content reads of DynamicFields' field version (<c>FieldVersionDto</c>): the keys of its values, and its child rules.</summary>
     private sealed record FieldVersionWire(FieldWire? Field);
     private sealed record FieldWire(List<PropertyWire>? Properties, List<ChildWire>? Children);
-    private sealed record PropertyWire(string? Key, string? Kind);
+    private sealed record PropertyWire(string? Key, string? Kind, bool Multiple = false);
     private sealed record ChildWire(string? FieldKey, int Version);
 
     public static string VersionPath(string key, int version) =>
@@ -59,6 +60,22 @@ public sealed class DynamicFieldsPostKinds(HttpClient http, IHttpContextAccessor
         if (wire?.Field?.Properties is not { } properties)
             throw new PostKindCatalogUnavailableException($"DynamicFields answered no values for {key} version {version}");
         IReadOnlyList<string> keys = [.. properties.Select(p => p.Key).OfType<string>()];
+        Keep(cacheKey, keys);
+        return keys;
+    }
+
+    public async Task<PostDefaultKeys> DefaultsAsync(string key, int version, CancellationToken ct)
+    {
+        var cacheKey = $"content-post-kind-defaults|{TenantId()}|{CallerKey()}|{key}|{version}";
+        if (cache.TryGetValue(cacheKey, out PostDefaultKeys? hit) && hit is not null) return hit;
+
+        var wire = await GetAsync<FieldVersionWire>(VersionPath(key, version), ct);
+        if (wire?.Field?.Properties is not { } properties)
+            throw new PostKindCatalogUnavailableException($"DynamicFields answered no values for {key} version {version}");
+        PropertyWire? Find(string name, string kind) =>
+            properties.FirstOrDefault(p => p.Key == name && string.Equals(p.Kind, kind, StringComparison.OrdinalIgnoreCase));
+        var author = Find(PostDocument.AuthorKey, "Text");
+        var keys = new PostDefaultKeys(author is not null, author?.Multiple == true, Find(PostDocument.DatePublishedKey, "DateTime") is { Multiple: false });
         Keep(cacheKey, keys);
         return keys;
     }

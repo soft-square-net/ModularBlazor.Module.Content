@@ -76,6 +76,19 @@ public sealed class DynamicFieldsPostKindsTests
         _handler.Requests.Count.ShouldBe(5);
     }
 
+    [Fact]
+    public async Task SaysWhichOfTheValuesContentFillsInAKindHas()
+    {
+        _handler.Respond(HttpStatusCode.OK, """
+            { "field": { "properties": [ { "key": "author", "kind": "Text", "multiple": true }, { "key": "datePublished", "kind": "DateTime" } ] } }
+            """);
+        (await Catalog().DefaultsAsync("post.news", 2, Ct)).ShouldBe(new PostDefaultKeys(Author: true, AuthorMultiple: true, DatePublished: true));
+
+        // A tenant's own field may use the same keys for something else: another kind of value is not filled in.
+        _handler.Respond(HttpStatusCode.OK, """{ "field": { "properties": [ { "key": "author", "kind": "User" }, { "key": "datePublished", "kind": "Text" } ] } }""");
+        (await Catalog().DefaultsAsync("post.own", 1, Ct)).ShouldBe(PostDefaultKeys.None);
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.Forbidden)]
     [InlineData(HttpStatusCode.NotFound)]

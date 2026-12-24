@@ -1,0 +1,191 @@
+using System.Text.Json;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+using soft.square.net.Module.Content.Pages;
+using soft.square.net.ModularBlazor.Abstractions.Menus;
+using soft.square.net.Share.All;
+using soft.square.net.WebApi.Modules.Content.Client;
+
+namespace soft.square.net.Module.Content.ComponentTests;
+
+/// <summary>
+/// My desk: the user's posts and tasks grouped by what they have to do, who has a sent post, and a new post from a title, a
+/// category and a kind, opened to be written.
+/// </summary>
+public sealed class DeskPageTests : ContentPageHost
+{
+    private readonly IMenuService _menus = Substitute.For<IMenuService>();
+
+    public DeskPageTests()
+    {
+        _menus.Zone(Arg.Any<string>()).Returns([]);
+        Services.AddSingleton(_menus);
+        Posts();
+        Work();
+        Api.Answer(HttpMethod.Get, "api/content/kinds", _ => FakeContentApi.Ok(new[]
+        {
+            new PostKindInfo { Key = "post.article", Title = "Article", UrlPrefix = "posts" },
+            new PostKindInfo { Key = "post.recipe", Title = "Recipe", UrlPrefix = "recipes" },
+        }));
+        Api.Answer(HttpMethod.Get, "api/content/categories", _ => FakeContentApi.Ok(new[]
+        {
+            new CategoryDto { Id = "local", PressId = "daily", Name = "local", NameEn = "Local", NameAr = "محليات" },
+            new CategoryDto { Id = "food", PressId = "weekly", Name = "food", NameEn = "Food", NameAr = "طعام" },
+        }));
+        Api.Answer(HttpMethod.Get, "api/content/presses", _ => FakeContentApi.Ok(new[]
+        {
+            new PressDto { Id = "daily", Name = "Daily" }, new PressDto { Id = "weekly", Name = "Weekly" },
+        }));
+        Api.Answer(HttpMethod.Get, "api/content/kinds/settings", _ => FakeContentApi.Ok(Array.Empty<PostKindSettingsDto>()));
+    }
+
+    private void StudioInMenu() => _menus.Zone("main").Returns(
+        [new MenuNode(new MenuItem("cd", MenuItemKinds.Link, "main", "Designs", "contentdesigner"), [])]);
+
+    private void Posts(params PostSummary[] posts) => Api.Answer(HttpMethod.Get, "api/content/posts", _ => FakeContentApi.Ok(posts));
+
+    private void Work(params object[] items) =>
+        Api.Answer(HttpMethod.Get, "api/my-work", _ => FakeContentApi.Ok(new { items, total = items.Length, shiftIds = Array.Empty<string>() }));
+
+    private static PostSummary Summary(int id, PostState state, string? assignee = null, int daysAgo = 0) => new()
+    {
+        Id = id, Title = $"Post {id}", PostKind = "post.article", PressId = "daily", CategoryId = "local", OwnerId = "u-me", State = state,
+        AssigneeId = assignee, UpdatedAt = DateTimeOffset.Now.AddDays(-daysAgo),
+    };
+
+    private static string? GroupText(IRenderedComponent<Desk> desk, string group) =>
+        desk.FindAll($"[data-desk-group={group}]").FirstOrDefault()?.TextContent;
+
+    [Fact]
+    public void Posts_are_grouped_by_what_the_writer_has_to_do()
+    {
+        Posts(Summary(1, PostState.Draft), Summary(2, PostState.Submitted), Summary(3, PostState.InReview, "u-owner"),
+            Summary(4, PostState.Published), Summary(5, PostState.Published, daysAgo: 9));
+
+        var desk = Render<Desk>();
+
+        desk.WaitForAssertion(() => GroupText(desk, "drafts").ShouldNotBeNull().ShouldContain("Post 1"));
+        var waiting = GroupText(desk, "waiting").ShouldNotBeNull();
+        waiting.ShouldContain("while they are on a shift");
+        waiting.ShouldContain("Mona Owner is reviewing it");
+        var done = GroupText(desk, "done").ShouldNotBeNull();
+        done.ShouldContain("Post 4");
+        done.ShouldNotContain("Post 5");
+        GroupText(desk, "returned").ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_returned_post_says_what_was_asked_for()
+    {
+        Posts(Summary(PostId, PostState.Returned));
+        ServePost(Post(p => p.History =
+        [
+            new PostEventDto { Action = "returned", Detail = "Too long", At = DateTimeOffset.Now.AddDays(-2) },
+            new PostEventDto { Action = "submitted", At = DateTimeOffset.Now.AddDays(-1) },
+            new PostEventDto { Action = "returned", Detail = "Add a source", At = DateTimeOffset.Now },
+        ]));
+
+        var desk = Render<Desk>();
+
+        desk.WaitForAssertion(() => GroupText(desk, "returned").ShouldNotBeNull().ShouldContain("Asked for: Add a source"));
+    }
+
+    [Fact]
+    public void Tasks_are_the_contents_to_work_on_the_nearest_deadline_first_and_the_rest_is_a_link()
+    {
+        object Item(string id, string page, DateTimeOffset? due) => new
+        {
+            item = new { moduleId = "content", type = "Content", id }, title = id, state = "draft", page, dueAt = due,
+        };
+        Work(Item("Later", "contents/items/a", DateTimeOffset.Now.AddDays(3)), Item("Overdue", "contents/items/b", DateTimeOffset.Now.AddHours(-1)),
+            Item("Project", "newsroom/projects/c", null));
+
+        var desk = Render<Desk>();
+
+        desk.WaitForAssertion(() => GroupText(desk, "tasks").ShouldNotBeNull());
+        var tasks = GroupText(desk, "tasks")!;
+        tasks.IndexOf("Overdue", StringComparison.Ordinal).ShouldBeLessThan(tasks.IndexOf("Later", StringComparison.Ordinal));
+        tasks.ShouldContain("Late: was due");
+        tasks.ShouldNotContain("Project");
+        desk.Find("a[href='my-work']").TextContent.ShouldContain("1");
+    }
+
+    [Fact]
+    public void Without_my_work_the_posts_still_show()
+    {
+        Api.Answer(HttpMethod.Get, "api/my-work", _ => new HttpResponseMessage(System.Net.HttpStatusCode.NotFound));
+        Posts(Summary(1, PostState.Draft));
+
+        var desk = Render<Desk>();
+
+        desk.WaitForAssertion(() => GroupText(desk, "drafts").ShouldNotBeNull());
+        desk.FindAll("[role=alert]").ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(true, "contentdesigner/studio-new/1?workspace=writer&returnTo=contents%2Fdesk")]
+    [InlineData(false, "contents/posts/1?returnTo=contents%2Fdesk")]
+    public void A_draft_opens_to_be_written_in_the_studio_when_the_menu_has_it(bool studio, string address)
+    {
+        if (studio) StudioInMenu();
+        Posts(Summary(1, PostState.Draft));
+
+        var desk = Render<Desk>();
+
+        desk.WaitForAssertion(() => desk.Find("[data-desk-group=drafts] a").GetAttribute("href").ShouldBe(address));
+    }
+
+    [Fact]
+    public void A_new_post_asks_for_a_title_a_category_and_a_kind_and_opens_it()
+    {
+        StudioInMenu();
+        Api.Answer(HttpMethod.Post, "api/content/posts", _ => new HttpResponseMessage(System.Net.HttpStatusCode.Created) { Content = System.Net.Http.Json.JsonContent.Create(Post()) });
+        var desk = Render<Desk>();
+        desk.WaitForAssertion(() => desk.Find(".ct-desk-new").HasAttribute("disabled").ShouldBeFalse());
+
+        desk.Find(".ct-desk-new").Click();
+        desk.WaitForAssertion(() => desk.Find("#ct-desk-title"));
+        desk.FindAll("form input, form select, form textarea").Count.ShouldBe(3);
+        desk.Find("#ct-desk-title").Change("  A garden opens ");
+        desk.Find("#ct-desk-category").Change("local");
+        desk.Find("form").Submit();
+
+        var nav = Services.GetRequiredService<NavigationManager>();
+        desk.WaitForAssertion(() => nav.Uri.ShouldEndWith($"contentdesigner/studio-new/{PostId}?workspace=writer&returnTo=contents%2Fdesk"));
+        var sent = JsonDocument.Parse(Api.Calls.Single(c => c.Method == HttpMethod.Post).Body!).RootElement;
+        sent.GetProperty("title").GetString().ShouldBe("A garden opens");
+        sent.GetProperty("categoryId").GetString().ShouldBe("local");
+        sent.GetProperty("postKind").GetString().ShouldBe("post.article");
+    }
+
+    [Fact]
+    public void Only_the_kinds_the_categorys_press_offers_are_listed()
+    {
+        Api.Answer(HttpMethod.Get, "api/content/kinds/settings", _ => FakeContentApi.Ok(new[]
+        {
+            new PostKindSettingsDto { Kind = "post.recipe", PressIds = ["weekly"] },
+        }));
+        var desk = Render<Desk>();
+        desk.WaitForAssertion(() => desk.Find(".ct-desk-new").HasAttribute("disabled").ShouldBeFalse());
+        desk.Find(".ct-desk-new").Click();
+        desk.WaitForAssertion(() => desk.Find("#ct-desk-category"));
+
+        desk.Find("#ct-desk-category").Change("local");
+        desk.FindAll("#ct-desk-kind option").Select(o => o.GetAttribute("value")).ShouldBe(["post.article"]);
+        desk.Find("#ct-desk-category").Change("food");
+        desk.FindAll("#ct-desk-kind option").Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public void In_Arabic_the_page_speaks_Arabic()
+    {
+        UseCulture("ar");
+        Posts(Summary(1, PostState.Draft), Summary(2, PostState.Approved));
+
+        var desk = Render<Desk>();
+
+        desk.WaitForAssertion(() => GroupText(desk, "drafts").ShouldNotBeNull().ShouldContain("مسوداتك"));
+        GroupText(desk, "waiting")!.ShouldContain("ينتظر أن ينشره الديسك");
+        desk.Find(".ct-desk-new").TextContent.ShouldBe("منشور جديد");
+    }
+}

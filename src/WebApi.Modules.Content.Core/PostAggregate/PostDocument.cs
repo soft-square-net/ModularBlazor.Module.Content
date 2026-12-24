@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 
@@ -59,6 +61,39 @@ public sealed record PostDocument(
         }
         return new PostDocument(kind, version, JsonSerializer.SerializeToElement(values), Empty(), children);
     }
+
+    /// <summary>The root value a post's byline is kept in, and the one its publish date is.</summary>
+    public const string AuthorKey = "author", DatePublishedKey = "datePublished";
+
+    /// <summary>
+    /// The document with the values Content knows of a new post: its byline (a list with one name when
+    /// <paramref name="authorIsList"/>) and its publish date. A null one, or one the root already holds, is left as it is.
+    /// </summary>
+    public PostDocument WithDefaults(string? author, bool authorIsList, DateTimeOffset? datePublished)
+    {
+        var root = JsonNode.Parse(Content.GetRawText()) as JsonObject ?? [];
+        if (!string.IsNullOrWhiteSpace(author) && !root.ContainsKey(AuthorKey))
+            root[AuthorKey] = authorIsList ? new JsonArray(author.Trim()) : author.Trim();
+        if (datePublished is { } date && !root.ContainsKey(DatePublishedKey)) root[DatePublishedKey] = DateText(date);
+        return this with { Content = JsonSerializer.SerializeToElement(root) };
+    }
+
+    /// <summary>
+    /// The document as first published at <paramref name="published"/>: a publish date still the one Content filled in when
+    /// the post was made (<paramref name="created"/>, to the minute, as an editor of the values may drop the seconds) becomes
+    /// the real one. Any other date is the writer's own and stays.
+    /// </summary>
+    public PostDocument WithPublishDate(DateTimeOffset created, DateTimeOffset published)
+    {
+        if (RootText(DatePublishedKey) is not { } text
+            || !DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var held)
+            || (held - created).Duration() >= TimeSpan.FromMinutes(1)) return this;
+        var root = JsonNode.Parse(Content.GetRawText())!.AsObject();
+        root[DatePublishedKey] = DateText(published);
+        return this with { Content = JsonSerializer.SerializeToElement(root) };
+    }
+
+    private static string DateText(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
 
     /// <summary>Whether the document holds a body at its top: its text is in the body, not in a plain body beside it.</summary>
     public bool HasBody => (Children ?? []).Any(c => BodyTree.IsBody(c.SchemaId));
