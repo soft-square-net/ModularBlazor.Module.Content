@@ -88,6 +88,13 @@
 .ct-goto:focus { outline: 2px solid var(--mud-palette-primary); outline-offset: 2px; border-radius: 8px; }
 .ct-preview-frame[data-device="mobile"], .ct-preview-frame[data-device="amp"] { width: 390px; }
 .ct-preview-frame[data-device="tablet"] { width: 768px; }
+/* In the preview dialog the choices share a row and the frame takes the height that is left, so only the post scrolls. */
+.ct-preview-dialog { display: flex; flex-direction: column; height: calc(100vh - 180px); }
+.ct-preview-dialog > * { flex: none; }
+.ct-preview-dialog .ct-row-actions > .ct-inline { flex: 0 1 220px; width: auto; min-width: 120px; }
+.ct-preview-dialog .ct-preview-frame { flex: 1 1 auto; min-height: 240px; margin-inline: auto; }
+.ct-preview-dialog .ct-preview-frame:not([data-device="mobile"], [data-device="amp"], [data-device="tablet"]) { width: 100%; }
+.ct-preview-dialog .ct-preview-frame iframe { height: 100%; }
 
 /* The post kinds page: one card per kind, its URL pattern and a live example. */
 .ct-kind-url { margin-bottom: 12px; }

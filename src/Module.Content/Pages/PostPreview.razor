@@ -1,0 +1,119 @@
+@inherits ContentPageBase
+@using System.Text.Json
+
+@*
+  A post's page as readers will see it (GET /posts/{id}/render): the working copy in a device and a language, in a
+  sandboxed frame as wide as the device. On the post page it renders when asked; Live (the preview dialog) renders at
+  once and again with each choice.
+*@
+
+<div class="ct-row-actions">
+  <div class="mud-input-control ct-inline">
+    <label class="mud-input-label" for="ct-preview-device">@L["Device"]</label>
+    <div class="mud-input-wrapper">
+      <select id="ct-preview-device" class="mud-input-slot" @bind="_device" @bind:after="ChosenAsync">
+        <option value="default">@L["Default"]</option>
+        <option value="mobile">@L["Mobile"]</option>
+        <option value="tablet">@L["Tablet"]</option>
+        <option value="desktop">@L["Desktop"]</option>
+        <option value="amp">AMP</option>
+      </select>
+    </div>
+  </div>
+  <div class="mud-input-control ct-inline">
+    <label class="mud-input-label" for="ct-preview-language">@L["Language"]</label>
+    <div class="mud-input-wrapper">
+      <select id="ct-preview-language" class="mud-input-slot" @bind:get="Culture" @bind:set="CultureChosenAsync">
+        <option value="">@L["As written"]</option>
+        @foreach (var language in Languages.Order())
+        {
+          <option value="@language">@language</option>
+        }
+      </select>
+    </div>
+  </div>
+  @if (!Live)
+  {
+    <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="RenderPostAsync" disabled="@(Busy || Disabled)">@L["Preview"]</button>
+  }
+</div>
+@if (Live && Busy)
+{
+  <p class="mud-typography mud-typography-body2 ct-muted" role="status">@L["Loading…"]</p>
+}
+@if (Error is not null)
+{
+  <p class="mud-typography mud-typography-body2 ct-error" role="alert">@Error</p>
+}
+@if (_html is not null)
+{
+  <div class="ct-preview-frame" data-device="@_shown">
+    @* sandbox: no scripts and no navigation; same-origin, or the browser blocks the page's pictures and stylesheets (they come from the site's own host). *@
+    <iframe sandbox="allow-same-origin" srcdoc="@_html" title="@L["Preview"]"></iframe>
+  </div>
+}
+
+@code {
+  [Parameter, EditorRequired] public int PostId { get; set; }
+
+  /// <summary>The languages the post is translated into.</summary>
+  [Parameter] public IEnumerable<string> Languages { get; set; } = [];
+
+  /// <summary>The language to render; empty: as written.</summary>
+  [Parameter] public string Culture { get; set; } = "";
+  [Parameter] public EventCallback<string> CultureChanged { get; set; }
+
+  /// <summary>Renders at once and with every choice, without a button.</summary>
+  [Parameter] public bool Live { get; set; }
+
+  /// <summary>The page around it is busy.</summary>
+  [Parameter] public bool Disabled { get; set; }
+
+  private string _device = "default";
+  private string _shown = "default";
+  private string? _html;
+  private int _asked;
+
+  protected override Task OnInitializedAsync() => ChosenAsync();
+
+  private Task ChosenAsync() => Live ? RenderPostAsync() : Task.CompletedTask;
+
+  private async Task CultureChosenAsync(string? culture)
+  {
+    Culture = culture ?? "";
+    await CultureChanged.InvokeAsync(Culture);
+    await ChosenAsync();
+  }
+
+  private Task RenderPostAsync() => RunAsync(async () =>
+  {
+    var (asked, device) = (++_asked, _device);
+    var query = "device=" + Uri.EscapeDataString(device)
+      + (string.IsNullOrEmpty(Culture) ? "" : "&culture=" + Uri.EscapeDataString(Culture));
+    using var response = await HttpClients.CreateClient(HttpClientNames.WebApi).GetAsync($"api/content/posts/{PostId}/render?{query}");
+    var text = await response.Content.ReadAsStringAsync();
+    if (asked != _asked) return; // another device or language was chosen meanwhile
+    if (!response.IsSuccessStatusCode)
+    {
+      _html = null; // not the last choice's page under this one's error
+      throw new InvalidOperationException(Translate(ProblemDetail(text)) ?? L["The preview could not be rendered."]);
+    }
+    _html = text;
+    _shown = device;
+  }, toast: false);
+
+  /// <summary>The detail (else the title) of a problem response.</summary>
+  private static string? ProblemDetail(string text)
+  {
+    try
+    {
+      using var problem = JsonDocument.Parse(text);
+      if (problem.RootElement.ValueKind != JsonValueKind.Object) return null;
+      foreach (var name in new[] { "detail", "title" })
+        if (problem.RootElement.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+            && value.GetString() is { Length: > 0 } message) return message;
+    }
+    catch (JsonException) { }
+    return null;
+  }
+}
