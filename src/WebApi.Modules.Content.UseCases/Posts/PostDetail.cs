@@ -57,6 +57,13 @@ public sealed record PostDetail(int Id, string PostKind, string PressId, string 
     /// published. Empty while the kind has no prefix. What a page shows as the address before publishing.
     /// </summary>
     public IReadOnlyDictionary<string, string> PlannedPaths { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>
+    /// The language the post is written in, which its document may not name: the root's <c>inLanguage</c>, else what its
+    /// address or slug says, else the tenant's default language (the one it went live in, once published), else English.
+    /// The language its pages are made in, so a client need not work it out from <see cref="Document"/>.
+    /// </summary>
+    public string Language { get; init; } = SitePaths.FallbackLanguage;
 }
 
 /// <summary>

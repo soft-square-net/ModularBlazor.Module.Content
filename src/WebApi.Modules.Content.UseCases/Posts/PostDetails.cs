@@ -1,6 +1,7 @@
 using soft.square.net.WebApi.Modules.Content.Core;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
+using soft.square.net.WebApi.Contracts.Tenancy;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate.Specifications;
@@ -14,7 +15,7 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts;
 /// <summary>Reads one Post as the caller may see it, and maps it to <see cref="PostDetail"/>.</summary>
 public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<ContentItem> contents, PostAccess access, IOptions<ContentOptions> options,
     PostKindRules kinds, AssignmentRights rights, PostEditors editors, PostTranslators translators, WorkflowSwitch workflow,
-    ContentLockViews locks, RichText.RichTextRights richText)
+    ContentLockViews locks, RichText.RichTextRights richText, ITenantContext? tenant = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -40,7 +41,8 @@ public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<Co
             Contents = links,
             RichText = RichText.RichTextRights.Name(await richText.ForPostAsync(post, ct)),
             UrlPattern = pattern,
-            PlannedPaths = post.PlannedPaths(prefix, pattern, access.Now)
+            PlannedPaths = post.PlannedPaths(prefix, pattern, access.Now),
+            Language = SitePaths.Working(post, detail.Document, options.Value.LanguageOf(tenant?.TenantId))
         };
     }
 
