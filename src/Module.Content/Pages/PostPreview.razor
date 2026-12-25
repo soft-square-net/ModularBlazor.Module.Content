@@ -9,9 +9,9 @@
 
 <div class="ct-row-actions">
   <div class="mud-input-control ct-inline">
-    <label class="mud-input-label" for="ct-preview-device">@L["Device"]</label>
+    <label class="mud-input-label" for="@Id("device")">@L["Device"]</label>
     <div class="mud-input-wrapper">
-      <select id="ct-preview-device" class="mud-input-slot" @bind="_device" @bind:after="ChosenAsync">
+      <select id="@Id("device")" class="mud-input-slot" @bind="_device" @bind:after="ChosenAsync">
         <option value="default">@L["Default"]</option>
         <option value="mobile">@L["Mobile"]</option>
         <option value="tablet">@L["Tablet"]</option>
@@ -21,9 +21,9 @@
     </div>
   </div>
   <div class="mud-input-control ct-inline">
-    <label class="mud-input-label" for="ct-preview-language">@L["Language"]</label>
+    <label class="mud-input-label" for="@Id("language")">@L["Language"]</label>
     <div class="mud-input-wrapper">
-      <select id="ct-preview-language" class="mud-input-slot" @bind:get="Culture" @bind:set="CultureChosenAsync">
+      <select id="@Id("language")" class="mud-input-slot" @bind:get="Culture" @bind:set="CultureChosenAsync">
         <option value="">@L["As written"]</option>
         @foreach (var language in Languages.Order())
         {
@@ -68,6 +68,9 @@
 
   /// <summary>The page around it is busy.</summary>
   [Parameter] public bool Disabled { get; set; }
+
+  /// <summary>The dialog opens over the post page, which has this preview too: each has ids of its own, or a label names the other's list.</summary>
+  private string Id(string list) => (Live ? "ct-preview-dialog-" : "ct-preview-") + list;
 
   private string _device = "default";
   private string _shown = "default";

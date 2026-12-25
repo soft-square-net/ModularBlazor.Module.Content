@@ -8,7 +8,7 @@ using soft.square.net.WebApi.Modules.Content.Client;
 
 namespace soft.square.net.Module.Content.ComponentTests;
 
-/// <summary>The content page's "Preview" opens its post's preview in a dialog, which renders the working copy.</summary>
+/// <summary>The content page's and the post page's "Preview" open the post's preview in a dialog, which renders the working copy.</summary>
 public sealed class PostPreviewTests : ContentPageHost
 {
     private static readonly Guid ItemId = Guid.Parse("1b0c3a4e-2f7d-4c1e-9a55-0d2b8e6f7a10");
@@ -84,11 +84,27 @@ public sealed class PostPreviewTests : ContentPageHost
         dialog.Find("iframe").GetAttribute("sandbox").ShouldBe("allow-same-origin");
         dialog.Find("h2").TextContent.ShouldBe("Rain in Cairo");
 
-        dialog.Find("#ct-preview-device").Change("mobile");
+        dialog.Find("#ct-preview-dialog-device").Change("mobile");
         dialog.WaitForAssertion(() => dialog.Find(".ct-preview-frame").GetAttribute("data-device").ShouldBe("mobile"));
-        dialog.Find("#ct-preview-language").Change("en");
+        dialog.Find("#ct-preview-dialog-language").Change("en");
 
         dialog.WaitForAssertion(() => _queries.ShouldBe(["?device=default", "?device=mobile", "?device=mobile&culture=en"]));
+    }
+
+    [Fact]
+    public void The_dialog_over_the_post_page_shares_no_id_with_it()
+    {
+        ServePost(Post());
+        ServeRender();
+        var page = Render<PostPage>(p => p.Add(x => x.Id, PostId));
+        page.WaitForAssertion(() => page.FindAll("#ct-preview-device").ShouldNotBeEmpty());
+        var dialog = OpenDialog();
+        dialog.WaitForAssertion(() => dialog.FindAll("select").Count.ShouldBe(2));
+
+        var ids = dialog.FindAll("[id]").Select(e => e.Id).ToList();
+        ids.ShouldNotBeEmpty();
+        ids.Intersect(page.FindAll("[id]").Select(e => e.Id)).ShouldBeEmpty();
+        dialog.FindAll("label").Select(l => l.GetAttribute("for")).ShouldBe(dialog.FindAll("select").Select(e => e.Id));
     }
 
     [Fact]
@@ -114,6 +130,34 @@ public sealed class PostPreviewTests : ContentPageHost
     }
 
     [Fact]
+    public void The_post_page_previews_its_post_in_the_dialog()
+    {
+        ServePost(Post());
+        ServeRender();
+        object? sent = null;
+        Dialogs.ShowAsync(PreviewPostDialog.DialogId, Arg.Do<object?>(p => sent = p), Arg.Any<DialogOptions?>(), Arg.Any<CancellationToken>())
+            .Returns(DialogResult.Cancel());
+        var page = Render<PostPage>(p => p.Add(x => x.Id, PostId));
+        AngleSharp.Dom.IElement? Button() => page.FindAll(".ct-header button").FirstOrDefault(b => b.TextContent.Trim() == "Preview");
+        page.WaitForAssertion(() => Button().ShouldNotBeNull());
+        Button()!.GetAttribute("aria-haspopup").ShouldBe("dialog");
+
+        Button()!.Click();
+
+        sent.ShouldBe(new PreviewPostDialog.PreviewPostParameters(PostId));
+        _queries.ShouldBeEmpty(); // the dialog renders it, not the page's own preview section
+    }
+
+    [Fact]
+    public void A_post_that_could_not_be_read_has_no_preview_button()
+    {
+        var page = Render<PostPage>(p => p.Add(x => x.Id, PostId));
+
+        page.WaitForAssertion(() => page.Find("[role=alert]").TextContent.ShouldStartWith("404"));
+        page.FindAll(".ct-header button").ShouldNotContain(b => b.TextContent.Trim() == "Preview");
+    }
+
+    [Fact]
     public void The_post_page_renders_only_when_asked()
     {
         ServePost(Post());
@@ -122,7 +166,7 @@ public sealed class PostPreviewTests : ContentPageHost
         page.WaitForAssertion(() => page.FindAll("#ct-preview-device").ShouldNotBeEmpty());
         _queries.ShouldBeEmpty();
 
-        page.FindAll("button").Single(b => b.TextContent.Trim() == "Preview").Click();
+        page.FindAll(".ct-row-actions button").Single(b => b.TextContent.Trim() == "Preview").Click();
 
         page.WaitForAssertion(() => page.Find(".ct-preview-frame iframe").GetAttribute("srcdoc").ShouldBe("<h1>Rain</h1>"));
     }

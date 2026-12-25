@@ -497,7 +497,8 @@ with the workflow steps, the assignment and "Edit values" (DynamicFields' dialog
 items, and Contents Management lists the ones assigned to you, or all you can see. Other pages may link to this address.
 A refused step keeps what was typed. A writer needs `dynamicfields.read` for the dialog. **Preview** opens the content's
 post (the one the page was opened from, else the one it was made in) as readers will see it, in the dialog
-`Module.Content/preview-post` (`{ postId }`); a content without a post has no such button.
+`Module.Content/preview-post` (`{ postId }`); a content without a post has no such button. The post's page has the same button, for the post
+as last saved.
 
 **New content.** The post page offers **New content** to whoever may edit the post now and holds `content.author` in its
 primary category (`addContent`). The kinds listed are the blocks the post's kind takes in DynamicFields, each at the
