@@ -226,6 +226,32 @@ public sealed class WorkItemsToOutbox(ContentEventPublisher publisher) : IDomain
     }
 }
 
+/// <summary>
+/// The work item <c>content:content:{id}</c> as the manifest declares it. The states are the built-in pipeline's stages,
+/// named as the client names them (<c>ContentNames.Stage</c> and its <c>i18n/ar.json</c>); a tenant's own pipeline with
+/// other keys has no names and no closed state here.
+/// </summary>
+public static class LibraryContentWorkItems
+{
+    private static Dictionary<string, string> Text(string en, string ar) => new() { ["en"] = en, ["ar"] = ar };
+
+    public static WorkItemTypeDefinition Definition { get; } = new(ContentWorkItems.Content)
+    {
+        PagePattern = "contents/items/{id}",
+        ClosedStates = [ContentWorkItems.States.Accepted],
+        Titles = Text("Content item", "عنصر محتوى"),
+        StateTitles = new Dictionary<string, IReadOnlyDictionary<string, string>>
+        {
+            [ContentWorkItems.States.Assigned] = Text("Assigned", "مكلَّف به"),
+            [ContentWorkItems.States.InProgress] = Text("In progress", "قيد العمل"),
+            [ContentWorkItems.States.Submitted] = Text("Submitted", "مُرسل"),
+            [ContentWorkItems.States.InReview] = Text("In review", "قيد المراجعة"),
+            [ContentWorkItems.States.Accepted] = Text("Accepted", "مقبول"),
+            [ContentWorkItems.States.Returned] = Text("Returned", "مُعاد")
+        }
+    };
+}
+
 /// <summary>The work item <c>content:post-review:{postId}</c> as the manifest declares it.</summary>
 public static class PostReviewWorkItems
 {

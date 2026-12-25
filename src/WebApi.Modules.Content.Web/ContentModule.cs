@@ -46,11 +46,11 @@ public sealed class ContentModule : IRuntimeModule
         // terms: the host grants it in every active tenant while Content is active (any module's permission, granted
         // even while that module is not installed).
         ServiceClient = new ServiceClientRights("Content:Render:ServiceClientId", ["dynamicfields.read", "keywords.read", "taxonomies.read"]),
-        // For lists such as the platform's "My work": a content's page in the client, and when it needs no more work. The
-        // states are the built-in pipeline's keys; a tenant's own pipeline with other keys has no closed state here.
+        // For lists such as the platform's "My work": a content's page in the client, its names, and when it needs no more
+        // work. The states are the built-in pipeline's keys; a tenant's own pipeline with other keys has none of these here.
         WorkItemTypes =
         [
-            new(ContentWorkItems.Content) { PagePattern = "contents/items/{id}", ClosedStates = [ContentWorkItems.States.Accepted] },
+            soft.square.net.WebApi.Modules.Content.UseCases.Events.LibraryContentWorkItems.Definition,
             WithdrawalWorkItems.Definition,
             // A post's review, assigned to its reviewer (counts toward their workload in NewsRoom).
             soft.square.net.WebApi.Modules.Content.UseCases.Events.PostReviewWorkItems.Definition,
