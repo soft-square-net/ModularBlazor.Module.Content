@@ -1,3 +1,5 @@
+using soft.square.net.WebApi.SharedKernel;
+using soft.square.net.WebApi.Modules.Content.Core.AuthorAggregate;
 using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -279,8 +281,10 @@ public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider
         try
         {
             var found = await names.ResolveAsync([.. ids.Take(IUserNames.MaxIds)], ct);
+            var pages = await RecordsAsync(ct);
             return found.Where(n => !string.IsNullOrWhiteSpace(n.DisplayName))
-                .ToDictionary(n => n.UserId, n => new RenderPerson(n.DisplayName, AuthorPage(n.DisplayName, culture)), StringComparer.Ordinal);
+                .ToDictionary(n => n.UserId, n => new RenderPerson(n.DisplayName,
+                    pages.TryGetValue(n.UserId, out var slug) ? AuthorPage(slug, culture) : null), StringComparer.Ordinal);
         }
         catch (Exception e) when (e is UserNamesUnavailableException or UnauthorizedAccessException or ArgumentException)
         {
@@ -288,6 +292,13 @@ public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider
             return null;
         }
     }
+
+    /// <summary>The members with a published author record, and its address: only they have a page of their own.</summary>
+    private async Task<Dictionary<string, string>> RecordsAsync(CancellationToken ct) =>
+        services.GetService(typeof(IReadRepository<AuthorProfile>)) is IReadRepository<AuthorProfile> authors
+            ? (await authors.ListAsync(ct)).Where(a => a.Published && a.UserId is not null)
+                .GroupBy(a => a.UserId!, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Slug, StringComparer.Ordinal)
+            : [];
 
     /// <summary>The bylines written as text, with their author pages; null when there are none or no template.</summary>
     private Dictionary<string, RenderPerson>? AuthorPages(IReadOnlySet<string> names, string culture)

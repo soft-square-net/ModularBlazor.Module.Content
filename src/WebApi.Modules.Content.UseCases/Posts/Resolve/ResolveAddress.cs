@@ -43,10 +43,10 @@ public static class AddressStatus
 /// <item>A language the post is not published in: not found. An unpublished post: gone.</item>
 /// </list>
 /// A found post is served as the public post is: its fields' value rules applied (<see cref="PublishedFieldRules"/>;
-/// unavailable without them), with its concepts and the keyword-link settings (<see cref="PublicPostLinking"/>).
+/// unavailable without them), with its concepts and the keyword-link settings (<see cref="PublicPostLinking"/>) and its authors (<see cref="PublicBylines"/>).
 /// </summary>
 public sealed class ResolveAddressHandler(IReadRepository<Post> reader, IContentStore store, PublishedFieldRules rules,
-    PublicPostLinking? linking = null)
+    PublicPostLinking? linking = null, PublicBylines? authors = null)
     : IQueryHandler<ResolveAddressQuery, Result<ResolvedAddress>>
 {
     public async ValueTask<Result<ResolvedAddress>> Handle(ResolveAddressQuery query, CancellationToken ct)
@@ -96,6 +96,7 @@ public sealed class ResolveAddressHandler(IReadRepository<Post> reader, IContent
                 var read = await rules.ReadAsync(published, ct);
                 if (!read.IsSuccess) return read.As<ResolvedAddress>();
                 published = linking is null ? read.Value : await linking.AddAsync(read.Value, ct);
+                if (authors is not null) published = await authors.AddAsync(published, ct);
             }
             return new ResolvedAddress(AddressStatus.Found, post.StablePublicId, Post: published, Language: target);
         }

@@ -120,11 +120,20 @@ public sealed class ListingConcepts(IPostListings listings, IReadRepository<Post
 
 /// <summary>
 /// Fills the bylines of listed posts, as <see cref="ListingConcepts"/> fills their concepts: the values (text or member) of
-/// every field whose schema.org property is <c>author</c>, after the value rules, so a hidden byline lists nothing.
+/// every field whose schema.org property is <c>author</c>, after the value rules, so a hidden byline lists nothing. Names in
+/// published translations count too: a page in another language links the name as it is translated.
 /// </summary>
 public sealed class ListingAuthors(IPostListings listings, IReadRepository<Post> reader, IRenderCatalogSource catalogs,
     PublishedFieldRules rules, ILogger<ListingAuthors> log)
 {
+    /// <summary>One byline: where it is in the document (the same in every translation), its kind and what is written.</summary>
+    private readonly record struct Byline(string At, PropertyKind Kind, string Written)
+    {
+        /// <summary>Its <see cref="PostListingAuthor"/> key; null for a name without a letter or a digit, or a key too long.</summary>
+        public string? Key => (Kind == PropertyKind.User ? "u:" + Written : AuthorSlug.From(Written) is { Length: > 0 } slug ? "s:" + slug : null)
+            is { Length: <= PostListingAuthor.MaxLength } key ? key : null;
+    }
+
     public async Task<int> IndexAsync(CancellationToken ct)
     {
         var ids = await listings.UnindexedAuthorsAsync(ListingConcepts.Batch, ct);
@@ -132,16 +141,12 @@ public sealed class ListingAuthors(IPostListings listings, IReadRepository<Post>
         var done = 0;
         foreach (var post in await reader.ListAsync(new ListedPostsSpec(ids), ct))
         {
-            var document = PostDetails.ReadDocument(post.PublishedDocumentJson, post.PublishedTitle ?? post.Title, post.PublishedBody ?? post.Body,
-                $"Post {post.Id} has an invalid published document.");
             var keys = new HashSet<string>(StringComparer.Ordinal);
             try
             {
-                if (document.SchemaId != PostDocument.LegacySchemaId)
-                {
-                    var read = await rules.ApplyAsync(document, post.PublishedBody ?? "", SitePaths.Original(post, document), ct);
-                    await WalkAsync(PostRendering.Tree(read.Document), 1, keys, ct);
-                }
+                if (await DocumentAsync(post, ct) is { } document)
+                    foreach (var written in Versions(post, document))
+                        keys.UnionWith((await BylinesAsync(written, ct)).Select(b => b.Key).OfType<string>());
             }
             catch (Exception e) when (PublishedFieldRules.Unanswered(e, ct))
             {
@@ -153,7 +158,56 @@ public sealed class ListingAuthors(IPostListings listings, IReadRepository<Post>
         return done;
     }
 
-    private async Task WalkAsync(RenderContent content, int depth, HashSet<string> keys, CancellationToken ct)
+    /// <summary>
+    /// The name behind an author address, as the post's page in <paramref name="language"/> shows it: of the byline that is
+    /// written so in any of the post's languages. Null when the post has no such byline, or DynamicFields does not answer.
+    /// </summary>
+    public async Task<string?> NameAsync(Post post, string slug, string language, CancellationToken ct)
+    {
+        try
+        {
+            if (await DocumentAsync(post, ct) is not { } document) return null;
+            var chain = PostTranslationRules.Chain(language, post.PublishedTranslations.Select(t => t.Language))
+                .Select(l => post.PublishedTranslations.First(t => t.Language == l)).ToList();
+            var shown = await BylinesAsync(PostTranslationRules.Apply(document, chain), ct);
+            if (shown.FirstOrDefault(b => b.Key == "s:" + slug) is { Written: { } own }) return own;
+            foreach (var version in Versions(post, document))
+                if ((await BylinesAsync(version, ct)).FirstOrDefault(b => b.Key == "s:" + slug) is { Written: { } written } found)
+                    return shown.FirstOrDefault(b => b.At == found.At).Written ?? written;
+            return null;
+        }
+        catch (Exception e) when (PublishedFieldRules.Unanswered(e, ct))
+        {
+            log.LogInformation(e, "DynamicFields did not answer: an author's page shows the name from its address");
+            return null;
+        }
+    }
+
+    /// <summary>The bylines of a document as written, in order: a member's id (<c>User</c>) or a name (<c>Text</c>).</summary>
+    public async Task<IReadOnlyList<(PropertyKind Kind, string Written)>> WrittenAsync(PostDocument document, CancellationToken ct) =>
+        [.. (await BylinesAsync(document, ct)).Select(b => (b.Kind, b.Written))];
+
+    /// <summary>The published document after the value rules; null for one from before DynamicFields.</summary>
+    private async Task<PostDocument?> DocumentAsync(Post post, CancellationToken ct)
+    {
+        var document = PostDetails.ReadDocument(post.PublishedDocumentJson, post.PublishedTitle ?? post.Title, post.PublishedBody ?? post.Body,
+            $"Post {post.Id} has an invalid published document.");
+        return document.SchemaId == PostDocument.LegacySchemaId ? null
+            : (await rules.ApplyAsync(document, post.PublishedBody ?? "", SitePaths.Original(post, document), ct)).Document;
+    }
+
+    /// <summary>The document as written, and in each published translation.</summary>
+    private static IEnumerable<PostDocument> Versions(Post post, PostDocument document) =>
+        post.PublishedTranslations.Select(t => PostTranslationRules.Apply(document, [t])).Prepend(document);
+
+    private async Task<List<Byline>> BylinesAsync(PostDocument document, CancellationToken ct)
+    {
+        var found = new List<Byline>();
+        await WalkAsync(PostRendering.Tree(document), "", 1, found, ct);
+        return found;
+    }
+
+    private async Task WalkAsync(RenderContent content, string at, int depth, List<Byline> found, CancellationToken ct)
     {
         if (depth > 12) return;
         if (content.Content.ValueKind == JsonValueKind.Object
@@ -161,15 +215,13 @@ public sealed class ListingAuthors(IPostListings listings, IReadRepository<Post>
             foreach (var p in field.Properties.Where(p => p.SchemaProperty == "author" && p.Kind is PropertyKind.Text or PropertyKind.User))
             {
                 if (!content.Content.TryGetProperty(p.Key, out var value)) continue;
-                foreach (var item in value.ValueKind == JsonValueKind.Array ? value.EnumerateArray() : Enumerable.Repeat(value, 1))
-                {
-                    if (item.ValueKind != JsonValueKind.String || item.GetString()?.Trim() is not { Length: > 0 } written) continue;
-                    var key = p.Kind == PropertyKind.User ? "u:" + written
-                        : AuthorSlug.From(written) is { Length: > 0 } slug ? "s:" + slug : null;
-                    if (key is { Length: <= PostListingAuthor.MaxLength }) keys.Add(key);
-                }
+                var items = value.ValueKind == JsonValueKind.Array ? value.EnumerateArray().ToList() : [value];
+                for (var i = 0; i < items.Count; i++)
+                    if (items[i].ValueKind == JsonValueKind.String && items[i].GetString()?.Trim() is { Length: > 0 } written)
+                        found.Add(new Byline($"{at}/{p.Key}/{i}", p.Kind, written));
             }
-        foreach (var child in content.Children ?? []) await WalkAsync(child, depth + 1, keys, ct);
+        var children = content.Children ?? [];
+        for (var i = 0; i < children.Count; i++) await WalkAsync(children[i], $"{at}/{i}", depth + 1, found, ct);
     }
 }
 

@@ -491,6 +491,83 @@ public class PublicListTests
         Assert.Equal("mona-ali", (await ListAsync(new ListPublicPostsQuery("ar", Author: "منى-علي"))).Value.Author!.Slug);
     }
 
+    /// <summary>The kind with a byline written as text, and one naming a member.</summary>
+    private void WithBylines() => _catalog.Fields[(Kind, 1)] = _catalog.Fields[(Kind, 1)] with
+    {
+        Properties =
+        [
+            .. _catalog.Fields[(Kind, 1)].Properties,
+            new RenderProperty("by", "By", PropertyKind.Text, Multiple: true, SchemaProperty: "author"),
+            new RenderProperty("editor", "Editor", PropertyKind.User, SchemaProperty: "author")
+        ]
+    };
+
+    [Fact]
+    public async Task A_byline_without_a_record_has_a_page_with_its_name_as_the_posts_write_it()
+    {
+        WithBylines();
+        var post = Live(new { headline = "A title", by = new[] { "فريق الرياضة", "سلمى فؤاد" } }, ("ar", "a-title"));
+        post.Translate(PostBuilder.Desk, "en", new Dictionary<string, IReadOnlyDictionary<string, TranslatedText>>
+        {
+            [PostTranslationRules.RootId] = new Dictionary<string, TranslatedText> { ["by"] = new(Json(new[] { "Sports Desk", "Salma Fouad" }), "x") }
+        }, _fixture.Clock.Now);
+        _listings.UnindexedBylines.Add(post.Id);
+        _listings.Page = new ListingPage(1, [post.Id]);
+
+        var arabic = (await ListAsync(new ListPublicPostsQuery("ar", Author: "سلمى-فؤاد"))).Value.Author!;
+
+        // The translated names too: the English page links those.
+        Assert.Equal(["s:salma-fouad", "s:sports-desk", "s:سلمى-فؤاد", "s:فريق-الرياضة"], _listings.Bylines[post.Id].Order(StringComparer.Ordinal));
+        Assert.Equal(["s:سلمى-فؤاد"], _listings.Filter!.AuthorKeys!);
+        Assert.Equal(("سلمى-فؤاد", "سلمى فؤاد", "Person"), (arabic.Slug, arabic.Name, arabic.Type));
+        Assert.Null(arabic.Image);
+        Assert.Null(arabic.Description);
+        Assert.Equal("Salma Fouad", (await ListAsync(new ListPublicPostsQuery("en", Author: "salma-fouad"))).Value.Author!.Name);
+        // The same address on the page of the other language: the person's name in that language.
+        Assert.Equal("Salma Fouad", (await ListAsync(new ListPublicPostsQuery("en", Author: "سلمى-فؤاد"))).Value.Author!.Name);
+    }
+
+    [Fact]
+    public async Task A_public_post_names_its_authors_and_never_a_member_without_a_public_record()
+    {
+        WithBylines();
+        var record = AuthorProfile.Create();
+        record.Change("mona-ali", "user-1", null, published: true, [new AuthorText("ar", "منى علي", null), new AuthorText("en", "Mona Ali", null)], []);
+        var hidden = AuthorProfile.Create();
+        hidden.Change("omar", "user-2", null, published: false, [new AuthorText("en", "Omar Said", null)], []);
+        _authors.ListAsync(Arg.Any<CancellationToken>()).Returns([record, hidden]);
+        var rules = new PublishedFieldRules(_catalog, NullLogger<PublishedFieldRules>.Instance);
+        var bylines = new PublicBylines(new ListingAuthors(_listings, _fixture.Reader, _catalog, rules, NullLogger<ListingAuthors>.Instance),
+            _authors, NullLogger<PublicBylines>.Instance);
+        async Task<IReadOnlyList<PostAuthor>?> Of(string editor) => (await bylines.AddAsync(PublishedSnapshot.Of(
+            Live(new { headline = "A title", by = new[] { "سلمى فؤاد", "!!!" }, editor }, ("en", "a-title-" + editor)), "en")!, Ct)).Authors;
+
+        Assert.Equal([new("سلمى فؤاد", "سلمى-فؤاد"), new("!!!", null), new("Mona Ali", "mona-ali")], await Of("user-1"));
+        Assert.Equal([new("سلمى فؤاد", "سلمى-فؤاد"), new("!!!", null)], await Of("user-2"));
+    }
+
+    [Fact]
+    public async Task A_name_no_live_post_has_is_no_author()
+    {
+        Assert.Equal(ResultStatus.NotFound, (await ListAsync(new ListPublicPostsQuery("en", Author: "nobody"))).Status);
+        Assert.Equal(ResultStatus.NotFound, (await ListAsync(new ListPublicPostsQuery("en", Author: "!!!"))).Status);
+    }
+
+    [Fact]
+    public async Task An_unpublished_record_keeps_its_photo_and_biography_to_itself()
+    {
+        WithBylines();
+        var record = AuthorProfile.Create();
+        record.Change("mona-ali", null, "https://cdn.example.com/mona.jpg", published: false, [new AuthorText("en", "Mona Ali", "Secret.")], []);
+        _authors.ListAsync(Arg.Any<CancellationToken>()).Returns([record]);
+        var post = Live(new { headline = "A title", by = new[] { "Mona Ali" } }, ("en", "a-title"));
+        _listings.Page = new ListingPage(1, [post.Id]);
+
+        var author = (await ListAsync(new ListPublicPostsQuery("en", Author: "mona-ali"))).Value.Author!;
+
+        Assert.Equal(("Mona Ali", null, null, null), (author.Name, author.Description, author.Image, author.Links));
+    }
+
     [Fact]
     public async Task An_unpublished_author_has_no_list()
     {

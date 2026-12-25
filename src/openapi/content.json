@@ -6146,6 +6146,24 @@
           }
         }
       },
+      "PostAuthor": {
+        "required": [
+          "name",
+          "slug"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "PostCategories": {
         "required": [
           "version",
@@ -7844,6 +7862,15 @@
             ],
             "items": {
               "$ref": "#/components/schemas/PostConcept"
+            }
+          },
+          "authors": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PostAuthor"
             }
           },
           "linking": {

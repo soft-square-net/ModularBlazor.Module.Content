@@ -334,7 +334,7 @@ name or `X-Tenant`, as for `GET /public/{publicId}`.
 | --- | --- |
 | `GET /public/resolve?prefix=&slug=&culture=` | What is at `/{prefix}/{slug}`: 200 with `status` = `found` (with `post`, the same snapshot as `GET /public/{publicId}`), `moved` (a permanent redirect to `location`) or `gone`; 404 when no post ever had the address. `prefix` may hold a slash (`ar/news`). Matching is exact, case included |
 | `GET /public?page=&pageSize=&prefix=` | The published posts that have an address, oldest post first (for a sitemap): `publicId, postKind, title, urlPrefix, canonicalPath, addresses[{culture, path}], languages, publishedAt, updatedAt`, with `page, pageSize, total`. `pageSize` is 100, at most 500 |
-| `GET /public/{publicId}?culture=` | The published snapshot (404 when the post has no live version) |
+| `GET /public/{publicId}?culture=` | The published snapshot (404 when the post has no live version), with `authors` (`name`, `slug` of their page): the bylines written as text, and members only by their published author record |
 
 - **Value rules.** The snapshot is served as the post's page shows it, not as it is stored: a value that a DynamicFields
   show-when rule hides is not in `document`, and a calculated value is the computed one. That holds for the root and
@@ -704,6 +704,7 @@ outbox in the save that makes the change, and sent once it commits.
 | `content.post-published.v1` | a post that had no live version has one | `post:{id}` | `PostPublication` (below) |
 | `content.post-updated.v1` | the live version changed: `change` = `republished`, `translations` or `filing` (categories or unit) | `post:{id}` | `PostPublication` |
 | `content.post-unpublished.v1` | the live version was taken down | `post:{id}` | `PostUnpublished`: `postId, publicId, version, reason (unpublished/takedown/deleted), postKind, pressId, primaryCategoryId, categories, unitId, unitPath, publicPath, permalink, addresses, languages, ownerId, writerIds, at, by` |
+| `content.author-changed.v1` | a public author record was published, changed or withdrawn | `author:{slug}` | `AuthorChanged`: `slug, previousSlug, published`; read it with `GET /public/authors/{language}/{slug}` |
 | `content.validation-failed.v1` | DynamicFields refused a step | `post:{id}` or `content:{id}` | `ContentValidationFailed`: `check (node/post), action, contentId, postId, version, problems, by, at` |
 | `content.work-item-assigned.v1` | a content got an assignee; a post's review got a reviewer; a correction was asked for | `content:content:{id}`, `content:post-review:{postId}`, `content:decision:correction-{postId}` | the platform's `WorkItemAssigned` |
 | `content.work-item-state-changed.v1` | a content moved to another stage; a post left review; a correction was answered or closed | `content:content:{id}`, `content:post-review:{postId}`, `content:decision:correction-{postId}` | the platform's `WorkItemStateChanged` |
@@ -771,8 +772,14 @@ and the address (`slug`, made from the name as a byline's is). Nothing is public
 - `GET/POST /api/content/authors`, `PUT …/authors/{id}`: content.manage for the whole tenant.
 - `GET /api/content/public/authors/{language}` and `…/{language}/{slug}`: anonymous, published records only; a
   language without its own text gets the first one.
-- Not yet: the author's posts, the Site's author pages, and structured data. A member named on a record (`userId`, API
-  only) is kept for those. The photo is an address, not a file picker.
+- `GET /api/content/public/lists/{language}/authors/{address}`: the author and their live posts, a page at a time; the
+  Site's `/{language}/authors/{address}` shows it. The address is the record's, or any of its names as a slug.
+- **A byline without a published record** has that list too, as long as a live post in the language has it: the name as
+  the posts write it (in the page's language, when the byline is translated), with no photo, biography or links. A name no
+  live post has is a 404. Two people with one name share the page until one of them gets a record with its own address.
+- A save of a record that is public, or was, publishes `content.author-changed.v1`.
+- A member named on a record (`userId`, API only) gets the link of their record where a page names them. The photo is an
+  address, not a file picker.
 
 ## Migrations
 
@@ -976,9 +983,10 @@ the post, its translations and who may see them, so it hosts the render. The ans
   public address `/api/storage/public/{tenant}/{id}/{name}`, which works for files in public folders. Storage has no
   anonymous route for a file's name, so an anonymous render has them only when the service client may read them (or from
   the cache). A file whose scan is not clean is left out.
-- **Bylines** link to the author's page when `Content:Render:AuthorUrlTemplate` is set (`{slug}`: the name as a slug,
-  letters and digits of any script with single hyphens; `{language}`; `{tenant}`; a path goes after the site), such as
-  `/{language}/authors/{slug}`: for a byline written as text (an `author` Text value) and for members named by User values.
+- **Bylines** link to the author's page, `Content:Render:AuthorUrlTemplate` (`{slug}`: the name as a slug, letters and
+  digits of any script with single hyphens; `{language}`; `{tenant}`; a path goes after the site). The default is the
+  Site's page, `/{language}/authors/{slug}`; empty: no links. It is for a byline written as text (an `author` Text value),
+  and for members named by User values who have a published author record.
 - **Contents shared from another post** link to that post's live page (`RenderSources.Links`, by node id): a content's
   origin is the post it was written for; the page is in the rendered language when that post has an address in it, else
   its canonical one. A content written for this post, with no origin, or whose origin is not live links nowhere. The preview

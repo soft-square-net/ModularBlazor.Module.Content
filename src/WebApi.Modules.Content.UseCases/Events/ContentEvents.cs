@@ -3,6 +3,7 @@ using soft.square.net.Content.Contracts;
 using soft.square.net.WebApi.Contracts.Decisions;
 using soft.square.net.WebApi.Contracts.Messaging;
 using soft.square.net.WebApi.Contracts.WorkItems;
+using soft.square.net.WebApi.Modules.Content.Core.AuthorAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.Common;
 using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.FeedAggregate;
@@ -38,6 +39,15 @@ public sealed class ContentEventPublisher(IIntegrationEvents events)
             new PostUnitChanged(post.Id, post.StablePublicId, post.Version, post.PressId, post.PrimaryCategoryId, post.Categories,
                 post.UnitId, post.UnitPath, previous, post.TermIds),
             ContentEventTypes.PostSubject(post.Id), post.UnitPath);
+
+    /// <summary>A public author record changed (<c>content.author-changed.v1</c>); one that is not public, and was not, is nobody's news.</summary>
+    /// <param name="was">The address it was public at before; null when it was not public.</param>
+    public void AuthorChanged(AuthorProfile author, string? was)
+    {
+        if (!author.Published && was is null) return;
+        events.Publish(ContentEventTypes.AuthorChanged,
+            new AuthorChanged(author.Slug, was == author.Slug ? null : was, author.Published), ContentEventTypes.AuthorSubject(author.Slug));
+    }
 
     /// <summary>A feed row, mapped one to one (<see cref="ContentEventTypes.OfFeedType"/>); a type without a mapping is skipped.</summary>
     public void Feed(FeedEvent e)

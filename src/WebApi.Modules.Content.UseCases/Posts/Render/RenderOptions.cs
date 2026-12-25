@@ -44,10 +44,11 @@ public sealed class RenderOptions
     /// <summary>
     /// The address of an author's page, for bylines: <c>{slug}</c> is the author's name as a slug (letters and digits of
     /// any script, single hyphens), <c>{language}</c> the page's language, <c>{tenant}</c> the tenant; a path goes after
-    /// <see cref="SiteBaseUrl"/>. Used for bylines written as text and for members named by User values. Empty (the
-    /// default): bylines have no page.
+    /// <see cref="SiteBaseUrl"/>. Used for bylines written as text, and for members named by User values who have a
+    /// published author record (at the record's address). The default is the Site module's author page,
+    /// <c>/{language}/authors/{slug}</c>; empty: bylines have no page.
     /// </summary>
-    public string AuthorUrlTemplate { get; set; } = "";
+    public string AuthorUrlTemplate { get; set; } = "/{language}/authors/{slug}";
 
     /// <summary>How long a rendered published page stays cached, in minutes (0: not cached). Default 10.</summary>
     public int CacheMinutes { get; set; } = 10;

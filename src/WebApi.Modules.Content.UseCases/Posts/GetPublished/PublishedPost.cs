@@ -24,6 +24,9 @@ public sealed record PublishedPost(int Id, string PublicId, string Permalink, st
     /// </summary>
     public IReadOnlyList<PostConcept>? Concepts { get; init; }
 
+    /// <summary>Who wrote it, in the order of the document (<see cref="PublicBylines"/>); null when that could not be read.</summary>
+    public IReadOnlyList<PostAuthor>? Authors { get; init; }
+
     /// <summary>The tenant's keyword-link settings from Module.Seo's policy; null without Module.Seo (or when it did not answer).</summary>
     public KeywordLinking? Linking { get; init; }
 
