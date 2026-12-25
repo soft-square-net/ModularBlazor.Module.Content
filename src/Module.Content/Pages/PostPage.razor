@@ -42,6 +42,11 @@
       }
     </div>
     <div class="ct-actions">
+      @if (_post is not null)
+      {
+        <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" aria-haspopup="dialog" title="@L["See the post as readers will see it, without the changes you have not saved"]"
+                @ref="_previewButton" @onclick="() => PreviewPostAsync(_post.Id, _previewButton)">@L["Preview"]</button>
+      }
       <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="LoadAsync" disabled="@Busy">@L["Refresh"]</button>
     </div>
   </header>
@@ -944,6 +949,7 @@
   private bool IsLegacy => _post?.Document.SchemaId == "legacy.basic";
 
   private string _previewCulture = "";
+  private ElementReference _previewButton;
 
   /// <summary>
   /// The address a publication now would give the post (Content's plannedPaths): in the preview's language, else the UI's,

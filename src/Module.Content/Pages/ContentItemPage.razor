@@ -35,7 +35,7 @@
       @if (_item is not null && BackPostId is { } previewed)
       {
         <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" aria-haspopup="dialog" title="@L["See the post this content is in, as readers will see it"]"
-                @ref="_previewButton" @onclick="() => PreviewPostAsync(previewed)">@L["Preview"]</button>
+                @ref="_previewButton" @onclick="() => PreviewPostAsync(previewed, _previewButton)">@L["Preview"]</button>
       }
       <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="LoadAsync" disabled="@Busy">@L["Refresh"]</button>
     </div>
@@ -201,22 +201,6 @@
     : null;
 
   private ElementReference _previewButton;
-
-  /// <summary>The post's page over this one, in a dialog: its working copy, with this content as saved. Focus then returns to the button.</summary>
-  private async Task PreviewPostAsync(int postId)
-  {
-    try
-    {
-      await ModuleDialogs.ShowAsync(PreviewPostDialog.DialogId, new PreviewPostDialog.PreviewPostParameters(postId),
-        new DialogOptions { Title = L["Post preview"] });
-      try { await _previewButton.FocusAsync(); }
-      catch (Exception e) when (e is InvalidOperationException or Microsoft.JSInterop.JSException) { /* the page is gone */ }
-    }
-    catch (ModuleDialogException ex)
-    {
-      await MudTail.ToastAsync(ex.Message, "error");
-    }
-  }
 
   private ContentDetail? _item;
   private PipelineDefinition? _pipeline;

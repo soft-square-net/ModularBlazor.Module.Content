@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.WebAssembly.Authentication;
 using Microsoft.Extensions.Localization;
+using soft.square.net.Module.Content.Pages;
 using soft.square.net.ModularBlazor.Abstractions;
 using soft.square.net.ModularBlazor.Abstractions.MudTail;
 using soft.square.net.ModularBlazor.Abstractions.Users;
@@ -510,6 +511,25 @@ public abstract class ContentPageBase : ComponentBase
         catch (Exception ex) when (ex is ContentApiException or HttpRequestException or TaskCanceledException or AccessTokenNotAvailableException)
         {
             KindSettings = []; // the kinds go by their own titles, and every press offers each: Content still checks
+        }
+    }
+
+    /// <summary>
+    /// A post as readers will see it, in a dialog over this page: its working copy, as last saved. Focus then returns to
+    /// <paramref name="button"/>, the one that opened it.
+    /// </summary>
+    protected async Task PreviewPostAsync(int postId, ElementReference button)
+    {
+        try
+        {
+            await ModuleDialogs.ShowAsync(PreviewPostDialog.DialogId, new PreviewPostDialog.PreviewPostParameters(postId),
+                new DialogOptions { Title = L["Post preview"] });
+            try { await button.FocusAsync(); }
+            catch (Exception e) when (e is InvalidOperationException or Microsoft.JSInterop.JSException) { /* the page is gone */ }
+        }
+        catch (ModuleDialogException ex)
+        {
+            await MudTail.ToastAsync(ex.Message, "error");
         }
     }
 
