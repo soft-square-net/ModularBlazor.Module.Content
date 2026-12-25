@@ -654,8 +654,9 @@ them; once the run is over the post is operated by hand again. Each press (and s
   envelope carries the content's unit path.
 - **Removal and the list's view.** Archiving or deleting a content publishes `content.work-item-removed.v1` (reason
   `archived` or `deleted`) in the same save. The manifest declares the type `content` for lists such as the platform's
-  "My work": its page is `contents/items/{id}`, and `accepted` is its only closed state. A tenant's own pipeline with
-  other keys has no closed state. Contents archived or deleted before this version send nothing.
+  "My work": its page is `contents/items/{id}`, `accepted` is its only closed state, and the type and the six built-in
+  stages have English and Arabic names. A tenant's own pipeline with other keys has no closed state and shows its keys.
+  Contents archived or deleted before this version send nothing.
 - **A post's review is a work item too.** While a post is in review, its reviewer has the work item
   `content:post-review:{postId}` (state `in-review`, page `contents/posts/{id}`): `content.work-item-assigned.v1` when a
   reviewer gets it or another one does. When the post leaves review the item is closed, still under that reviewer, with

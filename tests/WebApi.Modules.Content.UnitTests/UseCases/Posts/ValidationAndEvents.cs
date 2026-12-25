@@ -187,6 +187,25 @@ public class ValidationAndEvents
     }
 
     [Fact]
+    public void EveryBuiltInStageHasAnEnglishAndAnArabicName()
+    {
+        var type = new soft.square.net.WebApi.Modules.Content.Web.ContentModule().Manifest.WorkItemTypes
+            .Single(t => t.Type == ContentWorkItems.Content);
+
+        type.Titles.ShouldNotBeNull();
+        type.Titles["en"].ShouldBe("Content item");
+        type.Titles["ar"].ShouldBe("عنصر محتوى");
+        type.StateTitles.ShouldNotBeNull();
+        type.StateTitles.Keys.ShouldBe(ContentWorkItems.States.All, ignoreOrder: true);
+        foreach (var stage in ContentWorkItems.States.All)
+        {
+            type.StateTitles[stage]["en"].ShouldNotBeNullOrWhiteSpace(stage);
+            type.StateTitles[stage]["ar"].ShouldNotBeNullOrWhiteSpace(stage);
+            type.StateTitles[stage]["ar"].ShouldNotBe(type.StateTitles[stage]["en"], stage);
+        }
+    }
+
+    [Fact]
     public void TheWorkItemEventsCarryTheSnapshot()
     {
         var unit = Guid.NewGuid();
