@@ -34,6 +34,9 @@ public static class ContentEventTypes
     /// <summary><see cref="PostUnpublished"/>: the live version was taken down; every address it had is gone.</summary>
     public const string PostUnpublished = "content.post-unpublished.v1";
 
+    /// <summary><see cref="AuthorChanged"/>: a public author record was published, changed or withdrawn.</summary>
+    public const string AuthorChanged = "content.author-changed.v1";
+
     // Contents of the shared library.
     /// <summary><see cref="ContentFeedEvent"/> of feed type <c>content.created</c>.</summary>
     public const string ContentCreated = "content.content-created.v1";
@@ -90,7 +93,7 @@ public static class ContentEventTypes
         PostCreated, PostChanged, PostStateChanged, ContentAttached, ContentDetached, PostCategoriesChanged, PostUnitChanged,
         ContentCreated, ContentChanged, ContentStateChanged, ContentAssigned, ContentArchived, ContentDeleted, ValidationFailed,
         ContentLockChanged,
-        WorkItemAssigned, WorkItemStateChanged, WorkItemRemoved, PostPublished, PostUpdated, PostUnpublished
+        WorkItemAssigned, WorkItemStateChanged, WorkItemRemoved, PostPublished, PostUpdated, PostUnpublished, AuthorChanged
     ];
 
     /// <summary><c>post:{postId}</c>.</summary>
@@ -98,6 +101,9 @@ public static class ContentEventTypes
 
     /// <summary><c>content:{contentId}</c>.</summary>
     public static string ContentSubject(Guid contentId) => $"content:{contentId:D}";
+
+    /// <summary><c>author:{slug}</c>.</summary>
+    public static string AuthorSubject(string slug) => $"author:{slug}";
 }
 
 /// <summary>
@@ -126,6 +132,15 @@ public sealed record ContentFeedEvent(string FeedType, int? PostId, Guid? Conten
 
 /// <summary>A public address of a post: <c>/{prefix}/{slug}</c> in one culture; no culture for a post without slugs.</summary>
 public sealed record PostAddressRef(string? Culture, string Path);
+
+/// <summary>
+/// Data of <c>content.author-changed.v1</c>: a public author record as it is after the change, by its address only. Read what
+/// readers get with <c>GET /public/authors/{language}/{slug}</c>. A record that is not public, and was not, raises nothing.
+/// </summary>
+/// <param name="Slug">The record's address.</param>
+/// <param name="PreviousSlug">The address it had until now, when that was public and is another one.</param>
+/// <param name="Published">False: the record was withdrawn, and that route answers 404.</param>
+public sealed record AuthorChanged(string Slug, string? PreviousSlug, bool Published);
 
 /// <summary>What <see cref="PostPublication.Change"/> says.</summary>
 public static class PostPublicationChanges

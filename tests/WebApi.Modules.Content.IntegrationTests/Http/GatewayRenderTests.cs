@@ -5,6 +5,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using soft.square.net.WebApi.Contracts.Security;
 using soft.square.net.WebApi.Contracts.Tenancy;
+using soft.square.net.WebApi.Modules.Content.Core.AuthorAggregate;
+using soft.square.net.WebApi.SharedKernel;
 using soft.square.net.WebApi.Modules.Content.Infrastructure.Http;
 using soft.square.net.WebApi.Modules.Content.UseCases;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render;
@@ -20,6 +22,7 @@ public sealed class GatewayRenderTests
     private readonly FakeGateway _gateway = new();
     private readonly ContentOptions _options = new() { ApiBaseUrl = "http://gateway:5080" };
     private readonly IUserNames _names = Substitute.For<IUserNames>();
+    private readonly List<AuthorProfile> _authors = [];
     private CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public GatewayRenderTests()
@@ -49,6 +52,9 @@ public sealed class GatewayRenderTests
     {
         var services = Substitute.For<IServiceProvider>();
         services.GetService(typeof(IUserNames)).Returns(_names);
+        var authors = Substitute.For<IReadRepository<AuthorProfile>>();
+        authors.ListAsync(Arg.Any<CancellationToken>()).Returns(_authors);
+        services.GetService(typeof(IReadRepository<AuthorProfile>)).Returns(authors);
         return new GatewayRenderLookups(gateway, services, Options.Create(_options), NullLogger<GatewayRenderLookups>.Instance);
     }
 
@@ -252,7 +258,9 @@ public sealed class GatewayRenderTests
     [Fact]
     public async Task BylinesAndMembersLinkToTheirAuthorPagesWhenTheSiteHasThem()
     {
-        _options.Render.AuthorUrlTemplate = "/{language}/authors/{slug}";
+        var record = AuthorProfile.Create();
+        record.Change("mona", "u-1", null, published: true, [new AuthorText("en", "Mona Ali", null)], []);
+        _authors.Add(record);
         var needs = new RenderLookupNeeds(new HashSet<string>(), new HashSet<string>(), new HashSet<string>(), new HashSet<string> { "u-1" })
         {
             Authors = new HashSet<string> { "Ahmed  El-Sayed", "سارة علي" }
@@ -262,12 +270,17 @@ public sealed class GatewayRenderTests
 
         sources.Authors!["Ahmed  El-Sayed"].Url.ShouldBe("https://news.example.com/ar/authors/ahmed-el-sayed");
         sources.Authors["سارة علي"].Url.ShouldBe("https://news.example.com/ar/authors/" + Uri.EscapeDataString("سارة-علي"));
-        sources.Users!["u-1"].ShouldBe(new DynamicFields.Rendering.Host.RenderPerson("Mona Editor", "https://news.example.com/ar/authors/mona-editor"));
+        sources.Users!["u-1"].ShouldBe(new DynamicFields.Rendering.Host.RenderPerson("Mona Editor", "https://news.example.com/ar/authors/mona"));
+
+        // A member without a published record has no page: a link would lead nowhere.
+        record.Change("mona", "u-1", null, published: false, record.Texts, []);
+        (await Lookups(Gateway("Bearer editor")).SourcesAsync(needs, "ar", anonymous: false, Ct)).Users!["u-1"].Url.ShouldBeNull();
     }
 
     [Fact]
     public async Task WithoutAnAuthorTemplateBylinesHaveNoPage()
     {
+        _options.Render.AuthorUrlTemplate = "";
         var needs = new RenderLookupNeeds(new HashSet<string>(), new HashSet<string>(), new HashSet<string>(), new HashSet<string> { "u-1" })
         {
             Authors = new HashSet<string> { "Ahmed El-Sayed" }

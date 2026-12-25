@@ -6,10 +6,11 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.GetPublished;
 
 /// <summary>
 /// The published snapshot as readers get it, its fields' value rules applied (<see cref="PublishedFieldRules"/>;
-/// unavailable without them), with the post's concepts and the tenant's keyword-link settings when the host has
-/// <see cref="PublicPostLinking"/> (it always does; tests may leave it out).
+/// unavailable without them), with the post's concepts, the tenant's keyword-link settings and the authors when the host has
+/// <see cref="PublicPostLinking"/> and <see cref="PublicBylines"/> (it always does; tests may leave them out).
 /// </summary>
-public sealed class GetPublishedPostHandler(IReadRepository<Post> reader, PublishedFieldRules rules, PublicPostLinking? linking = null)
+public sealed class GetPublishedPostHandler(IReadRepository<Post> reader, PublishedFieldRules rules, PublicPostLinking? linking = null,
+    PublicBylines? authors = null)
     : IQueryHandler<GetPublishedPostQuery, Result<PublishedPost>>
 {
     private const string Legacy = "legacy-";
@@ -24,7 +25,8 @@ public sealed class GetPublishedPostHandler(IReadRepository<Post> reader, Publis
             return Result<PublishedPost>.NotFound(Texts.T("Published Post was not found."));
         // The rules first: the concepts are those of the values readers get.
         var read = await rules.ReadAsync(snapshot, ct);
-        if (!read.IsSuccess || linking is null) return read;
-        return await linking.AddAsync(read.Value, ct);
+        if (!read.IsSuccess) return read;
+        var published = linking is null ? read.Value : await linking.AddAsync(read.Value, ct);
+        return authors is null ? published : await authors.AddAsync(published, ct);
     }
 }

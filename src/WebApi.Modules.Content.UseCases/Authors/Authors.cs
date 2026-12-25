@@ -1,6 +1,7 @@
 using soft.square.net.WebApi.Modules.Content.Core;
 using soft.square.net.WebApi.Modules.Content.Core.AuthorAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
+using soft.square.net.WebApi.Modules.Content.UseCases.Events;
 using soft.square.net.WebApi.Modules.Content.UseCases.Presses;
 
 namespace soft.square.net.WebApi.Modules.Content.UseCases.Authors;
@@ -38,7 +39,7 @@ public sealed class ListAuthorsHandler(IReadRepository<AuthorProfile> authors, I
     }
 }
 
-public sealed class SaveAuthorHandler(IRepository<AuthorProfile> authors, IAccessScopes access)
+public sealed class SaveAuthorHandler(IRepository<AuthorProfile> authors, IAccessScopes access, ContentEventPublisher events)
     : ICommandHandler<SaveAuthorCommand, Result<AuthorDto>>
 {
     public async ValueTask<Result<AuthorDto>> Handle(SaveAuthorCommand command, CancellationToken ct)
@@ -76,7 +77,9 @@ public sealed class SaveAuthorHandler(IRepository<AuthorProfile> authors, IAcces
         if (user is not null && all.Any(a => a.Id != dto.Id && a.UserId == user))
             return Result<AuthorDto>.Conflict(Texts.T("This member has an author record already."));
 
+        var was = author.Published ? author.Slug : null;
         author.Change(slug, user, photo, dto.Published, texts, links);
+        events.AuthorChanged(author, was); // in the outbox of the save below
         if (dto.Id == 0) await authors.AddAsync(author, ct);
         else await authors.UpdateAsync(author, ct);
         return author.ToDto();

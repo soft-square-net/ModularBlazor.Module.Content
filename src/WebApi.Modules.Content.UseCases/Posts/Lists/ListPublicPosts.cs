@@ -20,7 +20,8 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.Lists;
 /// (<c>mobile</c>, <c>tablet</c>, <c>desktop</c>, <c>amp</c>; empty: the default tree; <c>amp</c> writes AMP elements
 /// when the tenant has AMP on). With <paramref name="Post"/> (a public id) the list is that one post, when it is live in
 /// the language, and else empty: a page that shows one post as a card. With <paramref name="Kind"/> (a root field key) only
-/// the posts of that kind. Anonymous: only published data.
+/// the posts of that kind. With <paramref name="Author"/> (an author's address) only the posts their byline is on: a published
+/// author record's (<see cref="AuthorProfile"/>), else those of the name written so. Anonymous: only published data.
 /// </summary>
 public sealed record ListPublicPostsQuery(string Language, int Page = 1, int PageSize = ListPublicPostsQuery.DefaultPageSize,
     string? Term = null, string? Concept = null, string? Display = null, int HeadingLevel = ListPublicPostsQuery.DefaultHeadingLevel,
@@ -149,6 +150,7 @@ public sealed class ListPublicPostsHandler(IPostListings listings, IReadReposito
 
         ListSubject? author = null;
         IReadOnlyList<string>? authorKeys = null;
+        string? byline = null;
         if (!string.IsNullOrWhiteSpace(query.Author))
         {
             var asked = AuthorSlug.From(query.Author);
@@ -157,14 +159,23 @@ public sealed class ListPublicPostsHandler(IPostListings listings, IReadReposito
             // carries the record's own address, and a site moves the reader there.
             var record = published.FirstOrDefault(a => a.Slug == asked)
                 ?? published.OrderBy(a => a.Slug, StringComparer.Ordinal).FirstOrDefault(a => a.Texts.Any(t => AuthorSlug.From(t.Name) == asked));
-            if (record is null) return Result<PublicList>.NotFound(Texts.T("No author has this address."));
-            var text = record.TextIn(language);
-            author = new ListSubject(record.Slug, text.Name, record.Slug, text.Bio, text.Language, Type: "Person",
-                SameAs: [.. record.Links.Select(l => l.Url)], Image: await rendering.PublicAddressAsync(record.PhotoUrl, language, ct), Links: record.Links);
-            // A byline written as text names the author in any of their languages, or by the address.
-            var keys = record.Texts.Select(t => "s:" + AuthorSlug.From(t.Name)).Append("s:" + record.Slug).ToList();
-            if (record.UserId is { } user) keys.Add("u:" + user);
-            authorKeys = [.. keys.Distinct(StringComparer.Ordinal)];
+            if (record is null)
+            {
+                // No record says who they are: the page has the byline's name and its posts, when there are any (below).
+                if (asked.Length == 0) return Result<PublicList>.NotFound(Texts.T("No author has this address."));
+                byline = asked;
+                authorKeys = ["s:" + asked];
+            }
+            else
+            {
+                var text = record.TextIn(language);
+                author = new ListSubject(record.Slug, text.Name, record.Slug, text.Bio, text.Language, Type: "Person",
+                    SameAs: [.. record.Links.Select(l => l.Url)], Image: await rendering.PublicAddressAsync(record.PhotoUrl, language, ct), Links: record.Links);
+                // A byline written as text names the author in any of their languages, or by the address.
+                var keys = record.Texts.Select(t => "s:" + AuthorSlug.From(t.Name)).Append("s:" + record.Slug).ToList();
+                if (record.UserId is { } user) keys.Add("u:" + user);
+                authorKeys = [.. keys.Distinct(StringComparer.Ordinal)];
+            }
         }
 
         ListingPage page;
@@ -185,6 +196,11 @@ public sealed class ListPublicPostsHandler(IPostListings listings, IReadReposito
             var skip = (long)(query.Page - 1) * query.PageSize;
             page = await listings.PageAsync(filter, (int)Math.Min(skip, int.MaxValue), query.PageSize, ct);
             posts = page.PostIds.Count == 0 ? [] : (await reader.ListAsync(new ListedPostsSpec(page.PostIds), ct)).ToDictionary(p => p.Id);
+            if (byline is not null)
+            {
+                if (page.Total == 0) return Result<PublicList>.NotFound(Texts.T("No author has this address."));
+                author = await BylineAsync(byline, language, filter, posts.Values.FirstOrDefault(), ct);
+            }
         }
 
         var items = new List<PublicListItem>();
@@ -194,6 +210,22 @@ public sealed class ListPublicPostsHandler(IPostListings listings, IReadReposito
                 items.Add(item);
         return new PublicList(language, query.Page, query.PageSize, page.Total, display, term, concept, items,
             device.ToString().ToLowerInvariant(), amp, author);
+    }
+
+    /// <summary>
+    /// The author of a list that only bylines name, not a published record: the name as a post writes it, at the address
+    /// asked for. No photo, biography or links: those are a record's.
+    /// </summary>
+    /// <param name="post">A post of the page asked for; null past the last page, and the list's newest post is read.</param>
+    private async Task<ListSubject> BylineAsync(string slug, string language, ListingFilter filter, Post? post, CancellationToken ct)
+    {
+        if (post is null)
+        {
+            var first = await listings.PageAsync(filter, 0, 1, ct);
+            post = first.PostIds.Count == 0 ? null : (await reader.ListAsync(new ListedPostsSpec(first.PostIds), ct)).FirstOrDefault();
+        }
+        var name = post is null ? null : await bylines.NameAsync(post, slug, language, ct);
+        return new ListSubject(slug, name ?? slug.Replace('-', ' '), slug, null, language, Type: "Person");
     }
 
     /// <summary>
