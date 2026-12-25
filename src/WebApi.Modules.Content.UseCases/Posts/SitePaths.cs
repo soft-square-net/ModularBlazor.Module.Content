@@ -14,7 +14,10 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts;
 /// </summary>
 public static class SitePaths
 {
-    /// <summary>The language a post is written in when its root names none (<c>inLanguage</c>) and no address says.</summary>
+    /// <summary>
+    /// The language a post is written in when its root names none (<c>inLanguage</c>), no address says and the tenant had no
+    /// default language when it first went live (<see cref="Post.Language"/>).
+    /// </summary>
     public const string FallbackLanguage = "en";
 
     /// <summary>The language segment of a path: the tag in lower case.</summary>
@@ -23,12 +26,23 @@ public static class SitePaths
     /// <summary>
     /// The language a published post is written in: its live document's root <c>inLanguage</c>, else the culture of a live
     /// address that is no translation's (the slug it was written with), else of such a slug (a post addressed by its public
-    /// id), else <see cref="FallbackLanguage"/>. Of several, the first in ordinal order.
+    /// id), else the tenant's default when it first went live (<see cref="Post.Language"/>), else
+    /// <see cref="FallbackLanguage"/>. Of several, the first in ordinal order.
     /// </summary>
     public static string Original(Post post) => Original(post, Document(post));
 
     /// <summary><see cref="Original(Post)"/> with the live document already read.</summary>
-    public static string Original(Post post, PostDocument document)
+    public static string Original(Post post, PostDocument document) => Named(post, document) ?? post.Language ?? FallbackLanguage;
+
+    /// <summary>
+    /// The language of the working copy: as <see cref="Original(Post, PostDocument)"/>, but a post that was never live follows
+    /// the tenant's default language now (<see cref="ContentOptions.LanguageOf"/>), as it will when it goes live.
+    /// </summary>
+    public static string Working(Post post, PostDocument document, string? defaultLanguage) =>
+        Named(post, document) ?? (post.WasPublished ? post.Language : defaultLanguage) ?? FallbackLanguage;
+
+    /// <summary>The language the document or the post's own addresses and slugs name; null when nothing does.</summary>
+    private static string? Named(Post post, PostDocument document)
     {
         if (document.RootText("inLanguage")?.Trim() is { Length: > 0 } inLanguage && PostTranslationRules.IsLanguage(inLanguage)) return inLanguage;
         var translated = post.PublishedTranslations.Select(t => t.Language).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -36,8 +50,7 @@ public static class SitePaths
                    .OrderBy(a => a.Culture, StringComparer.Ordinal).Select(a => a.Culture).FirstOrDefault()
                // A post addressed by its public id (dated news) still has the slugs it was written with.
                ?? post.Slugs.Where(s => !translated.Contains(s.Culture)).OrderBy(s => s.Culture, StringComparer.Ordinal)
-                   .Select(s => s.Culture).FirstOrDefault()
-               ?? FallbackLanguage;
+                   .Select(s => s.Culture).FirstOrDefault();
     }
 
     /// <summary>

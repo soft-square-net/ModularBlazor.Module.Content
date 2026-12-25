@@ -14,6 +14,7 @@ using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UnitTests.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases;
+using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Render;
 using static soft.square.net.WebApi.Modules.Content.UnitTests.Core.ContentAggregate.ContentBuilder;
@@ -251,6 +252,103 @@ public class RenderTests
         Assert.Contains("file-1", _lookups.Needs!.Assets);
         Assert.Contains("https://api.example.com/api/storage/public/acme/file-1", html, StringComparison.Ordinal);
     }
+
+    // ---- The tenant's default language, for a post that names none ----
+
+    private const string ArabicHeadline = "القاهرة تفتتح متحفها الجديد";
+
+    /// <summary>A draft whose root has no <c>inLanguage</c>.</summary>
+    private Post WithoutLanguage()
+    {
+        _catalog.Fields[(Kind, 1)] = StarterNews;
+        var root = new PostDocument(Kind, 1, Json(new { headline = ArabicHeadline, datePublished = "2026-12-20T09:00:00Z" }), Json(new { }), []);
+        var post = WithId(Post.Create(PostBuilder.Owner, PostBuilder.Category(), ArabicHeadline, "", _fixture.Clock.Now, Kind, root), 7);
+        _fixture.Stored(post);
+        return post;
+    }
+
+    private PostContents Contents => new(_fixture.Store, tenant: _tenant, options: _fixture.Options);
+
+    private static void AssertPage(RenderedPost page, string language, string direction, string month)
+    {
+        Assert.Equal(language, page.Culture);
+        var tag = System.Text.RegularExpressions.Regex.Match(page.Html, "<html[^>]*>").Value;
+        Assert.Contains($"lang=\"{language}\"", tag, StringComparison.Ordinal);
+        Assert.Contains($"dir=\"{direction}\"", tag, StringComparison.Ordinal);
+        var dates = System.Text.RegularExpressions.Regex.Matches(page.Html, "<time[^>]*>(.*?)</time>").Select(m => System.Net.WebUtility.HtmlDecode(m.Groups[1].Value)).ToList();
+        Assert.Contains(dates, d => d.Contains(month, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_draft_without_a_language_is_in_the_tenants_default_one()
+    {
+        _fixture.Options.Value.TenantLanguages = $"other=fr, {Tenant}=ar";
+        var post = WithoutLanguage();
+
+        AssertPage((await RenderAsync(post.Id)).Value, "ar", "rtl", "ديسمبر");
+    }
+
+    [Fact]
+    public async Task Without_a_default_language_a_draft_is_english_as_before()
+    {
+        _fixture.Options.Value.TenantLanguages = "other=ar";
+        var post = WithoutLanguage();
+
+        AssertPage((await RenderAsync(post.Id)).Value, "en", "ltr", "Dec");
+    }
+
+    [Fact]
+    public async Task A_post_goes_live_in_the_default_language_and_keeps_it_when_the_default_changes()
+    {
+        _fixture.Options.Value.DefaultLanguage = "ar";
+        var post = WithoutLanguage();
+        GoLive(post, await Contents.PlanAsync(post, new Dictionary<Guid, ContentItem>(), Ct));
+
+        AssertPage((await RenderPublicAsync(post)).Value, "ar", "rtl", "ديسمبر");
+        _fixture.Options.Value.DefaultLanguage = "fr";
+        Contents.FollowDefaultLanguage(post); // as publishing it again does
+
+        Assert.Equal($"/ar/news/{post.StablePublicId}", SitePaths.Path(post, "ar", SitePaths.Original(post)));
+        AssertPage((await RenderAsync(post.Id)).Value, "ar", "rtl", "ديسمبر");
+    }
+
+    [Fact]
+    public async Task A_post_live_before_the_default_language_was_set_stays_where_it_is()
+    {
+        var post = GoLive(WithoutLanguage());
+        _fixture.Options.Value.DefaultLanguage = "ar";
+        Contents.FollowDefaultLanguage(post);
+
+        Assert.Null(post.Language);
+        AssertPage((await RenderPublicAsync(post)).Value, "en", "ltr", "Dec");
+        AssertPage((await RenderAsync(post.Id)).Value, "en", "ltr", "Dec");
+        Assert.Equal($"/en/news/{post.StablePublicId}", SitePaths.Path(post, "en", SitePaths.Original(post)));
+
+        post.Unpublish(PostBuilder.Desk, PostRemovalReasons.Unpublished, null, _fixture.Clock.Now);
+        Contents.FollowDefaultLanguage(post); // taken down: its old address still answers in that language
+        Assert.Null(post.Language);
+    }
+
+    [Fact]
+    public async Task A_scheduled_post_takes_the_default_language_when_the_clock_publishes_it()
+    {
+        _fixture.Options.Value.DefaultLanguage = "ar";
+        var post = WithoutLanguage();
+
+        await Contents.DueDocumentAsync(post, Ct);
+
+        Assert.Equal("ar", post.Language);
+    }
+
+    [Theory]
+    [InlineData("", "", null)]
+    [InlineData("ar", "", "ar")]
+    [InlineData("ar", "ACME = en-GB", "en-GB")]
+    [InlineData("ar", "other=fr", "ar")]
+    [InlineData("", "acme=not a tag, acme", null)]
+    [InlineData("not a tag", "", null)]
+    public void The_default_language_is_the_tenants_own_else_everyones(string all, string perTenant, string? expected) =>
+        Assert.Equal(expected, new ContentOptions { DefaultLanguage = all, TenantLanguages = perTenant }.LanguageOf(Tenant));
 
     [Fact]
     public async Task A_caller_who_may_not_see_the_post_gets_not_found()

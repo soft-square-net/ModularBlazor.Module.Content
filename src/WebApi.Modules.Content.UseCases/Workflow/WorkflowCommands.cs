@@ -419,6 +419,7 @@ public sealed class RunWorkflowCommandHandler(IRepository<Post> posts, IContentS
         if (command.Decision is not { } by)
         {
             // The right was checked when it was scheduled: the revisions pinned then go live.
+            contents.FollowDefaultLanguage(post);
             var document = post.ContentLinks.Count == 0 ? null : await contents.PinnedDocumentAsync(post, ct);
             post.PublishIfDue(access.Me, now, document, kind.Value.UrlPrefix, kind.Value.UrlPattern);
             return Result.Success();

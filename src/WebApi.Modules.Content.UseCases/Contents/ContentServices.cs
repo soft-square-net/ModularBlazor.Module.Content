@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PipelineAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
+using soft.square.net.WebApi.Contracts.Tenancy;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts;
 
 namespace soft.square.net.WebApi.Modules.Content.UseCases.Contents;
@@ -71,8 +72,17 @@ public sealed class ContentAccess(PostAccess access)
 /// </summary>
 /// <para>MD2: with <see cref="AssetPinning"/> (the application's container), a publication's document pins the files it
 /// shows (their versions and Media's texts): <see cref="PlanAsync"/> and <see cref="DueDocumentAsync"/>.</para>
-public sealed class PostContents(IContentStore store, AssetPinning? pinning = null)
+/// <para>A post about to go live for the first time takes the tenant's default language
+/// (<see cref="FollowDefaultLanguage"/>).</para>
+public sealed class PostContents(IContentStore store, AssetPinning? pinning = null, ITenantContext? tenant = null,
+    IOptions<ContentOptions>? options = null)
 {
+    /// <summary>
+    /// <see cref="Post.FollowDefaultLanguage"/> with the tenant's default: every way to publish or schedule passes here
+    /// (<see cref="PlanAsync"/>, <see cref="DueDocumentAsync"/>, a workflow's scheduled post).
+    /// </summary>
+    public void FollowDefaultLanguage(Post post) => post.FollowDefaultLanguage(options?.Value.LanguageOf(tenant?.TenantId));
+
     public async Task<Dictionary<Guid, ContentItem>> LoadAsync(Post post, CancellationToken ct) =>
         post.ContentLinks.Count == 0
             ? []
@@ -103,6 +113,7 @@ public sealed class PostContents(IContentStore store, AssetPinning? pinning = nu
     /// <summary>The plan for publishing now: every content with an accepted revision, pinned to it.</summary>
     public async Task<PublishPlan> PlanAsync(Post post, IReadOnlyDictionary<Guid, ContentItem> contents, CancellationToken ct)
     {
+        FollowDefaultLanguage(post); // before pinning, which reads Media's texts in the post's language
         var pins = PostComposition.AcceptedPins(post.Contents, contents);
         return new PublishPlan(pins, await PinAsync(post, await PublishedAsync(post, pins, contents, ct), requireAlts: true, ct));
     }
@@ -115,6 +126,7 @@ public sealed class PostContents(IContentStore store, AssetPinning? pinning = nu
     /// </summary>
     public async Task<PostDocument?> DueDocumentAsync(Post post, CancellationToken ct)
     {
+        FollowDefaultLanguage(post);
         if (post.ContentLinks.Count > 0) return await PinAsync(post, await PinnedDocumentAsync(post, ct), requireAlts: false, ct);
         if (pinning is null) return null;
         var pinned = await PinAsync(post, post.Working, requireAlts: false, ct);

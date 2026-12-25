@@ -1,3 +1,5 @@
+using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
+
 namespace soft.square.net.WebApi.Modules.Content.UseCases;
 
 /// <summary>Module settings (section <c>Content</c>).</summary>
@@ -27,6 +29,29 @@ public sealed class ContentOptions
     /// <c>org.unit-*</c> event drops it at once.
     /// </summary>
     public int UnitCacheSeconds { get; set; } = 60;
+
+    /// <summary>
+    /// The language posts are written in when nothing says (no <c>inLanguage</c>, no slug), for every tenant that
+    /// <see cref="TenantLanguages"/> does not name: a tag such as <c>ar</c>. Empty (the default): English, as before.
+    /// </summary>
+    public string DefaultLanguage { get; set; } = "";
+
+    /// <summary>
+    /// The same per tenant, comma separated: <c>alfajr=ar, acme=en-GB</c>. One value rather than a key per tenant: an
+    /// upgrade of the module keeps only the settings its manifest names.
+    /// </summary>
+    public string TenantLanguages { get; set; } = "";
+
+    /// <summary>The tenant's default language, or null when none is set (or it is not a language tag).</summary>
+    public string? LanguageOf(string? tenant)
+    {
+        foreach (var entry in TenantLanguages.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            if (entry.Split('=', 2, StringSplitOptions.TrimEntries) is [var id, var own]
+                && string.Equals(id, tenant, StringComparison.OrdinalIgnoreCase) && PostTranslationRules.IsLanguage(own))
+                return own;
+        var language = DefaultLanguage.Trim();
+        return PostTranslationRules.IsLanguage(language) ? language : null;
+    }
 
     /// <summary>How often the module's clock does its timed work (due posts to publish, reviews to hand back). Default 15 seconds.</summary>
     public TimeSpan ClockInterval { get; set; } = TimeSpan.FromSeconds(15);

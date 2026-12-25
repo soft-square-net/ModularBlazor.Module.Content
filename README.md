@@ -946,7 +946,17 @@ the post, its translations and who may see them, so it hosts the render. The ans
   (whatever display revision rendered it), and answers 503 only when there is none.
 - **Addresses.** The page is `Content:Render:SiteBaseUrl` plus the post's live address in that language (else its
   canonical one), the AMP page the same under `/amp`. Each published language with an address of its own is an
-  `hreflang`; the root's `inLanguage` (else `en`) is the original language (`x-default`).
+  `hreflang`; the post's own language (below) is the original language (`x-default`).
+- **The post's own language** decides the page's `lang` and `dir`, how its dates are written and the language subfolder of
+  its address. It is the root's `inLanguage`, else the culture of a slug it was written with, else the tenant's default
+  language, else `en`. The default is a setting: `Content:DefaultLanguage` (`ar`) for every tenant, and
+  `Content:TenantLanguages` (`alfajr=ar, acme=en-GB`) for single ones, which wins. Both are empty by default.
+  - A post that was never live follows the setting as it is now. When it first goes live, the default is kept with it
+    (`Post.Language`, migration `PostLanguage`), so changing the setting later moves no address.
+  - A post that went live before the setting was made stays in `en`, also when it is published again or was taken down:
+    its address is `/en/...`. To move one, give it an `inLanguage` or a slug in its language; its old `/en/...` address
+    then answers 404, not a redirect.
+  - Module.Seo's profile languages are not used: they come sorted by tag, so the first one is not a default.
 - **AMP** is the `amp` of the tenant's Module.Seo publication profile, read from Module.Seo's
   `GET /api/seo/site/settings.json` through the gateway and kept 60 seconds; `seo.policy-changed.v1` has it read again at
   the next render. Without Module.Seo (the gateway answers 404: not installed or not active for the tenant) AMP is off, as

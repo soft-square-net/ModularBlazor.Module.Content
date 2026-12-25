@@ -112,9 +112,11 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
             return Result.Invalid(new ValidationError("PostKind", Texts.T("This post has no kind of DynamicFields to render it with; give it one first.")));
 
         var o = options.Value.Render;
-        var original = SitePaths.Original(post, document);
-        var culture = served.Count > 0 ? served[0] : original;
         var tenantId = tenant.TenantId ?? "";
+        var original = working
+            ? SitePaths.Working(post, document, options.Value.LanguageOf(tenantId))
+            : SitePaths.Original(post, document);
+        var culture = served.Count > 0 ? served[0] : original;
 
         var content = WithoutPostLists(Tree(document));
         var amp = await ampSetting.OnAsync(tenantId, ct);

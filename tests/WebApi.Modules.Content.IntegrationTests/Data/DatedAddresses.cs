@@ -137,6 +137,25 @@ public sealed class DatedAddresses : IDisposable
     }
 
     [Fact]
+    public async Task APostKeepsTheDefaultLanguageItFirstWentLiveIn()
+    {
+        await SeedAsync();
+        var id = await ApprovedAsync("Budget");
+        await ChangeAsync(id, p => p.FollowDefaultLanguage("ar"));
+        var post = await PublishAsync(id, UrlPatterns.Dated);
+        var path = $"/ar/news/2026/12/02/{post.PublicId}";
+
+        (await FoundAsync("ar/news/2026/12/02", post.PublicId)).Post!.CanonicalPath.ShouldBe(path);
+        (await FoundAsync("news/2026/12/02", post.PublicId)).Location.ShouldBe(path);
+
+        await EditAsync(id, "Budget, revised");
+        await ChangeAsync(id, p => p.FollowDefaultLanguage("fr")); // the tenant's default changed since
+        await PublishAsync(id, UrlPatterns.Dated);
+
+        (await FoundAsync("ar/news/2026/12/02", post.PublicId)).Post!.CanonicalPath.ShouldBe(path);
+    }
+
+    [Fact]
     public async Task ARepublishedNewsPostKeepsTheDayItFirstWentLive()
     {
         await SeedAsync();
