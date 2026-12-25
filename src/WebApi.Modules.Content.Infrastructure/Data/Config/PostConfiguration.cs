@@ -26,6 +26,8 @@ public sealed class PostConfiguration : IEntityTypeConfiguration<Post>
         post.Property(a => a.PublishedUrlPattern).HasMaxLength(UrlPatterns.MaxLength);
         post.Property(a => a.ScheduledUrlPattern).HasMaxLength(UrlPatterns.MaxLength);
         post.Property(a => a.PublicId).HasMaxLength(32);
+        post.Property(a => a.Language).HasMaxLength(PostTranslationRules.MaxLanguageLength);
+        post.Ignore(a => a.WasPublished);
         post.Property(a => a.SchemaId).HasMaxLength(128).HasDefaultValue("legacy.basic");
         post.Property(a => a.SchemaVersion).HasDefaultValue(1);
         post.Property(a => a.DocumentJson).HasDefaultValue("{}");

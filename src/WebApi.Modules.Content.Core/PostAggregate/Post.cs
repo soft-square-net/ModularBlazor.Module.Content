@@ -137,6 +137,14 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     /// down), so a dated address (<c>/news/2026/12/02/{publicId}</c>) stays the same for good.
     /// </summary>
     public DateTimeOffset? FirstPublishedAt { get; private set; }
+    /// <summary>
+    /// The language the Post is written in where neither its root (<c>inLanguage</c>) nor a slug says: the tenant's default
+    /// when it first went live. It never changes after that, so the language subfolder of its addresses stays the same when
+    /// the tenant's default changes. Null: the tenant had no default then (or the Post went live before this was kept).
+    /// </summary>
+    public string? Language { get; private set; }
+    /// <summary>Whether the Post was ever live: its <see cref="Language"/> is fixed.</summary>
+    public bool WasPublished => PublishedAt is not null || FirstPublishedAt is not null;
     /// <summary>When what readers get last changed (a publication, a live translation or filing); null until published.</summary>
     public DateTimeOffset? PublishedUpdatedAt { get; private set; }
     /// <summary>The contents of the live version and their revisions (<see cref="PublishedPin"/> list, JSON).</summary>
@@ -1280,6 +1288,15 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         if (string.IsNullOrWhiteSpace(urlPrefix)) return null;
         var prefix = urlPrefix.Trim();
         return UrlPrefixes.IsValid(prefix) ? prefix : throw new DomainException(Texts.T("'{0}' is not a URL prefix such as news or ar/news.", urlPrefix));
+    }
+
+    /// <summary>
+    /// Takes the tenant's default language (null: it has none) while the Post was never live; called before it is published
+    /// or scheduled. Not a change of the post: no new version. Nothing happens to a Post that <see cref="WasPublished"/>.
+    /// </summary>
+    public void FollowDefaultLanguage(string? language)
+    {
+        if (!WasPublished) Language = PostTranslationRules.IsLanguage(language) ? language : null;
     }
 
     /// <summary>

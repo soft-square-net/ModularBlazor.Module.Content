@@ -32,6 +32,7 @@ public sealed class ContentModule : IRuntimeModule
         Description = "Newsroom posts (article, news, video, reportage, and other post kinds), taxonomy, review and publishing workflow.",
         DefaultSettings = new Dictionary<string, string?> { ["Content:OwnerEditWindow"] = "1.00:00:00", ["Content:EventDelay"] = "00:00:02",
             ["Content:ApiBaseUrl"] = "http://localhost:5080", ["Content:PostKindCacheSeconds"] = "60", ["Content:UnitCacheSeconds"] = "60",
+            ["Content:DefaultLanguage"] = "", ["Content:TenantLanguages"] = "",
             ["Content:Newsroom:WorkflowOwnsAssignment"] = "false", ["Content:Newsroom:ReviewHandoverGrace"] = "00:10:00",
             ["Content:ClockInterval"] = "00:00:15", ["Content:Workflow:ServiceSubject"] = "elsa-workflows",
             ["Content:Locks:Timeout"] = "00:30:00", ["Content:Processing:Default"] = "1.00:00:00",
