@@ -6738,6 +6738,9 @@
             "additionalProperties": {
               "type": "string"
             }
+          },
+          "language": {
+            "type": "string"
           }
         }
       },

@@ -289,6 +289,22 @@ public class RenderTests
     }
 
     [Fact]
+    public async Task The_posts_details_name_the_language_its_page_is_in()
+    {
+        var post = WithoutLanguage();
+        async Task<string> LanguageAsync() => (await _fixture.DetailsOf(_tenant).GetAsync(post.Id, Ct)).Value.Language;
+
+        Assert.Equal("en", await LanguageAsync());
+
+        _fixture.Options.Value.TenantLanguages = $"other=fr, {Tenant}=ar";
+        Assert.Equal("ar", await LanguageAsync());
+
+        GoLive(post, await Contents.PlanAsync(post, new Dictionary<Guid, ContentItem>(), Ct));
+        _fixture.Options.Value.TenantLanguages = $"{Tenant}=fr"; // a live post keeps the language it went live in
+        Assert.Equal("ar", await LanguageAsync());
+    }
+
+    [Fact]
     public async Task Without_a_default_language_a_draft_is_english_as_before()
     {
         _fixture.Options.Value.TenantLanguages = "other=ar";

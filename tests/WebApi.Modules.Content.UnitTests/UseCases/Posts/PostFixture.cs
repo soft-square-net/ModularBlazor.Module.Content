@@ -1,5 +1,6 @@
 using Ardalis.Specification;
 using Microsoft.Extensions.Options;
+using soft.square.net.WebApi.Contracts.Tenancy;
 using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases;
@@ -65,6 +66,10 @@ public sealed class PostFixture
     public IServiceProvider Services { get; } = Substitute.For<IServiceProvider>();
     public PublishGate Gate => new(Services, PostAccess, Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
 
+    /// <summary>The details as a tenant's host reads them (its default language).</summary>
+    public PostDetails DetailsOf(ITenantContext? tenant) => new(Reader, ContentReader, PostAccess, Options, Kinds,
+        new AssignmentRights(PostAccess, Options), Editors, new PostTranslators(PostAccess, Options), Workflow, Locks, RichText, tenant);
+
     public PostFixture(string userId)
     {
         Access.UserId.Returns(userId);
@@ -75,8 +80,7 @@ public sealed class PostFixture
         // Reads the settings when it is asked, so a test may switch the workflow's ownership on.
         Pipelines = new ContentPipelines(Store);
         RichText = new RichTextRights(PostAccess, Pipelines, Options);
-        Details = new PostDetails(Reader, ContentReader, PostAccess, Options, Kinds, new AssignmentRights(PostAccess, Options), Editors,
-            new PostTranslators(PostAccess, Options), Workflow, Locks, RichText);
+        Details = DetailsOf(null);
         Changes = new PostChanges(Posts, Details);
         ReviewShifts = new ReviewShifts(Grants, Clock);
         ContentAccess = new ContentAccess(PostAccess);

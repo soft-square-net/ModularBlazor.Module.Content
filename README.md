@@ -262,7 +262,8 @@ field the tenant publishes. Its static URL prefix comes from that field.
   of the served culture, else of its first culture, else the public id.
   - `GET /posts/{id}` returns `urlPrefix` (the kind's prefix now, null while it has none), `urlPattern` (the kind's
     pattern now), `plannedPaths` (culture → the path a publication now would give it; `und` for the one path of every
-    language) and `canonicalPath` (the live version's path).
+    language), `canonicalPath` (the live version's path) and `language` (the language the post is written in: the root's
+    `inLanguage`, else its address's or slug's, else the tenant's default, else `en`).
   - `GET /public/{publicId}` returns both as they were kept at publication, so anonymous readers get them too. It also
     returns the published `body`: a kind's root has no value for it.
   - Posts published before this release have no prefix until they're published again.
