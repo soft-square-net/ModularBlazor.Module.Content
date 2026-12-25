@@ -1,0 +1,48 @@
+@attribute [ClientDialog(PreviewPostDialog.DialogId, Title = "Post preview", MaxWidth = "1100px")]
+@inherits ContentPageBase
+
+@*
+  Dialog "Module.Content/preview-post": a post as readers will see it (its working copy), over the page you are on.
+    parameters  { postId: number }
+    result      none
+*@
+
+<div class="mud-dialog-content ct-preview-dialog">
+  @if (Error is not null)
+  {
+    <p class="mud-typography mud-typography-body2 ct-error" role="alert">@Error</p>
+  }
+  else if (_post is null)
+  {
+    <p class="mud-typography mud-typography-body2 ct-muted" role="status">@L["Loading…"]</p>
+  }
+  else
+  {
+    <h2 class="mud-typography mud-typography-h6" dir="auto">@_post.Title</h2>
+    @if (_post.Document.SchemaId == "legacy.basic")
+    {
+      <p class="mud-typography mud-typography-body2 ct-muted">@L["Give the post a kind first: its page is rendered through the kind's displays."]</p>
+    }
+    else
+    {
+      <PostPreview PostId="_post.Id" Languages="_post.Translations.Select(t => t.Language)" Live />
+    }
+  }
+</div>
+<div class="mud-dialog-actions">
+  <button type="button" class="mud-button-root mud-button-text mud-button-primary mud-button-medium" @onclick="Dialog.Cancel">@L["Close"]</button>
+</div>
+
+@code {
+  public const string DialogId = "Module.Content/preview-post";
+
+  /// <summary>What the dialog is opened with.</summary>
+  public sealed record PreviewPostParameters(int PostId);
+
+  [CascadingParameter] public IDialogReference Dialog { get; set; } = default!;
+
+  private PostDetail? _post;
+
+  protected override Task OnInitializedAsync() => RunAsync(async () =>
+    _post = await Content.GetPostAsync(Dialog.GetParameters<PreviewPostParameters>()?.PostId ?? 0), toast: false);
+}

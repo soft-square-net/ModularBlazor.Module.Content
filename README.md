@@ -495,7 +495,9 @@ buttons.
 **The content item page.** `contents/items/{id}` (the content's id) shows one item: its values, review note and history,
 with the workflow steps, the assignment and "Edit values" (DynamicFields' dialog). The post page links to each of its
 items, and Contents Management lists the ones assigned to you, or all you can see. Other pages may link to this address.
-A refused step keeps what was typed. A writer needs `dynamicfields.read` for the dialog.
+A refused step keeps what was typed. A writer needs `dynamicfields.read` for the dialog. **Preview** opens the content's
+post (the one the page was opened from, else the one it was made in) as readers will see it, in the dialog
+`Module.Content/preview-post` (`{ postId }`); a content without a post has no such button.
 
 **New content.** The post page offers **New content** to whoever may edit the post now and holds `content.author` in its
 primary category (`addContent`). The kinds listed are the blocks the post's kind takes in DynamicFields, each at the
