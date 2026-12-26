@@ -335,7 +335,7 @@ name or `X-Tenant`, as for `GET /public/{publicId}`.
 | --- | --- |
 | `GET /public/resolve?prefix=&slug=&culture=` | What is at `/{prefix}/{slug}`: 200 with `status` = `found` (with `post`, the same snapshot as `GET /public/{publicId}`), `moved` (a permanent redirect to `location`) or `gone`; 404 when no post ever had the address. `prefix` may hold a slash (`ar/news`). Matching is exact, case included |
 | `GET /public?page=&pageSize=&prefix=` | The published posts that have an address, oldest post first (for a sitemap): `publicId, postKind, title, urlPrefix, canonicalPath, addresses[{culture, path}], languages, publishedAt, updatedAt`, with `page, pageSize, total`. `pageSize` is 100, at most 500 |
-| `GET /public/{publicId}?culture=` | The published snapshot (404 when the post has no live version), with `authors` (`name`, `slug` of their page): the bylines written as text, and members only by their published author record |
+| `GET /public/{publicId}?culture=` | The published snapshot (404 when the post has no live version), with `authors` (`name`, `slug` of their page): the bylines written as text, and members only by their published author record; and `categoryTermId`, the Taxonomies term of its primary category (its section) |
 
 - **Value rules.** The snapshot is served as the post's page shows it, not as it is stored: a value that a DynamicFields
   show-when rule hides is not in `document`, and a calculated value is the computed one. That holds for the root and

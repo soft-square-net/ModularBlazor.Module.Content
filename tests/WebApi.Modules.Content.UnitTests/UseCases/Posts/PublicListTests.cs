@@ -82,10 +82,12 @@ public class PublicListTests
     private static JsonElement Json(object value) => JsonSerializer.SerializeToElement(value);
 
     /// <summary>A live news post with these root values, the next id.</summary>
-    private Post Live(object values, params (string Culture, string Slug)[] slugs)
+    private Post Live(object values, params (string Culture, string Slug)[] slugs) => LiveIn(PostBuilder.Category(), values, slugs);
+
+    private Post LiveIn(Category category, object values, params (string Culture, string Slug)[] slugs)
     {
         var root = new PostDocument(Kind, 1, Json(values), Json(new { }), []);
-        var post = WithId(Post.Create(PostBuilder.Owner, PostBuilder.Category(), "Plain title", "", _fixture.Clock.Now, Kind, root), _posts.Count + 1);
+        var post = WithId(Post.Create(PostBuilder.Owner, category, "Plain title", "", _fixture.Clock.Now, Kind, root), _posts.Count + 1);
         var now = _fixture.Clock.Now;
         if (slugs.Length > 0)
             post.Edit(PostEditor.Owner, PostBuilder.Owner, now, TimeSpan.Zero, new PostChange(Slugs: slugs.ToDictionary(s => s.Culture, s => s.Slug)));
@@ -544,6 +546,16 @@ public class PublicListTests
 
         Assert.Equal([new("سلمى فؤاد", "سلمى-فؤاد"), new("!!!", null), new("Mona Ali", "mona-ali")], await Of("user-1"));
         Assert.Equal([new("سلمى فؤاد", "سلمى-فؤاد"), new("!!!", null)], await Of("user-2"));
+    }
+
+    [Fact]
+    public void A_public_post_names_the_term_of_its_category()
+    {
+        var filed = LiveIn(Category.Create("daily-politics", "daily", "Politics", "سياسة", termId: 12), new { headline = "A title" }, ("en", "a"));
+        var plain = LiveIn(Category.Create("daily-other", "daily", "Other"), new { headline = "B title" }, ("en", "b"));
+
+        Assert.Equal(12, PublishedSnapshot.Of(filed, "en")!.CategoryTermId);
+        Assert.Null(PublishedSnapshot.Of(plain, "en")!.CategoryTermId);
     }
 
     [Fact]

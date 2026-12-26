@@ -82,7 +82,7 @@ dotnet test
 | --- | --- |
 | `GET /public/resolve?prefix=&slug=&culture=` | ما الموجود في `/{prefix}/{slug}`: رمز 200 مع `status` بقيمة `found` (ومعه `post`، وهي النسخة نفسها التي يعيدها `GET /public/{publicId}`) أو `moved` (إعادة توجيه دائمة إلى `location`) أو `gone`؛ و404 إذا لم يحمل أي منشور هذا العنوان قط. قد تحتوي `prefix` على شرطة مائلة (`ar/news`). المطابقة تامة، مع مراعاة حالة الأحرف |
 | `GET /public?page=&pageSize=&prefix=` | المنشورات المنشورة التي لها عنوان، الأقدم أولًا (لخريطة الموقع): `publicId, postKind, title, urlPrefix, canonicalPath, addresses[{culture, path}], languages, publishedAt, updatedAt` مع `page, pageSize, total`. القيمة الافتراضية لـ`pageSize` هي 100 وأقصاها 500 |
-| `GET /public/{publicId}?culture=` | النسخة المنشورة (404 إذا لم تكن للمنشور نسخة متاحة) |
+| `GET /public/{publicId}?culture=` | النسخة المنشورة (404 إذا لم تكن للمنشور نسخة متاحة)، ومعها `categoryTermId`: مصطلح Taxonomies لتصنيفه الأساسي (قسمه) |
 
 - **قواعد القيم.** تُقدَّم النسخة المنشورة كما تعرضها صفحة المنشور، لا كما هي مخزنة: القيمة التي تخفيها قاعدة إظهار في
   DynamicFields لا تظهر في `document`، والقيمة المحسوبة هي ناتج الحساب. يسري هذا على الجذر وعلى كل محتوى فيه، باللغة
