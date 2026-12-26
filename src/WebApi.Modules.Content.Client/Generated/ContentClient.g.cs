@@ -12163,6 +12163,9 @@ namespace soft.square.net.WebApi.Modules.Content.Client
         [System.Text.Json.Serialization.JsonPropertyName("originalLanguage")]
         public string? OriginalLanguage { get; set; } = default!;
 
+        [System.Text.Json.Serialization.JsonPropertyName("categoryTermId")]
+        public int? CategoryTermId { get; set; } = default!;
+
         [System.Text.Json.Serialization.JsonPropertyName("addresses")]
         public System.Collections.Generic.IReadOnlyList<PublishedAddress>? Addresses { get; set; } = default!;
 

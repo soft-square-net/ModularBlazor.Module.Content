@@ -7892,6 +7892,13 @@
           "originalLanguage": {
             "type": "string"
           },
+          "categoryTermId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
           "addresses": {
             "type": "array",
             "items": {
