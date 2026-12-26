@@ -75,7 +75,8 @@ public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider
         var origin = string.IsNullOrWhiteSpace(o.AssetOrigin) ? gateway.RequestOrigin : o.AssetOrigin.TrimEnd('/');
         if (needs.IsEmpty) return new RenderSources { AssetOrigin = origin };
 
-        var http = await gateway.ClientAsync(ct);
+        // A public page is the same whoever asks for it: Content's own client, never the caller's rights.
+        var http = anonymous ? await gateway.ServiceClientAsync(ct) : await gateway.ClientAsync(ct);
         var (images, files) = await FilesAsync(http, needs.Assets, needs.Versions, anonymous, ct);
         var concepts = new Dictionary<string, RenderConcept>(StringComparer.Ordinal);
         foreach (var (id, concept) in await NamesAsync<ConceptWire>(http, "Keywords", "api/keywords/concepts/lookup", needs.Keywords,

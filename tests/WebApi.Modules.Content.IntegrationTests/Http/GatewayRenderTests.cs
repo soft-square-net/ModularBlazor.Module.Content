@@ -177,6 +177,23 @@ public sealed class GatewayRenderTests
     }
 
     [Fact]
+    public async Task APublicPageIsLookedUpWithTheServiceClientWhoeverAsks()
+    {
+        // ContentDesigner asks for a published page with its own token, which may not read keywords, terms or files.
+        _options.Render.ServiceAuthority = "http://identity:5090";
+        _options.Render.ServiceClientId = "content-render";
+        _options.Render.ServiceClientSecret = "secret";
+
+        var sources = await Lookups(Gateway("Bearer contentdesigner-service")).SourcesAsync(Needs(), "en", anonymous: true, Ct);
+
+        _gateway.Requests.Where(r => r.Path != "/connect/token").ShouldAllBe(r => r.Authorization == "Bearer service-token" && r.Tenant == "acme");
+        _gateway.Requests.ShouldContain(r => r.Path == "/api/storage/images/acme/file-1");
+        sources.Images!.ShouldContainKey("file-1");
+        sources.Concepts!.ShouldContainKey("5");
+        sources.Terms!.ShouldContainKey("9");
+    }
+
+    [Fact]
     public async Task WithoutAServiceClientAnAnonymousReadersCallsCarryNoToken()
     {
         await Lookups(Gateway(token: null)).SourcesAsync(Needs(), "en", anonymous: true, Ct);

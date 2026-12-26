@@ -44,7 +44,7 @@ public sealed class RenderPostHandler(IReadRepository<Post> reader, PostDetails 
 public sealed record RenderPublishedPostQuery(string PublicId, string? Display = null, string? Device = null, string? Culture = null)
     : IQuery<Result<RenderedPost>>;
 
-public sealed class RenderPublishedPostHandler(IReadRepository<Post> reader, IAccessScopes access, PostRendering rendering)
+public sealed class RenderPublishedPostHandler(IReadRepository<Post> reader, PostRendering rendering)
     : IQueryHandler<RenderPublishedPostQuery, Result<RenderedPost>>
 {
     private const string Legacy = "legacy-";
@@ -56,8 +56,7 @@ public sealed class RenderPublishedPostHandler(IReadRepository<Post> reader, IAc
             ? await reader.FirstOrDefaultAsync(new PublishedPostByLegacyIdSpec(legacyId), ct)
             : await reader.FirstOrDefaultAsync(new PublishedPostByPublicIdSpec(publicId), ct);
         if (post?.PublishedAt is null) return Result<RenderedPost>.NotFound(Texts.T("Published Post was not found."));
-        return await rendering.PublishedAsync(post, new PostRenderAsk(query.Display, query.Device, query.Culture),
-            anonymous: string.IsNullOrEmpty(access.UserId), ct);
+        return await rendering.PublishedAsync(post, new PostRenderAsk(query.Display, query.Device, query.Culture), ct);
     }
 }
 
