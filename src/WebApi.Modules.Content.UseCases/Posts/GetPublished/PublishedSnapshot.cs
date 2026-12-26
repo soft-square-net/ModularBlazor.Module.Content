@@ -51,6 +51,7 @@ public static class PublishedSnapshot
         {
             Language = language,
             OriginalLanguage = original,
+            CategoryTermId = post.PrimaryTermId,
             Addresses = [.. paths.Select(p => new PublishedAddress(p.Language, p.Path))]
         };
     }
