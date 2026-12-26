@@ -96,7 +96,7 @@ public class RenderTests
             .Handle(new RenderPostQuery(id, display, device, culture, displays), Ct).AsTask();
 
     private Task<Result<RenderedPost>> RenderPublicAsync(Post post, string? device = null, string? culture = null, string? display = null) =>
-        new RenderPublishedPostHandler(_fixture.Reader, _fixture.Access, Rendering)
+        new RenderPublishedPostHandler(_fixture.Reader, Rendering)
             .Handle(new RenderPublishedPostQuery(post.StablePublicId, display, device, culture), Ct).AsTask();
 
     // ---- Display keys: a format nobody has is not found (P4) ----
@@ -440,6 +440,17 @@ public class RenderTests
     {
         var post = Published();
         _fixture.Access.UserId.Returns((string?)null);
+
+        var live = await RenderPublicAsync(post);
+
+        Assert.True(live.IsSuccess);
+        Assert.True(_lookups.LastAnonymous);
+    }
+
+    [Fact]
+    public async Task A_signed_in_caller_gets_the_published_page_every_reader_gets()
+    {
+        var post = Published(); // the fixture's caller is signed in, as ContentDesigner's service client is
 
         var live = await RenderPublicAsync(post);
 

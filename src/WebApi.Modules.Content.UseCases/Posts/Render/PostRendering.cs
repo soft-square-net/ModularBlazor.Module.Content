@@ -69,8 +69,11 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
         : (await lookups.SourcesAsync(new RenderLookupNeeds(new HashSet<string>(), new HashSet<string>(), new HashSet<string>(), new HashSet<string>()),
             culture, anonymous: true, ct)).AssetOrigin + url;
 
-    /// <summary>The post's live version (its published snapshot and published translations).</summary>
-    public Task<Result<RenderedPost>> PublishedAsync(Post post, PostRenderAsk ask, bool anonymous, CancellationToken ct)
+    /// <summary>
+    /// The post's live version (its published snapshot and published translations), always as a reader who is not signed in
+    /// sees it, whoever asks: the page is cached for everyone, and another module (ContentDesigner) asks with its own token.
+    /// </summary>
+    public Task<Result<RenderedPost>> PublishedAsync(Post post, PostRenderAsk ask, CancellationToken ct)
     {
         var read = ask.Read();
         if (!read.IsSuccess) return Task.FromResult(read.As<RenderedPost>());
@@ -78,7 +81,7 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
         var asked = ask.Culture?.Trim();
         // PublishedSnapshot applies the translations of the culture and its parents, as the permalink serves them.
         var snapshot = GetPublished.PublishedSnapshot.Of(post, asked)!;
-        return RenderAsync(post, snapshot.Document, snapshot.Body, snapshot.ServedLanguages, languages, read.Value, anonymous,
+        return RenderAsync(post, snapshot.Document, snapshot.Body, snapshot.ServedLanguages, languages, read.Value, anonymous: true,
             working: false, ct);
     }
 

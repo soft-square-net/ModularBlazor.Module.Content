@@ -36,7 +36,8 @@ public sealed class GatewayPostConcepts(RenderGateway gateway, IMemoryCache cach
         var failed = false;
         if (missing.Count > 0)
         {
-            var http = await gateway.ClientAsync(ct);
+            // Kept for the whole tenant and shown to readers: Content's own client, whoever asks.
+            var http = await gateway.ServiceClientAsync(ct);
             var answers = await Task.WhenAll(missing.Select(id => FetchAsync(http, id, ct)));
             foreach (var (id, ok, concept) in answers)
             {

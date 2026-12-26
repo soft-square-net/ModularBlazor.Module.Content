@@ -85,7 +85,7 @@ public class PinnedAssetsTests
 
     private async Task<string> PublicPageAsync(Post post, string? culture = null)
     {
-        var result = await new RenderPublishedPostHandler(_fixture.Reader, _fixture.Access, Rendering)
+        var result = await new RenderPublishedPostHandler(_fixture.Reader, Rendering)
             .Handle(new RenderPublishedPostQuery(post.StablePublicId, null, null, culture), Ct);
         Assert.True(result.IsSuccess, string.Join("; ", result.Errors.Concat(result.ValidationErrors.Select(e => e.ErrorMessage))));
         return WebUtility.HtmlDecode(result.Value.Html);
