@@ -49,4 +49,22 @@ public sealed class CalendarPageTests : ContentPageHost
         _queries.Count.ShouldBe(2);
         _queries[1].ShouldNotBe(_queries[0]);
     }
+
+    [Fact]
+    public void In_Arabic_the_week_starts_on_Saturday()
+    {
+        Calendar();
+        var before = System.Globalization.CultureInfo.CurrentUICulture;
+        System.Globalization.CultureInfo.CurrentUICulture = new System.Globalization.CultureInfo("ar-EG");
+        try
+        {
+            var page = Render<Calendar>();
+
+            var first = page.FindAll("[role=columnheader]")[0].TextContent;
+            first.ShouldBe(System.Globalization.CultureInfo.CurrentUICulture.DateTimeFormat.DayNames[(int)DayOfWeek.Saturday]);
+            var firstDay = DateOnly.ParseExact(page.FindAll("[role=gridcell]")[0].GetAttribute("data-day")!, "yyyy-MM-dd");
+            firstDay.DayOfWeek.ShouldBe(DayOfWeek.Saturday);
+        }
+        finally { System.Globalization.CultureInfo.CurrentUICulture = before; }
+    }
 }

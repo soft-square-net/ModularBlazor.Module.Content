@@ -81,10 +81,13 @@
   /// <summary>The first day of the grid: the start of the week the month begins in.</summary>
   private DateOnly GridStart()
   {
-    var first = CultureInfo.CurrentUICulture.DateTimeFormat.FirstDayOfWeek;
-    var back = ((int)_month.DayOfWeek - (int)first + 7) % 7;
+    var back = ((int)_month.DayOfWeek - (int)FirstDay() + 7) % 7;
     return _month.AddDays(-back);
   }
+
+  /// <summary>The first day of the week: Saturday in Arabic (the newsroom's week), else the culture's own.</summary>
+  private static DayOfWeek FirstDay() =>
+      CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ar" ? DayOfWeek.Saturday : CultureInfo.CurrentUICulture.DateTimeFormat.FirstDayOfWeek;
 
   private IEnumerable<DateOnly> Days()
   {
@@ -96,7 +99,7 @@
   private IEnumerable<string> DayNames()
   {
     var format = CultureInfo.CurrentUICulture.DateTimeFormat;
-    var first = (int)format.FirstDayOfWeek;
+    var first = (int)FirstDay();
     return Enumerable.Range(0, 7).Select(i => format.DayNames[(first + i) % 7]);
   }
 

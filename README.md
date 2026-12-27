@@ -182,7 +182,7 @@ dotnet run --project playground -- --Playground:DynamicFields=../Module.DynamicF
 (green) and the posts due out (amber, state Scheduled or Awaiting desk re-approval, at their set time). A mark opens its post.
 `GET /posts/calendar?from=&to=` (62 days at most; a later end is cut) returns `{ id, title, postKind, categoryId, state, at, event }`
 with `event` = `published` | `scheduled`. A caller sees their own posts and every post in the places where they may accept, assign or publish.
-A post that is published wins over a leftover schedule time. Times are shown in the viewer's time zone. Not on it yet: project
+A post that is published wins over a leftover schedule time. The week starts on Saturday in Arabic (the culture's own first day otherwise). Times are shown in the viewer's time zone. Not on it yet: project
 deadlines (NewsRoom), shifts, and scheduled unpublish times (PR for `unpublish-at`); drag-to-reschedule.
 
 ## My desk
