@@ -596,10 +596,8 @@
   "correction asked for": "طلب تصحيح",
   "returned for correction": "أُعيد للتصحيح",
   "correction declined": "رُفض التصحيح",
-<<<<<<< HEAD
   "Share": "مشاركة",
   "See where this post was shared on social networks, and share it": "اعرض أين شُورِكت هذه المادة على الشبكات الاجتماعية، وشاركها",
-=======
   "Workflow settings": "إعدادات سير العمل",
   "How posts that run through a workflow are handled: whether only the workflow moves them, how long a task may take, and how to free a locked content.": "كيف تُعالَج المنشورات التي يديرها سير عمل: هل يحرّكها سير العمل وحده، وكم من الوقت تستغرق المهمة، وكيف يُفكّ قفل محتوى.",
   "Workflow commands": "أوامر سير العمل",
@@ -627,7 +625,6 @@
   "The workflow commands are off.": "أوامر سير العمل متوقفة.",
   "Type a whole number of minutes.": "اكتب عددًا صحيحًا من الدقائق.",
   "The content is free.": "فُكّ قفل المحتوى.",
->>>>>>> origin/main
   "Readers of this language get this translation now.": "قرّاء هذه اللغة يحصلون على هذه الترجمة الآن.",
   "Saved, not published": "محفوظة، غير منشورة",
   "Saved. It goes live when the post is published.": "محفوظة. تنشر مع نشر المادة.",
