@@ -11623,6 +11623,9 @@ namespace soft.square.net.WebApi.Modules.Content.Client
         [System.Text.Json.Serialization.JsonPropertyName("correction")]
         public PostCorrectionDto? Correction { get; set; } = default!;
 
+        [System.Text.Json.Serialization.JsonPropertyName("live")]
+        public bool? Live { get; set; } = default!;
+
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 
         [System.Text.Json.Serialization.JsonExtensionData]

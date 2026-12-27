@@ -7293,6 +7293,9 @@
                 "$ref": "#/components/schemas/PostCorrectionDto"
               }
             ]
+          },
+          "live": {
+            "type": "boolean"
           }
         }
       },
