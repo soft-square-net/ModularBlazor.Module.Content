@@ -78,7 +78,8 @@ public sealed class PublishedAddresses : IDisposable
     {
         await using var context = _database.For(tenant);
         return await new ResolveAddressHandler(new EfRepository<Post>(context), new ContentStore(context),
-                new PublishedFieldRules(Substitute.For<IPublishedFields>(), NullLogger<PublishedFieldRules>.Instance))
+                new PublishedFieldRules(Substitute.For<IPublishedFields>(), NullLogger<PublishedFieldRules>.Instance),
+                corrections: new PublicCorrections(new EfRepository<Post>(context), NullLogger<PublicCorrections>.Instance))
             .Handle(new ResolveAddressQuery(prefix, slug, culture), Ct);
     }
 
@@ -251,9 +252,30 @@ public sealed class PublishedAddresses : IDisposable
 
         // And once the second is taken down, its address is gone: it was the last to hold it.
         await ChangeAsync(second, p => p.Unpublish("desk-1", PostRemovalReasons.Unpublished, null, Tick()));
-        (await FoundAsync("en/news", "budget")).ShouldBe(new ResolvedAddress(AddressStatus.Gone, secondId));
-        (await FoundAsync("news", "budget")).ShouldBe(new ResolvedAddress(AddressStatus.Gone, secondId));
+        (await FoundAsync("en/news", "budget")).ShouldBe(new ResolvedAddress(AddressStatus.Gone, secondId) { GoneReason = PostRemovalReasons.Unpublished });
+        (await FoundAsync("news", "budget")).ShouldBe(new ResolvedAddress(AddressStatus.Gone, secondId) { GoneReason = PostRemovalReasons.Unpublished });
         (await FoundAsync("en/news", "budget-2027")).PublicId.ShouldBe(firstId);
+    }
+
+    [Fact]
+    public async Task APostPutOutAgainAfterACorrectionTellsReadersWhenAndAnUncorrectedOneDoesNot()
+    {
+        await SeedAsync();
+        var id = await ApprovedAsync("Budget", ("en", "budget"));
+        await PublishAsync(id);
+        (await FoundAsync("en/news", "budget")).Post!.CorrectedAt.ShouldBeNull();
+
+        await ChangeAsync(id, p => p.AskCorrection("owner-1", "The date is wrong", Tick()));
+        await ChangeAsync(id, p => p.AcceptCorrection("desk-1", null, Tick()));
+        // Back with its owner, the old version is still live and nothing is corrected yet.
+        (await FoundAsync("en/news", "budget")).Post!.CorrectedAt.ShouldBeNull();
+
+        await ChangeAsync(id, p => p.Submit("owner-1", Tick()));
+        await ChangeAsync(id, p => p.Assign("manager-1", "reviewer-1", Tick()));
+        await ChangeAsync(id, p => p.Approve("reviewer-1", Tick()));
+        var again = Tick();
+        await ChangeAsync(id, p => p.Publish("desk-1", again, urlPrefix: "news"));
+        (await FoundAsync("en/news", "budget")).Post!.CorrectedAt.ShouldBe(again);
     }
 
     [Fact]
@@ -269,8 +291,8 @@ public sealed class PublishedAddresses : IDisposable
 
         foreach (var slug in new[] { "budget", "budget-2027" })
         {
-            (await FoundAsync("en/news", slug)).ShouldBe(new ResolvedAddress(AddressStatus.Gone, publicId));
-            (await FoundAsync("news", slug)).ShouldBe(new ResolvedAddress(AddressStatus.Gone, publicId));
+            (await FoundAsync("en/news", slug)).ShouldBe(new ResolvedAddress(AddressStatus.Gone, publicId) { GoneReason = PostRemovalReasons.Takedown });
+            (await FoundAsync("news", slug)).ShouldBe(new ResolvedAddress(AddressStatus.Gone, publicId) { GoneReason = PostRemovalReasons.Takedown });
         }
         (await ListAsync()).Total.ShouldBe(0);
         await using (var context = _database.For("acme"))
