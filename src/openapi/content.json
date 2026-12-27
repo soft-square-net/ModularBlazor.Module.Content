@@ -1076,6 +1076,58 @@
         }
       }
     },
+    "/api/content/preview/{token}": {
+      "get": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Render a post's working copy by its preview link: a whole HTML document.",
+        "operationId": "Content_RenderPreview",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "display",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "device",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "culture",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/content/asset-withdrawals/{id}": {
       "get": {
         "tags": [
@@ -3046,6 +3098,92 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/SetUnpublishAtRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content/posts/{id}/preview-link": {
+      "post": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Make a shareable preview link of the post's working copy (72 hours by default, 14 days at most). Replaces the one it had.",
+        "operationId": "Content_CreatePostPreviewLink",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePreviewLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewLinkMade"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content/posts/{id}/preview-link/revoke": {
+      "post": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "End the post's preview link now.",
+        "operationId": "Content_RevokePostPreviewLink",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionRequest"
               }
             }
           },
@@ -6791,6 +6929,13 @@
           },
           "language": {
             "type": "string"
+          },
+          "previewLinkExpiresAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -8764,6 +8909,49 @@
         "properties": {
           "commandsOnly": {
             "type": "boolean"
+          }
+        }
+      },
+      "CreatePreviewLinkRequest": {
+        "required": [
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "hours": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "PreviewLinkMade": {
+        "required": [
+          "url",
+          "token",
+          "expiresAt",
+          "post"
+        ],
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "post": {
+            "$ref": "#/components/schemas/PostDetail"
           }
         }
       }

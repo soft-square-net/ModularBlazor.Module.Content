@@ -176,6 +176,17 @@ To translate posts in the playground, load the DynamicFields module beside Conte
 dotnet run --project playground -- --Playground:DynamicFields=../Module.DynamicFields
 ```
 
+## Shareable preview link
+
+`POST /posts/{id}/preview-link { version, hours? }` makes a link to the post's **working copy** for people who are not signed in
+(72 hours by default, 14 days at most; for callers who see the post). The answer holds the address once
+(`{Content:Render:SiteBaseUrl}/preview/{secret}`, or the path when no site address is set); only the SHA-256 of the 48-hex secret
+is stored, one link per post (a new one replaces the old), `POST .../preview-link/revoke` ends it, and the history notes both.
+`GET /preview/{secret}` (anonymous; the tenant by host name or `X-Tenant`) renders the working copy through its displays,
+`no-store`, `noindex`, no referrer; an unknown, ended or revoked secret is 404. It is a note on the post: the version does not change.
+The post page's Preview card has the "Share a preview" form. **Needs Site** to serve `/preview/{secret}` for readers (it calls the
+anonymous endpoint with the tenant); until then the address works only through the gateway. Private pictures do not show to a visitor.
+
 ## My desk
 
 `/contents/desk` (menu "My desk", for `content.author`) is the simple editor's start page: the user's posts and tasks

@@ -675,6 +675,13 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Migrations.Oracl
                         .HasMaxLength(64)
                         .HasColumnType("NVARCHAR2(64)");
 
+                    b.Property<DateTimeOffset?>("PreviewExpiresAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
+
+                    b.Property<string>("PreviewTokenHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)");
+
                     b.Property<string>("PrimaryCategoryId")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -836,6 +843,8 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Migrations.Oracl
                     b.HasIndex("AssigneeId");
 
                     b.HasIndex("OwnerId");
+
+                    b.HasIndex("PreviewTokenHash");
 
                     b.HasIndex("PublicId")
                         .IsUnique();

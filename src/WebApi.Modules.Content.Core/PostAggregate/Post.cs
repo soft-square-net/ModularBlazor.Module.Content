@@ -184,6 +184,12 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     /// <summary>When the clock takes the live version down (<see cref="SetUnpublishAt"/>); null: it stays until someone does.</summary>
     public DateTimeOffset? UnpublishAt { get; private set; }
 
+    /// <summary>SHA-256 (hex) of the secret in the post's shareable preview link; null: no link. The secret itself is never stored.</summary>
+    public string? PreviewTokenHash { get; private set; }
+
+    /// <summary>When the preview link stops working.</summary>
+    public DateTimeOffset? PreviewExpiresAt { get; private set; }
+
     public bool HasOpenCorrection => CorrectionAskedAt is not null && CorrectionDeclinedAt is null;
 
     /// <summary>
@@ -1113,6 +1119,40 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         Record(actor, at is null ? UnpublishAtClearedAction : UnpublishAtSetAction, now,
             at?.ToUniversalTime().ToString("u", System.Globalization.CultureInfo.InvariantCulture));
     }
+
+    /// <summary>The history actions of the preview link.</summary>
+    public const string PreviewLinkCreatedAction = "preview link created", PreviewLinkRevokedAction = "preview link revoked";
+
+    /// <summary>The longest a preview link may live.</summary>
+    public static readonly TimeSpan MaxPreviewLife = TimeSpan.FromDays(14);
+
+    /// <summary>
+    /// Gives the post a preview link that anyone holding it may open until <paramref name="expiresAt"/> (at most 14 days away),
+    /// replacing the one it had. Only the hash of its secret is kept. A note on the post: its version does not change.
+    /// </summary>
+    public void CreatePreviewLink(string actor, string tokenHash, DateTimeOffset expiresAt, DateTimeOffset now)
+    {
+        Require(actor, "an actor");
+        Require(tokenHash, "a link secret");
+        if (expiresAt <= now) throw new DomainException(Texts.T("The preview link must end in the future."));
+        if (expiresAt - now > MaxPreviewLife) throw new DomainException(Texts.T("A preview link can last 14 days at most."));
+        PreviewTokenHash = tokenHash;
+        PreviewExpiresAt = expiresAt.ToUniversalTime();
+        Record(actor, PreviewLinkCreatedAction, now, PreviewExpiresAt.Value.ToString("u", System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>Ends the preview link now. Nothing happens when there is none.</summary>
+    public void RevokePreviewLink(string actor, DateTimeOffset now)
+    {
+        Require(actor, "an actor");
+        if (PreviewTokenHash is null) return;
+        PreviewTokenHash = null;
+        PreviewExpiresAt = null;
+        Record(actor, PreviewLinkRevokedAction, now, null);
+    }
+
+    /// <summary>Whether a preview link works now.</summary>
+    public bool HasPreviewLink(DateTimeOffset now) => PreviewTokenHash is not null && PreviewExpiresAt is { } end && end > now;
 
     /// <summary>Whether the clock should take the live version down now.</summary>
     public bool IsUnpublishDue(DateTimeOffset now) => PublishedAt is not null && UnpublishAt is { } at && at <= now;
