@@ -2,9 +2,12 @@ using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 
 namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.List;
 
-public sealed class ListPostsHandler(IReadRepository<Post> reader, PostAccess access)
+public sealed class ListPostsHandler(IReadRepository<Post> reader, PostAccess access, TimeProvider clock)
     : IQueryHandler<ListPostsQuery, Result<IReadOnlyList<PostSummary>>>
 {
+    /// <summary>How long a post may wait for someone before the Desk is told.</summary>
+    public static readonly TimeSpan StuckAfter = TimeSpan.FromHours(4);
+
     public async ValueTask<Result<IReadOnlyList<PostSummary>>> Handle(ListPostsQuery query, CancellationToken ct)
     {
         var me = access.Me;
@@ -25,6 +28,15 @@ public sealed class ListPostsHandler(IReadRepository<Post> reader, PostAccess ac
                 var scope = await access.ScopeFilterAsync([ContentPermissions.Publish], ct);
                 return scope is null ? [] : await reader.ListAsync(new PostListSpec(
                     a => a.CorrectionAskedAt != null && a.CorrectionDeclinedAt == null, scope), ct);
+            }
+            case PostView.Stuck:
+            {
+                // Posts nobody has touched for a while while they wait for a person: unaccepted, unreviewed or unpublished.
+                var scope = await access.ScopeFilterAsync([ContentPermissions.Publish], ct);
+                var before = clock.GetUtcNow() - StuckAfter;
+                return scope is null ? [] : await reader.ListAsync(new PostListSpec(
+                    a => (a.State == PostState.Submitted || a.State == PostState.Accepted || a.State == PostState.InReview
+                          || a.State == PostState.Approved || a.State == PostState.AwaitingDeskReapproval) && a.UpdatedAt < before, scope), ct);
             }
             default:
             {

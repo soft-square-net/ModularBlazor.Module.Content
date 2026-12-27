@@ -106,6 +106,22 @@ public sealed class DeskPageTests : ContentPageHost
     }
 
     [Fact]
+    public void The_desk_sees_posts_that_wait_too_long_for_someone_else()
+    {
+        PostSummary Of(int id, PostState state) { var p = Summary(id, state, daysAgo: 2); p.OwnerId = "u-owner"; return p; }
+        Views(new()
+        {
+            ["Queue"] = [Of(2, PostState.Submitted)],
+            ["Stuck"] = [Of(2, PostState.Submitted), Of(6, PostState.Accepted)],
+        });
+
+        var desk = Render<Desk>();
+
+        desk.WaitForAssertion(() => GroupText(desk, "stuck").ShouldNotBeNull().ShouldContain("Post 6"));
+        GroupText(desk, "stuck")!.ShouldNotContain("Post 2"); // already in their review group
+    }
+
+    [Fact]
     public void A_kind_goes_by_the_name_the_tenant_gave_it_in_the_users_language()
     {
         UseCulture("ar");
