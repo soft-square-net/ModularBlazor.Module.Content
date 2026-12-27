@@ -26,6 +26,23 @@ public sealed class DuePublishing(IReadRepository<Post> reads, IRepository<Post>
     public async Task<IReadOnlyList<int>> DueWithoutPrefixAsync(int afterId, CancellationToken ct) =>
         await reads.ListAsync(new DuePostIdsSpec(access.Now, withPrefix: false, afterId, BatchSize), ct);
 
+    /// <summary>The next batch of live posts whose set time to come down has come, after this id.</summary>
+    public async Task<IReadOnlyList<int>> UnpublishDueAsync(int afterId, CancellationToken ct) =>
+        await reads.ListAsync(new DueUnpublishIdsSpec(access.Now, afterId, BatchSize), ct);
+
+    /// <summary>
+    /// Takes one live post down if its time has come. Under a workflow run too: taking a post down is what a run may not
+    /// refuse (<see cref="WorkflowSwitch.RequireManualAsync"/>). The history says it was the clock, as set by whom.
+    /// </summary>
+    public async Task<bool> UnpublishAsync(int postId, CancellationToken ct)
+    {
+        var post = await posts.FirstOrDefaultAsync(new PostByIdSpec(postId), ct);
+        if (post is null || !post.IsUnpublishDue(access.Now)) return false;
+        post.Unpublish(ReviewHandover.ClockActor, PostRemovalReasons.Unpublished, "scheduled", access.Now);
+        await posts.UpdateAsync(post, ct); // the version is a concurrency token: a racing change wins or loses whole
+        return true;
+    }
+
     /// <summary>Publishes one post if it is still due. The publisher recorded is whoever scheduled it.</summary>
     public async Task<bool> PublishAsync(int postId, CancellationToken ct)
     {

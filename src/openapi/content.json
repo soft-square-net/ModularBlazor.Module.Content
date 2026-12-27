@@ -11,6 +11,50 @@
     }
   ],
   "paths": {
+    "/api/content/posts/calendar": {
+      "get": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "The editorial calendar: posts scheduled or published between from and to (at most 62 days). Own posts, and every post in the caller's accept, assign or publish scope.",
+        "operationId": "Content_GetPostCalendar",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CalendarEntry"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/content/presses": {
       "get": {
         "tags": [
@@ -1034,6 +1078,58 @@
         "parameters": [
           {
             "name": "publicId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "display",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "device",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "culture",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content/preview/{token}": {
+      "get": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Render a post's working copy by its preview link: a whole HTML document.",
+        "operationId": "Content_RenderPreview",
+        "parameters": [
+          {
+            "name": "token",
             "in": "path",
             "required": true,
             "schema": {
@@ -2346,50 +2442,6 @@
         }
       }
     },
-    "/api/content/posts/calendar": {
-      "get": {
-        "tags": [
-          "Content"
-        ],
-        "summary": "The editorial calendar: posts scheduled or published between from and to (at most 62 days). Own posts, and every post in the caller's accept, assign or publish scope.",
-        "operationId": "Content_GetPostCalendar",
-        "parameters": [
-          {
-            "name": "from",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "date-time"
-            }
-          },
-          {
-            "name": "to",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "date-time"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/CalendarEntry"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/content/posts/{id}": {
       "get": {
         "tags": [
@@ -3047,6 +3099,135 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/UnpublishRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content/posts/{id}/unpublish-at": {
+      "put": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Set or clear the time the clock takes the published version down.",
+        "operationId": "Content_SetPostUnpublishAt",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetUnpublishAtRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content/posts/{id}/preview-link": {
+      "post": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Make a shareable preview link of the post's working copy (72 hours by default, 14 days at most). Replaces the one it had.",
+        "operationId": "Content_CreatePostPreviewLink",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePreviewLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewLinkMade"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content/posts/{id}/preview-link/revoke": {
+      "post": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "End the post's preview link now.",
+        "operationId": "Content_RevokePostPreviewLink",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionRequest"
               }
             }
           },
@@ -4224,6 +4405,44 @@
               "type": "integer",
               "format": "int32"
             }
+          }
+        }
+      },
+      "CalendarEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "postKind",
+          "categoryId",
+          "state",
+          "at",
+          "event"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "postKind": {
+            "type": "string"
+          },
+          "categoryId": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/PostState"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "event": {
+            "type": "string"
           }
         }
       },
@@ -5529,7 +5748,7 @@
           }
         }
       },
-      "JsonElement": { },
+      "JsonElement": {},
       "KeywordLinking": {
         "required": [
           "enabled",
@@ -6777,6 +6996,13 @@
               }
             ]
           },
+          "unpublishAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
           "plannedPaths": {
             "type": "object",
             "additionalProperties": {
@@ -6785,6 +7011,13 @@
           },
           "language": {
             "type": "string"
+          },
+          "previewLinkExpiresAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -7194,7 +7427,7 @@
           "content": {
             "$ref": "#/components/schemas/JsonElement"
           },
-          "style": { }
+          "style": {}
         }
       },
       "PostSlugsEdit": {
@@ -8427,6 +8660,25 @@
           }
         }
       },
+      "SetUnpublishAtRequest": {
+        "required": [
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unpublishAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "UnpublishRequest": {
         "required": [
           "version"
@@ -8746,41 +8998,46 @@
           }
         }
       },
-      "CalendarEntry": {
-        "type": "object",
-        "additionalProperties": false,
+      "CreatePreviewLinkRequest": {
         "required": [
-          "id",
-          "title",
-          "postKind",
-          "categoryId",
-          "state",
-          "at",
-          "event"
+          "version"
         ],
+        "type": "object",
         "properties": {
-          "id": {
+          "version": {
             "type": "integer",
             "format": "int32"
           },
-          "title": {
+          "hours": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "PreviewLinkMade": {
+        "required": [
+          "url",
+          "token",
+          "expiresAt",
+          "post"
+        ],
+        "type": "object",
+        "properties": {
+          "url": {
             "type": "string"
           },
-          "postKind": {
+          "token": {
             "type": "string"
           },
-          "categoryId": {
-            "type": "string"
-          },
-          "state": {
-            "$ref": "#/components/schemas/PostState"
-          },
-          "at": {
+          "expiresAt": {
             "type": "string",
             "format": "date-time"
           },
-          "event": {
-            "type": "string"
+          "post": {
+            "$ref": "#/components/schemas/PostDetail"
           }
         }
       }

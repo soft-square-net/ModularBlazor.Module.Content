@@ -47,6 +47,12 @@ public sealed record PostDetail(int Id, string PostKind, string PressId, string 
     /// </summary>
     public string? UrlPattern { get; init; }
 
+    /// <summary>When the clock takes the live version down; null when nothing is set.</summary>
+    public DateTimeOffset? UnpublishAt { get; init; }
+
+    /// <summary>When the post's shareable preview link stops working; null when it has none (or it ended). The link itself is shown once, when made.</summary>
+    public DateTimeOffset? PreviewLinkExpiresAt { get; init; }
+
     /// <summary>The correction the owner asked for on the published post, waiting or declined; null when none is.</summary>
     public PostCorrectionDto? Correction { get; init; }
 

@@ -181,6 +181,15 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     /// <summary>Why it was declined.</summary>
     public string? CorrectionAnswer { get; private set; }
     /// <summary>Whether a correction is asked for and not answered yet.</summary>
+    /// <summary>When the clock takes the live version down (<see cref="SetUnpublishAt"/>); null: it stays until someone does.</summary>
+    public DateTimeOffset? UnpublishAt { get; private set; }
+
+    /// <summary>SHA-256 (hex) of the secret in the post's shareable preview link; null: no link. The secret itself is never stored.</summary>
+    public string? PreviewTokenHash { get; private set; }
+
+    /// <summary>When the preview link stops working.</summary>
+    public DateTimeOffset? PreviewExpiresAt { get; private set; }
+
     public bool HasOpenCorrection => CorrectionAskedAt is not null && CorrectionDeclinedAt is null;
 
     /// <summary>
@@ -1087,6 +1096,67 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         Record(Require(actor, "an actor"), ChecksOverriddenAction, now, detail.Length > MaxHistoryDetail ? detail[..MaxHistoryDetail] : detail);
     }
 
+    /// <summary>The history actions of <see cref="SetUnpublishAt"/>.</summary>
+    public const string UnpublishAtSetAction = "unpublish time set", UnpublishAtClearedAction = "unpublish time cleared";
+
+    /// <summary>
+    /// Sets (or, with null, clears) the time the clock takes the live version down: an offer that ends. Only for a post that
+    /// is online, or scheduled (then it must come after the publish time). It is a note on the post, not a change of it: the
+    /// version stays, so a schedule stays valid. The history says who set it.
+    /// </summary>
+    public void SetUnpublishAt(string actor, DateTimeOffset? at, DateTimeOffset now)
+    {
+        Require(actor, "an actor");
+        if (PublishedAt is null && State != PostState.Scheduled)
+            throw new DomainException(Texts.T("Only a post that is online or scheduled can be taken down at a set time."));
+        if (at is { } when_)
+        {
+            if (when_ <= now) throw new DomainException(Texts.T("The time to take it down must be in the future."));
+            if (PublishedAt is null && ScheduledFor is { } publishAt && when_ <= publishAt)
+                throw new DomainException(Texts.T("The time to take it down must come after the time it is published."));
+        }
+        UnpublishAt = at?.ToUniversalTime();
+        Record(actor, at is null ? UnpublishAtClearedAction : UnpublishAtSetAction, now,
+            at?.ToUniversalTime().ToString("u", System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>The history actions of the preview link.</summary>
+    public const string PreviewLinkCreatedAction = "preview link created", PreviewLinkRevokedAction = "preview link revoked";
+
+    /// <summary>The longest a preview link may live.</summary>
+    public static readonly TimeSpan MaxPreviewLife = TimeSpan.FromDays(14);
+
+    /// <summary>
+    /// Gives the post a preview link that anyone holding it may open until <paramref name="expiresAt"/> (at most 14 days away),
+    /// replacing the one it had. Only the hash of its secret is kept. A note on the post: its version does not change.
+    /// </summary>
+    public void CreatePreviewLink(string actor, string tokenHash, DateTimeOffset expiresAt, DateTimeOffset now)
+    {
+        Require(actor, "an actor");
+        Require(tokenHash, "a link secret");
+        if (expiresAt <= now) throw new DomainException(Texts.T("The preview link must end in the future."));
+        if (expiresAt - now > MaxPreviewLife) throw new DomainException(Texts.T("A preview link can last 14 days at most."));
+        PreviewTokenHash = tokenHash;
+        PreviewExpiresAt = expiresAt.ToUniversalTime();
+        Record(actor, PreviewLinkCreatedAction, now, PreviewExpiresAt.Value.ToString("u", System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>Ends the preview link now. Nothing happens when there is none.</summary>
+    public void RevokePreviewLink(string actor, DateTimeOffset now)
+    {
+        Require(actor, "an actor");
+        if (PreviewTokenHash is null) return;
+        PreviewTokenHash = null;
+        PreviewExpiresAt = null;
+        Record(actor, PreviewLinkRevokedAction, now, null);
+    }
+
+    /// <summary>Whether a preview link works now.</summary>
+    public bool HasPreviewLink(DateTimeOffset now) => PreviewTokenHash is not null && PreviewExpiresAt is { } end && end > now;
+
+    /// <summary>Whether the clock should take the live version down now.</summary>
+    public bool IsUnpublishDue(DateTimeOffset now) => PublishedAt is not null && UnpublishAt is { } at && at <= now;
+
     /// <summary>The history action of a due scheduled post the clock held back because publish checks now block it.</summary>
     public const string HeldByChecksAction = "publication held by checks";
 
@@ -1243,6 +1313,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
             foreach (var address in _addresses) address.Retire(now);
             PublishedAt = null;
             PublishedBy = null;
+            UnpublishAt = null;
             PublishedUpdatedAt = null;
             PublishedTitle = null;
             PublishedBody = null;
@@ -1398,6 +1469,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
 
     private void ClearSchedule()
     {
+        if (PublishedAt is null) UnpublishAt = null; // the unpublish time of a post that was only scheduled goes with the schedule
         ScheduledFor = null;
         ScheduledBy = null;
         ScheduledVersion = null;

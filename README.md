@@ -193,6 +193,17 @@ with `event` = `published` | `scheduled`. A caller sees their own posts and ever
 A post that is published wins over a leftover schedule time. The week starts on Saturday in Arabic (the culture's own first day otherwise). Times are shown in the viewer's time zone. Not on it yet: project
 deadlines (NewsRoom), shifts, and scheduled unpublish times (PR for `unpublish-at`); drag-to-reschedule.
 
+## Shareable preview link
+
+`POST /posts/{id}/preview-link { version, hours? }` makes a link to the post's **working copy** for people who are not signed in
+(72 hours by default, 14 days at most; for callers who see the post). The answer holds the address once
+(`{Content:Render:SiteBaseUrl}/preview/{secret}`, or the path when no site address is set); only the SHA-256 of the 48-hex secret
+is stored, one link per post (a new one replaces the old), `POST .../preview-link/revoke` ends it, and the history notes both.
+`GET /preview/{secret}` (anonymous; the tenant by host name or `X-Tenant`) renders the working copy through its displays,
+`no-store`, `noindex`, no referrer; an unknown, ended or revoked secret is 404. It is a note on the post: the version does not change.
+The post page's Preview card has the "Share a preview" form. **Needs Site** to serve `/preview/{secret}` for readers (it calls the
+anonymous endpoint with the tenant); until then the address works only through the gateway. Private pictures do not show to a visitor.
+
 ## My desk
 
 `/contents/desk` (menu "My desk", for `content.author`) is the simple editor's start page: the user's posts and tasks
@@ -579,6 +590,13 @@ and ask nothing. The request is `{ postId, version, cultures: [] }` (every langu
   `published` / `scheduled`, its detail the reason, the blocking findings (`module/check:rule`) and the checks that did not
   answer (500 characters at most; the whole answer is in the log). Without anything stopping it, it is an ordinary
   publish and no override is recorded.
+- **Taken down at a set time.** `PUT /posts/{id}/unpublish-at { version, unpublishAt }` (`content.publish` on the post; null
+  clears it) sets when the clock takes the live version down, for an offer that ends. Only for a post that is online or
+  scheduled (then after the publish time), and in the future. It is a note on the post: the version stays, so a schedule
+  stays valid; the history gets `unpublish time set` / `unpublish time cleared`. The clock then unpublishes it like
+  `POST /posts/{id}/unpublish` (its addresses answer "gone", Seo and the readers' export hear of it), recorded as
+  `content:clock`, note `scheduled`. Taking a post down is allowed under a workflow run too. Any unpublish clears the time.
+  The post page has a "Take it down at" box for those who may unpublish.
 - **At due time** the clock (and `publish-due`) asks the checks again before it publishes a scheduled post. A finding that
   **blocks** holds the post: it stays scheduled, the history gets `publication held by checks` (once per finding) and the
   next tick asks again, so fixing the problem lets it go out. A check that cannot answer for the clock (it has no user to ask

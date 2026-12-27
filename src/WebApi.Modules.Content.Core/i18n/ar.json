@@ -302,5 +302,13 @@
   "Say why the correction is declined.": "اكتب سبب رفض التصحيح.",
   "No correction is asked for on this Post.": "لا يوجد طلب تصحيح لهذا المنشور.",
   "answer a correction in this category now": "الرد على طلب تصحيح في هذا التصنيف الآن",
-  "The end of the range must come after its start.": "يجب أن تأتي نهاية الفترة بعد بدايتها."
+  "The end of the range must come after its start.": "يجب أن تأتي نهاية الفترة بعد بدايتها.",
+  "Only a post that is online or scheduled can be taken down at a set time.": "لا يُحدَّد وقت للإنزال إلا لمنشور على الموقع أو مجدول.",
+  "The time to take it down must be in the future.": "يجب أن يكون وقت الإنزال في المستقبل.",
+  "The time to take it down must come after the time it is published.": "يجب أن يأتي وقت الإنزال بعد وقت النشر.",
+  "set when a post comes down in this category": "تحديد وقت إنزال المنشور في هذا التصنيف",
+  "The preview link must end in the future.": "يجب أن ينتهي رابط المعاينة في المستقبل.",
+  "A preview link can last 14 days at most.": "أقصى مدة لرابط المعاينة 14 يومًا.",
+  "A preview link lasts from 1 hour to 14 days.": "مدة رابط المعاينة من ساعة إلى 14 يومًا.",
+  "This preview link does not work: it may have ended.": "رابط المعاينة هذا لا يعمل: ربما انتهت صلاحيته."
 }
