@@ -33,6 +33,17 @@ public abstract class ContentPageHost : BunitContext
     /// <summary>The host's texts; <see cref="ModuleTextsFactory.Others"/> holds other modules' texts once "loaded".</summary>
     protected ModuleTextsFactory Texts { get; } = new();
 
+    /// <summary>What the signed-in user holds. Everything, unless a test takes something away.</summary>
+    protected IUserPermissions Permissions { get; } = AllPermissions();
+
+    private static IUserPermissions AllPermissions()
+    {
+        var permissions = Substitute.For<IUserPermissions>();
+        permissions.IsLoaded.Returns(true);
+        permissions.Has(Arg.Any<string>()).Returns(true);
+        return permissions;
+    }
+
     protected ContentPageHost()
     {
         UseCulture("en");
@@ -47,6 +58,7 @@ public abstract class ContentPageHost : BunitContext
         names.ResolveAsync(Arg.Any<IEnumerable<string?>>(), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<string, string> { ["u-owner"] = "Mona Owner" });
         Services.AddSingleton(names);
+        Services.AddSingleton(Permissions);
         Services.AddScoped<MudTailRuntime>(); // no UI.MudTail in the page: toasts go to the console
         JSInterop.Mode = JSRuntimeMode.Loose;
 
