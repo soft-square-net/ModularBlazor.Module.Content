@@ -301,5 +301,9 @@
   "Say what is wrong.": "اكتب ما الخطأ.",
   "Say why the correction is declined.": "اكتب سبب رفض التصحيح.",
   "No correction is asked for on this Post.": "لا يوجد طلب تصحيح لهذا المنشور.",
+  "Only a post that is online or scheduled can be taken down at a set time.": "لا يُحدَّد وقت للإنزال إلا لمنشور على الموقع أو مجدول.",
+  "The time to take it down must be in the future.": "يجب أن يكون وقت الإنزال في المستقبل.",
+  "The time to take it down must come after the time it is published.": "يجب أن يأتي وقت الإنزال بعد وقت النشر.",
+  "set when a post comes down in this category": "تحديد وقت إنزال المنشور في هذا التصنيف",
   "answer a correction in this category now": "الرد على طلب تصحيح في هذا التصنيف الآن"
 }

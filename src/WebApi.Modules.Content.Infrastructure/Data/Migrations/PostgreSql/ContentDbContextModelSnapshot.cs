@@ -8,7 +8,7 @@ using soft.square.net.WebApi.Modules.Content.Infrastructure.Data;
 
 #nullable disable
 
-namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.PostgreSql
+namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Migrations.PostgreSql
 {
     [DbContext(typeof(ContentDbContext))]
     partial class ContentDbContextModelSnapshot : ModelSnapshot
@@ -816,6 +816,9 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                     b.Property<string>("UnitPath")
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
+
+                    b.Property<DateTimeOffset?>("UnpublishAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");

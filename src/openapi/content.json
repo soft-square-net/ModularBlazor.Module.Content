@@ -3022,6 +3022,49 @@
         }
       }
     },
+    "/api/content/posts/{id}/unpublish-at": {
+      "put": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Set or clear the time the clock takes the published version down.",
+        "operationId": "Content_SetPostUnpublishAt",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetUnpublishAtRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/content/posts/{id}/correction": {
       "post": {
         "tags": [
@@ -6733,6 +6776,13 @@
               }
             ]
           },
+          "unpublishAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
           "plannedPaths": {
             "type": "object",
             "additionalProperties": {
@@ -8376,6 +8426,25 @@
               "string"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "SetUnpublishAtRequest": {
+        "required": [
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unpublishAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },

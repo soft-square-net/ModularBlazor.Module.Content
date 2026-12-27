@@ -8,7 +8,7 @@ using soft.square.net.WebApi.Modules.Content.Infrastructure.Data;
 
 #nullable disable
 
-namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.Oracle
+namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Migrations.Oracle
 {
     [DbContext(typeof(ContentDbContext))]
     partial class ContentDbContextModelSnapshot : ModelSnapshot
@@ -814,6 +814,9 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                     b.Property<string>("UnitPath")
                         .HasMaxLength(512)
                         .HasColumnType("NVARCHAR2(512)");
+
+                    b.Property<DateTimeOffset?>("UnpublishAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");

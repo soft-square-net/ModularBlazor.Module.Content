@@ -181,6 +181,9 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     /// <summary>Why it was declined.</summary>
     public string? CorrectionAnswer { get; private set; }
     /// <summary>Whether a correction is asked for and not answered yet.</summary>
+    /// <summary>When the clock takes the live version down (<see cref="SetUnpublishAt"/>); null: it stays until someone does.</summary>
+    public DateTimeOffset? UnpublishAt { get; private set; }
+
     public bool HasOpenCorrection => CorrectionAskedAt is not null && CorrectionDeclinedAt is null;
 
     /// <summary>
@@ -1087,6 +1090,33 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         Record(Require(actor, "an actor"), ChecksOverriddenAction, now, detail.Length > MaxHistoryDetail ? detail[..MaxHistoryDetail] : detail);
     }
 
+    /// <summary>The history actions of <see cref="SetUnpublishAt"/>.</summary>
+    public const string UnpublishAtSetAction = "unpublish time set", UnpublishAtClearedAction = "unpublish time cleared";
+
+    /// <summary>
+    /// Sets (or, with null, clears) the time the clock takes the live version down: an offer that ends. Only for a post that
+    /// is online, or scheduled (then it must come after the publish time). It is a note on the post, not a change of it: the
+    /// version stays, so a schedule stays valid. The history says who set it.
+    /// </summary>
+    public void SetUnpublishAt(string actor, DateTimeOffset? at, DateTimeOffset now)
+    {
+        Require(actor, "an actor");
+        if (PublishedAt is null && State != PostState.Scheduled)
+            throw new DomainException(Texts.T("Only a post that is online or scheduled can be taken down at a set time."));
+        if (at is { } when_)
+        {
+            if (when_ <= now) throw new DomainException(Texts.T("The time to take it down must be in the future."));
+            if (PublishedAt is null && ScheduledFor is { } publishAt && when_ <= publishAt)
+                throw new DomainException(Texts.T("The time to take it down must come after the time it is published."));
+        }
+        UnpublishAt = at?.ToUniversalTime();
+        Record(actor, at is null ? UnpublishAtClearedAction : UnpublishAtSetAction, now,
+            at?.ToUniversalTime().ToString("u", System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>Whether the clock should take the live version down now.</summary>
+    public bool IsUnpublishDue(DateTimeOffset now) => PublishedAt is not null && UnpublishAt is { } at && at <= now;
+
     /// <summary>The longest <see cref="PostEvent.Detail"/> the store keeps.</summary>
     public const int MaxHistoryDetail = 500;
 
@@ -1226,6 +1256,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
             foreach (var address in _addresses) address.Retire(now);
             PublishedAt = null;
             PublishedBy = null;
+            UnpublishAt = null;
             PublishedUpdatedAt = null;
             PublishedTitle = null;
             PublishedBody = null;
@@ -1381,6 +1412,7 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
 
     private void ClearSchedule()
     {
+        if (PublishedAt is null) UnpublishAt = null; // the unpublish time of a post that was only scheduled goes with the schedule
         ScheduledFor = null;
         ScheduledBy = null;
         ScheduledVersion = null;

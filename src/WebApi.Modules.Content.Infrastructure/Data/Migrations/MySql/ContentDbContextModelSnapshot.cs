@@ -7,7 +7,7 @@ using soft.square.net.WebApi.Modules.Content.Infrastructure.Data;
 
 #nullable disable
 
-namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.MySql
+namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Migrations.MySql
 {
     [DbContext(typeof(ContentDbContext))]
     partial class ContentDbContextModelSnapshot : ModelSnapshot
@@ -798,6 +798,9 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                     b.Property<string>("UnitPath")
                         .HasMaxLength(512)
                         .HasColumnType("varchar(512)");
+
+                    b.Property<DateTime?>("UnpublishAt")
+                        .HasColumnType("datetime(6)");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime(6)");

@@ -556,6 +556,13 @@ and ask nothing. The request is `{ postId, version, cultures: [] }` (every langu
   `published` / `scheduled`, its detail the reason, the blocking findings (`module/check:rule`) and the checks that did not
   answer (500 characters at most; the whole answer is in the log). Without anything stopping it, it is an ordinary
   publish and no override is recorded.
+- **Taken down at a set time.** `PUT /posts/{id}/unpublish-at { version, unpublishAt }` (`content.publish` on the post; null
+  clears it) sets when the clock takes the live version down, for an offer that ends. Only for a post that is online or
+  scheduled (then after the publish time), and in the future. It is a note on the post: the version stays, so a schedule
+  stays valid; the history gets `unpublish time set` / `unpublish time cleared`. The clock then unpublishes it like
+  `POST /posts/{id}/unpublish` (its addresses answer "gone", Seo and the readers' export hear of it), recorded as
+  `content:clock`, note `scheduled`. Taking a post down is allowed under a workflow run too. Any unpublish clears the time.
+  The post page has a "Take it down at" box for those who may unpublish.
 - The post page lists what stopped it and, for holders of the override (`actions.publishOverride`), "Publish anyway" or
   "Schedule anyway" with a reason box.
 - **Translations of a live post.** A translation saved on a published post whose live version is the current one would
