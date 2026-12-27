@@ -2512,6 +2512,39 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Delete a draft that was never published (its owner or the desk).",
+        "operationId": "Content_DeletePost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
       }
     },
     "/api/content/posts/{id}/render": {
@@ -6424,6 +6457,9 @@
             "type": "boolean"
           },
           "answerCorrection": {
+            "type": "boolean"
+          },
+          "delete": {
             "type": "boolean"
           }
         }

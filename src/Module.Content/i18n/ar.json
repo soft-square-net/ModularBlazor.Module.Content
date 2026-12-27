@@ -661,5 +661,9 @@
   "Saved. It goes live when the post is published.": "محفوظة. تنشر مع نشر المادة.",
   "{0} live": "{0} منشورة",
   "{0} waiting for the publish checks": "{0} بانتظار فحوص النشر",
-  "{0} saved, not published": "{0} محفوظة غير منشورة"
+  "{0} saved, not published": "{0} محفوظة غير منشورة",
+  "Delete this draft…": "حذف هذه المسودة…",
+  "Delete this draft for good? It was never published, and this cannot be undone.": "حذف هذه المسودة نهائيًا؟ لم تُنشر قط، ولا يمكن التراجع.",
+  "Delete for good": "حذف نهائي",
+  "Deleted.": "تم الحذف."
 }
