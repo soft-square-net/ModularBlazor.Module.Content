@@ -57,6 +57,21 @@ public sealed class WorkflowSettingsPageTests : ContentPageHost
     }
 
     [Fact]
+    public void SavingABoxNobodyTypedInKeepsItsMinutes()
+    {
+        Serve(commandsOnly: true);
+        const string path = "api/content/presses/p1/processing-time";
+        Api.Answer(HttpMethod.Put, path, _ => new HttpResponseMessage(System.Net.HttpStatusCode.NoContent));
+        var page = Open();
+
+        page.Find(".ct-wf-press form").Submit();
+
+        page.WaitForAssertion(() => Api.BodiesOf(HttpMethod.Put, path).ShouldHaveSingleItem());
+        using var sent = System.Text.Json.JsonDocument.Parse(Api.BodiesOf(HttpMethod.Put, path).Single()!);
+        sent.RootElement.GetProperty("minutes").GetInt32().ShouldBe(90);
+    }
+
+    [Fact]
     public void FreeingAContentNeedsAnIdAndAReason()
     {
         Serve(commandsOnly: true);

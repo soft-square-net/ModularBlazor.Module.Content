@@ -613,7 +613,7 @@
   "Minutes for {0}": "دقائق {0}",
   "Use the press's time": "استخدم زمن الصحيفة",
   "Free a locked content": "فكّ قفل محتوى",
-  "A content is locked while someone works on it in a workflow run, and the lock ends by itself after 30 minutes. Free it now when the holder is away. The reason is kept in the history. Needs the unit's manager or a tenant admin.": "يُقفل المحتوى أثناء عمل أحدهم عليه ضمن تشغيل سير عمل، وينتهي القفل تلقائيًا بعد 30 دقيقة. فُكّه الآن إن كان صاحبه غائبًا. يُحفظ السبب في السجل. يتطلب مدير الوحدة أو مسؤول المؤسسة.",
+  "A content is locked while someone works on it in a workflow run, and the lock ends by itself after a set time (30 minutes unless the tenant changed it). Free it now when the holder is away. The reason is kept in the history. Needs the unit's manager or a tenant admin.": "يُقفل المحتوى أثناء عمل أحدهم عليه ضمن تشغيل سير عمل، وينتهي القفل تلقائيًا بعد مدة محددة (30 دقيقة ما لم تغيّرها المؤسسة). فُكّه الآن إن كان صاحبه غائبًا. يُحفظ السبب في السجل. يتطلب مدير الوحدة أو مسؤول المؤسسة.",
   "Content id": "معرّف المحتوى",
   "Free it": "فكّ القفل",
   "The workflow commands are on.": "أوامر سير العمل مفعّلة.",

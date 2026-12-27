@@ -116,7 +116,7 @@
       <h2 class="mud-typography mud-typography-h6">@L["Free a locked content"]</h2>
     </div>
     <p class="mud-typography mud-typography-body2 ct-muted">
-      @L["A content is locked while someone works on it in a workflow run, and the lock ends by itself after 30 minutes. Free it now when the holder is away. The reason is kept in the history. Needs the unit's manager or a tenant admin."]
+      @L["A content is locked while someone works on it in a workflow run, and the lock ends by itself after a set time (30 minutes unless the tenant changed it). Free it now when the holder is away. The reason is kept in the history. Needs the unit's manager or a tenant admin."]
     </p>
     <form class="ct-inline-form" @onsubmit="UnlockAsync" @onsubmit:preventDefault>
       <div class="mud-input-control ct-inline ct-grow">
@@ -199,8 +199,13 @@
 
   private static int? Minutes(string? typed) => int.TryParse(typed?.Trim(), out var m) && m > 0 ? m : null;
 
-  private Task SavePressAsync(string pressId) =>
-      SetPressAsync(pressId, Minutes(_typed.GetValueOrDefault("ct-wf-press-" + pressId)));
+  // A box nobody typed in keeps its saved minutes: saving it must not clear the time. An emptied box clears it.
+  private Task SavePressAsync(string pressId)
+  {
+    var key = "ct-wf-press-" + pressId;
+    var saved = _presses?.FirstOrDefault(r => r.Press.Id == pressId)?.Times?.PressMinutes;
+    return SetPressAsync(pressId, Minutes(Typed(key, saved)));
+  }
 
   private async Task SetPressAsync(string pressId, int? minutes)
   {
@@ -213,7 +218,9 @@
 
   private async Task SaveSectionAsync(string pressId, Guid unitId)
   {
-    var minutes = Minutes(_typed.GetValueOrDefault($"ct-wf-section-{pressId}-{unitId:N}"));
+    var key = $"ct-wf-section-{pressId}-{unitId:N}";
+    var saved = _presses?.FirstOrDefault(r => r.Press.Id == pressId)?.Times?.Sections.FirstOrDefault(x => x.UnitId == unitId)?.Minutes;
+    var minutes = Minutes(Typed(key, saved));
     if (minutes is null)
     {
       Error = L["Type a whole number of minutes."];
