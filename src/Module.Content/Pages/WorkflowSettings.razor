@@ -1,0 +1,248 @@
+@page "/contents/workflow"
+@inherits ContentPageBase
+
+@*
+  The workflow's settings in one place (they were API only): the tenant's switch (GET/PUT /api/content/workflow-settings,
+  turning it on or off needs access.grants.manage), the processing time of each press and the sections that have their own
+  (GET /api/content/presses/{id}/processing-times; PUT .../processing-time needs content.manage, a section's own time the
+  unit's manager), and a content's force-unlock (POST /api/content/contents/{id}/lock/force, with a reason). The server
+  decides every right; the page shows its answer.
+*@
+
+<PageHeader Title="@L["Workflow settings"]" />
+
+<div class="mud-container ct-page">
+  <a href="contents" class="mud-button-root mud-button-text mud-button-primary mud-button-small ct-back">@L["← Contents Management"]</a>
+
+  <header class="ct-header">
+    <p class="mud-typography mud-typography-body1 ct-muted">
+      @L["How posts that run through a workflow are handled: whether only the workflow moves them, how long a task may take, and how to free a locked content."]
+    </p>
+    <div class="ct-actions">
+      <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="LoadAsync" disabled="@Busy">@L["Refresh"]</button>
+    </div>
+  </header>
+
+  @if (Error is not null)
+  {
+    <p class="mud-typography mud-typography-body2 ct-error" role="alert">@Error</p>
+  }
+
+  <section class="mud-paper mud-elevation-1 ct-card" id="ct-wf-switch">
+    <div class="ct-card-head">
+      <h2 class="mud-typography mud-typography-h6">@L["Workflow commands"]</h2>
+      @if (_settings is not null)
+      {
+        <span class="ct-chip @(_settings.CommandsOnly ? "ct-chip-ok" : "ct-chip-warn")">@(_settings.CommandsOnly ? L["On"] : L["Off"])</span>
+      }
+    </div>
+    @if (_settings is null)
+    {
+      <p class="mud-typography mud-typography-body2 ct-muted" role="status">@L["The setting could not be read."]</p>
+    }
+    else
+    {
+      <p class="mud-typography mud-typography-body2">
+        @(_settings.CommandsOnly
+            ? L["On: a post that has a workflow run moves only by the workflow's commands, and people cannot accept, assign, approve or publish it by hand."]
+            : L["Off: posts keep the manual rules. A workflow run that starts for a post waits and tries again until this is turned on, so nothing is assigned by it."])
+      </p>
+      @if (!_settings.CommandsOnly)
+      {
+        <p class="mud-typography mud-typography-body2 ct-error" role="status" id="ct-wf-off-note">
+          @L["If you use the newsroom workflows, turn this on. Turning it off later releases every content lock."]
+        </p>
+      }
+      @if (_settings.UpdatedAt is { } at)
+      {
+        <p class="mud-typography mud-typography-body2 ct-muted">@L["Last changed {0}", at.ToLocalTime().ToString("yyyy-MM-dd HH:mm")]</p>
+      }
+      <button type="button" id="ct-wf-toggle" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium"
+              @onclick="ToggleAsync" disabled="@Busy">@(_settings.CommandsOnly ? L["Turn off"] : L["Turn on"])</button>
+      <p class="mud-typography mud-typography-body2 ct-muted">@L["Needs the access.grants.manage permission for the whole tenant."]</p>
+    }
+  </section>
+
+  <section class="mud-paper mud-elevation-1 ct-card" id="ct-wf-times">
+    <div class="ct-card-head">
+      <h2 class="mud-typography mud-typography-h6">@L["Processing time"]</h2>
+    </div>
+    <p class="mud-typography mud-typography-body2 ct-muted">
+      @L["How long a task of the workflow may take, in minutes. A section's own time wins over its press's time; without either the system default (24 hours) applies. Late tasks only raise an alert."]
+    </p>
+    @if (_presses is { Count: 0 })
+    {
+      <p class="mud-typography mud-typography-body2 ct-muted" role="status">@L["There is no press yet."]</p>
+    }
+    @foreach (var row in _presses ?? [])
+    {
+      var press = row.Press;
+      var pressInput = "ct-wf-press-" + press.Id;
+      <div class="ct-wf-press" data-press="@press.Id">
+        <h3 class="mud-typography mud-typography-subtitle1">@press.Name</h3>
+        <form class="ct-inline-form" @onsubmit="() => SavePressAsync(press.Id)" @onsubmit:preventDefault>
+          <div class="mud-input-control ct-inline">
+            <label class="mud-input-label" for="@pressInput">@L["Minutes for the press"]</label>
+            <div class="mud-input-wrapper">
+              <input id="@pressInput" class="mud-input-slot ct-wf-press-minutes" type="number" min="1" dir="ltr"
+                     value="@Typed(pressInput, row.Times?.PressMinutes)" @oninput="e => _typed[pressInput] = e.Value?.ToString() ?? string.Empty" />
+            </div>
+          </div>
+          <button type="submit" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" disabled="@Busy">@L["Save"]</button>
+        </form>
+        @foreach (var section in row.Times?.Sections ?? [])
+        {
+          var unitId = section.UnitId;
+          var sectionInput = $"ct-wf-section-{press.Id}-{unitId:N}";
+          <form class="ct-inline-form ct-wf-section" @onsubmit="() => SaveSectionAsync(press.Id, unitId)" @onsubmit:preventDefault>
+            <div class="mud-input-control ct-inline">
+              <label class="mud-input-label" for="@sectionInput">@L["Minutes for {0}", _unitNames.GetValueOrDefault(unitId, unitId.ToString("D")[..8])]</label>
+              <div class="mud-input-wrapper">
+                <input id="@sectionInput" class="mud-input-slot ct-wf-section-minutes" type="number" min="1" dir="ltr"
+                       value="@Typed(sectionInput, section.Minutes)" @oninput="e => _typed[sectionInput] = e.Value?.ToString() ?? string.Empty" />
+              </div>
+            </div>
+            <button type="submit" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" disabled="@Busy">@L["Save"]</button>
+            <button type="button" class="mud-button-root mud-button-text mud-button-primary mud-button-medium ct-wf-section-clear"
+                    @onclick="() => ClearSectionAsync(press.Id, unitId)" disabled="@Busy">@L["Use the press's time"]</button>
+          </form>
+        }
+      </div>
+    }
+  </section>
+
+  <section class="mud-paper mud-elevation-1 ct-card" id="ct-wf-unlock">
+    <div class="ct-card-head">
+      <h2 class="mud-typography mud-typography-h6">@L["Free a locked content"]</h2>
+    </div>
+    <p class="mud-typography mud-typography-body2 ct-muted">
+      @L["A content is locked while someone works on it in a workflow run, and the lock ends by itself after 30 minutes. Free it now when the holder is away. The reason is kept in the history. Needs the unit's manager or a tenant admin."]
+    </p>
+    <form class="ct-inline-form" @onsubmit="UnlockAsync" @onsubmit:preventDefault>
+      <div class="mud-input-control ct-inline ct-grow">
+        <label class="mud-input-label" for="ct-wf-unlock-id">@L["Content id"]</label>
+        <div class="mud-input-wrapper">
+          <input id="ct-wf-unlock-id" class="mud-input-slot" dir="ltr" spellcheck="false" @bind="_unlockId" @bind:event="oninput" />
+        </div>
+      </div>
+      <div class="mud-input-control ct-inline ct-grow">
+        <label class="mud-input-label" for="ct-wf-unlock-reason">@L["Reason"]</label>
+        <div class="mud-input-wrapper">
+          <input id="ct-wf-unlock-reason" class="mud-input-slot" maxlength="500" @bind="_unlockReason" @bind:event="oninput" />
+        </div>
+      </div>
+      <button type="submit" id="ct-wf-unlock-go" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium"
+              disabled="@(Busy || !Guid.TryParse(_unlockId, out _) || string.IsNullOrWhiteSpace(_unlockReason))">@L["Free it"]</button>
+    </form>
+  </section>
+</div>
+
+@code {
+  private sealed record PressRow(PressDto Press, ProcessingTimesDto? Times);
+
+  private WorkflowSettingsDto? _settings;
+  private List<PressRow>? _presses;
+  private readonly Dictionary<Guid, string> _unitNames = [];
+  // What is typed in a minutes box, until it is saved (key = the input's id).
+  private readonly Dictionary<string, string> _typed = [];
+  private string _unlockId = "";
+  private string _unlockReason = "";
+
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (firstRender) await LoadAsync();
+  }
+
+  private string Typed(string inputId, int? saved) =>
+      _typed.TryGetValue(inputId, out var typed) ? typed : saved?.ToString() ?? "";
+
+  private async Task LoadAsync()
+  {
+    await RunAsync(async () =>
+    {
+      // The settings may be unreadable for someone without a content permission: the page then says so, not fails.
+      try { _settings = await Content.GetWorkflowSettingsAsync(); }
+      catch (ContentApiException) { _settings = null; }
+
+      var presses = await Content.ListPressesAsync();
+      var rows = new List<PressRow>();
+      foreach (var press in presses)
+      {
+        ProcessingTimesDto? times = null;
+        try { times = await Content.GetProcessingTimesAsync(press.Id); }
+        catch (ContentApiException) { }
+        rows.Add(new PressRow(press, times));
+      }
+
+      _presses = rows;
+      _typed.Clear();
+    }, toast: false);
+
+    foreach (var unit in (_presses ?? []).SelectMany(p => p.Times?.Sections ?? []).Select(s => s.UnitId).Distinct())
+    {
+      await LoadUnitNameAsync(unit);
+      _unitNames[unit] = UnitName(unit);
+    }
+
+    StateHasChanged();
+  }
+
+  private async Task ToggleAsync()
+  {
+    var turnOn = _settings?.CommandsOnly != true;
+    await RunAsync(async () =>
+    {
+      _settings = await Content.SetWorkflowSettingsAsync(new WorkflowSwitchSetting { CommandsOnly = turnOn });
+      await MudTail.ToastAsync(turnOn ? L["The workflow commands are on."] : L["The workflow commands are off."], "success");
+    });
+  }
+
+  private static int? Minutes(string? typed) => int.TryParse(typed?.Trim(), out var m) && m > 0 ? m : null;
+
+  private Task SavePressAsync(string pressId) =>
+      SetPressAsync(pressId, Minutes(_typed.GetValueOrDefault("ct-wf-press-" + pressId)));
+
+  private async Task SetPressAsync(string pressId, int? minutes)
+  {
+    await RunAsync(async () =>
+    {
+      await Content.SetPressProcessingTimeAsync(pressId, new ProcessingTimeSetting { Minutes = minutes });
+      await MudTail.ToastAsync(L["Saved."], "success");
+    }, then: LoadAsync);
+  }
+
+  private async Task SaveSectionAsync(string pressId, Guid unitId)
+  {
+    var minutes = Minutes(_typed.GetValueOrDefault($"ct-wf-section-{pressId}-{unitId:N}"));
+    if (minutes is null)
+    {
+      Error = L["Type a whole number of minutes."];
+      return;
+    }
+
+    await SetSectionAsync(pressId, unitId, minutes);
+  }
+
+  private Task ClearSectionAsync(string pressId, Guid unitId) => SetSectionAsync(pressId, unitId, null);
+
+  private async Task SetSectionAsync(string pressId, Guid unitId, int? minutes)
+  {
+    await RunAsync(async () =>
+    {
+      await Content.SetSectionProcessingTimeAsync(pressId, unitId, new ProcessingTimeSetting { Minutes = minutes });
+      await MudTail.ToastAsync(L["Saved."], "success");
+    }, then: LoadAsync);
+  }
+
+  private async Task UnlockAsync()
+  {
+    if (!Guid.TryParse(_unlockId, out var id)) return;
+    await RunAsync(async () =>
+    {
+      await Content.ForceUnlockContentAsync(id, new ForceContentUnlock { Reason = _unlockReason.Trim() });
+      await MudTail.ToastAsync(L["The content is free."], "success");
+      _unlockId = "";
+      _unlockReason = "";
+    });
+  }
+}
