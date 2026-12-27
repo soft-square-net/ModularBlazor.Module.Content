@@ -310,5 +310,6 @@
   "The preview link must end in the future.": "يجب أن ينتهي رابط المعاينة في المستقبل.",
   "A preview link can last 14 days at most.": "أقصى مدة لرابط المعاينة 14 يومًا.",
   "A preview link lasts from 1 hour to 14 days.": "مدة رابط المعاينة من ساعة إلى 14 يومًا.",
-  "This preview link does not work: it may have ended.": "رابط المعاينة هذا لا يعمل: ربما انتهت صلاحيته."
+  "This preview link does not work: it may have ended.": "رابط المعاينة هذا لا يعمل: ربما انتهت صلاحيته.",
+  "Only a draft that was never published can be deleted.": "لا تُحذف إلا مسودة لم تُنشر قط."
 }

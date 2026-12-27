@@ -105,6 +105,9 @@ public sealed record PostActions(bool Accept, bool Assign, bool Return, bool Sav
 
     /// <summary>A correction is asked for, and the caller (who may publish the post) may answer it.</summary>
     public bool AnswerCorrection { get; init; }
+
+    /// <summary>The caller may delete the post for good: a draft that never went out (its owner, or the desk).</summary>
+    public bool Delete { get; init; }
 }
 
 /// <summary>One entry of <see cref="PostDetail.History"/>.</summary>

@@ -77,7 +77,8 @@ public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<Co
         {
             PublishOverride = publish && await access.HasAsync(ContentPermissions.PublishOverride, post.Scopes, ct),
             AskCorrection = !edit && post.CanAskCorrection(access.Me),
-            AnswerCorrection = post.HasOpenCorrection && await access.HasAsync(ContentPermissions.Publish, post.Scopes, ct)
+            AnswerCorrection = post.HasOpenCorrection && await access.HasAsync(ContentPermissions.Publish, post.Scopes, ct),
+            Delete = post.CanBeDeleted && (post.OwnerId == access.Me || await access.HasAsync(ContentPermissions.Publish, post.Scopes, ct))
         };
         // A post of a run moves only through the run; taking it down stays.
         var ofRun = await workflow.OwnsAsync(post, ct);
@@ -87,7 +88,7 @@ public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<Co
             ? actions with
             {
                 Accept = false, Assign = false, Return = false, Submit = false, Approve = false, Publish = false, Schedule = false,
-                Unschedule = false, PublishOverride = false, AskCorrection = false, AnswerCorrection = false
+                Unschedule = false, PublishOverride = false, Delete = false, AskCorrection = false, AnswerCorrection = false
             }
             : actions;
     }

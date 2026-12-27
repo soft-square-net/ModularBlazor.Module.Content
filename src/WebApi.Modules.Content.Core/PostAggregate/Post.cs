@@ -1275,6 +1275,19 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         return true;
     }
 
+    /// <summary>A post that never went out and is not in review may be deleted: a draft, or one sent back for changes.</summary>
+    public bool CanBeDeleted => State is PostState.Draft or PostState.Returned && !WasPublished && !IsWorkflowManaged;
+
+    /// <summary>
+    /// Records the removal in the change feed; the caller has checked the rights, then removes the post (its history, links,
+    /// slugs and revisions go with it). Contents made for it stay: archive them in the contents list.
+    /// </summary>
+    public void Delete(string actor, DateTimeOffset now)
+    {
+        if (!CanBeDeleted) throw new DomainException(Texts.T("Only a draft that was never published can be deleted."));
+        Raise(new FeedEvent(FeedEventTypes.PostStateChanged, Id, null, Version, null, null, "Deleted", actor, now, "deleted", UnitPath));
+    }
+
     /// <summary>Whether there is a live version to take down.</summary>
     public bool CanBeUnpublished => PublishedAt is not null;
 

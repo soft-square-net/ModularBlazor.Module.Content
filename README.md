@@ -1099,3 +1099,7 @@ every `Texts.T("…")` in the code and fails when one has no Arabic, or other pl
 
 Trunk-based: `main` always produces an installable bundle; short-lived `feat/...` and `fix/...` branches; a release
 is a tag such as `v1.2.0`.
+
+## Deleting a draft
+
+A draft (or a post sent back for changes) that was never published can be deleted for good: `DELETE /posts/{id}?version=`, by its owner or by someone who may publish in its place. The post page shows "Delete this draft…" when `actions.delete` is true, and asks once more. Anything else (in review, approved, scheduled, ever published, or managed by a workflow run) answers 409: unpublish or return it instead. Contents made for the post stay in the contents list; archive them there.

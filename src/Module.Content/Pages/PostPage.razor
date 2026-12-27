@@ -171,6 +171,16 @@
         {
           <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="UnscheduleAsync" disabled="@Busy">@L["Unschedule"]</button>
         }
+        @if (Actions.Delete == true && !_deleting)
+        {
+          <button type="button" class="mud-button-root mud-button-outlined mud-button-error mud-button-medium" data-delete @onclick="() => _deleting = true" disabled="@Busy">@L["Delete this draft…"]</button>
+        }
+        @if (Actions.Delete == true && _deleting)
+        {
+          <span class="mud-typography mud-typography-body2" role="note" data-delete-confirm>@L["Delete this draft for good? It was never published, and this cannot be undone."]</span>
+          <button type="button" class="mud-button-root mud-button-filled mud-button-error mud-button-medium" data-delete-yes @onclick="DeleteAsync" disabled="@Busy">@L["Delete for good"]</button>
+          <button type="button" class="mud-button-root mud-button-text mud-button-surface mud-button-medium" @onclick="() => _deleting = false">@L["Cancel"]</button>
+        }
         @if (Actions.Unpublish && !_unpublishing)
         {
           <button type="button" class="mud-button-root mud-button-outlined mud-button-error mud-button-medium" @onclick="() => _unpublishing = true" disabled="@Busy">@L["Unpublish…"]</button>
@@ -1418,6 +1428,24 @@
 
 
   private Task UnscheduleAsync() => StepAsync((c, v) => c.UnschedulePostAsync(Id, new VersionRequest { Version = v }), "Unscheduled.");
+
+  private bool _deleting;
+
+  /// <summary>Deletes a draft that never went out (DELETE /posts/{id}), then goes back to the contents list.</summary>
+  private async Task DeleteAsync()
+  {
+    if (_post is null) return;
+    var version = _post.Version;
+    var gone = false;
+    await RunAsync(async () =>
+    {
+      await Content.DeletePostAsync(Id, version);
+      gone = true;
+      await MudTail.ToastAsync(L["Deleted."], "success");
+    });
+    _deleting = false;
+    if (gone) Nav.NavigateTo("contents");
+  }
 
   private bool _unpublishing;
   private string _removalReason = "unpublished";
