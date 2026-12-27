@@ -16,7 +16,8 @@ public sealed class PostListSpec : Specification<Post, PostSummary>
             a.SubmittedAt, a.ScheduledFor, a.TransferredFromShift, a.UpdatedAt, a.UnitId)
         {
             Correction = a.CorrectionAskedAt == null ? null
-                : new PostCorrectionDto(a.CorrectionAskedAt.Value, a.CorrectionNote ?? "", a.CorrectionDeclinedAt, a.CorrectionAnswer)
+                : new PostCorrectionDto(a.CorrectionAskedAt.Value, a.CorrectionNote ?? "", a.CorrectionDeclinedAt, a.CorrectionAnswer),
+            Live = a.PublishedAt != null
         });
     }
 }

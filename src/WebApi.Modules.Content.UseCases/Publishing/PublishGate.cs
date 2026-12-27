@@ -66,6 +66,30 @@ public sealed class PublishGate(IServiceProvider services, PostAccess access, IL
     }
 
     /// <summary>
+    /// The clock asks the checks again, just before it publishes a post scheduled earlier: what was fine when it was
+    /// scheduled may not be now (an image went private). Null when it may go on; else what blocks it, for the history.
+    /// Only a finding that blocks holds a post. A check that cannot answer for the clock (it has no user to ask as) does not:
+    /// the post goes out as it did before, and the log says so.
+    /// </summary>
+    public async Task<string?> BlockedAtDueTimeAsync(Post post, CancellationToken ct)
+    {
+        if (services.GetService<IPublishChecks>() is not { } checks) return null;
+        var outcome = await checks.CheckAsync(
+            new PublishCheckRequest(post.Id.ToString(CultureInfo.InvariantCulture), Math.Max(post.Version, 1), []), ct);
+        if (outcome.CanPublish) return null;
+        var blocks = outcome.Answers.SelectMany(a => (a.Result?.Findings ?? []).Where(f => f.Level == PublishCheckLevel.Blocks)
+            .Select(f => $"{Name(a)}:{f.Rule}: {f.Message}")).Distinct().ToList();
+        if (blocks.Count == 0)
+        {
+            _log.LogWarning("Post {PostId}: {Missing} publish check(s) did not answer at due time; publishing as scheduled",
+                post.Id, outcome.Missing.Count);
+            return null;
+        }
+        _log.LogWarning("Post {PostId} v{Version} is held at due time: {Blocks}", post.Id, post.Version, string.Join("; ", blocks));
+        return "scheduled time passed; " + string.Join(" | ", blocks);
+    }
+
+    /// <summary>
     /// The history's record of an override, within <see cref="Post.MaxHistoryDetail"/>: the reason, then the blocking
     /// findings (<c>module/check:rule</c>) and the checks that did not answer. The whole answer is in the log.
     /// </summary>

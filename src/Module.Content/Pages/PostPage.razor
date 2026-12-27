@@ -469,6 +469,7 @@
       }
       else
       {
+        <p class="mud-typography mud-typography-body2" data-translation-summary>@TranslationSummary</p>
         <ul class="ct-translations">
           @foreach (var t in _post.Translations.OrderBy(t => t.Language))
           {
@@ -478,7 +479,15 @@
               <span class="ct-muted">@L["{0} values · {1} by {2}", t.Nodes.Sum(n => n.Value.Count), When(t.UpdatedAt), t.UpdatedBy]</span>
               @if (_post.HeldTranslations.Contains(language))
               {
-                <span class="ct-chip ct-held" title="@L["Saved, not live yet: the publish checks of this language stopped it."]">@L["Waiting for the publish checks"]</span>
+                <span class="ct-chip ct-held" data-translation-status="held" title="@L["Saved, not live yet: the publish checks of this language stopped it."]">@L["Waiting for the publish checks"]</span>
+              }
+              else if (_post.State == PostState.Published)
+              {
+                <span class="ct-chip" data-translation-status="live" title="@L["Readers of this language get this translation now."]">@L["Live"]</span>
+              }
+              else
+              {
+                <span class="ct-chip" data-translation-status="saved" title="@L["Saved. It goes live when the post is published."]">@L["Saved, not published"]</span>
               }
               @if (Actions.Translate)
               {
@@ -1389,6 +1398,24 @@
   {
     if (_post is null) return;
     await ModuleDialogs.ShowAsync(ShareDialog, new { storyId = _post.PublicId });
+  }
+
+  /// <summary>One line over the languages: how many are live, waiting for the checks, or saved before publication.</summary>
+  private string TranslationSummary
+  {
+    get
+    {
+      if (_post is null) return "";
+      var held = _post.Translations.Count(t => _post.HeldTranslations.Contains(t.Language));
+      var rest = _post.Translations.Count - held;
+      var live = _post.State == PostState.Published ? rest : 0;
+      var saved = rest - live;
+      var parts = new List<string>();
+      if (live > 0) parts.Add(L["{0} live", live]);
+      if (held > 0) parts.Add(L["{0} waiting for the publish checks", held]);
+      if (saved > 0) parts.Add(L["{0} saved, not published", saved]);
+      return string.Join(" · ", parts);
+    }
   }
 
   private const string TranslateDialog = "Module.DynamicFields/translate-content";

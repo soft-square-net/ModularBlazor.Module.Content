@@ -260,6 +260,8 @@
   "published": "نُشر",
   "published (scheduled)": "نُشر (مجدول)",
   "publish checks overridden": "تجاوز فحوص النشر",
+  "publication held by checks": "أُوقف النشر بسبب الفحوص",
+  "Online": "على الموقع",
   "taken down": "سُحب",
   "unpublished": "أُلغي نشره",
   "migrated": "نُقل من النظام القديم",
@@ -583,6 +585,8 @@
   "Sent. An editor will answer.": "أُرسل الطلب. سيرد عليك محرر.",
   "Sent back to its writer.": "أُعيد إلى كاتبه.",
   "Declined. The writer sees your answer.": "رُفض الطلب. سيرى الكاتب ردك.",
+  "Waiting too long": "تنتظر طويلًا",
+  "Nobody has touched these for hours. Open one to accept, review or publish it, or ask who should.": "لم يلمسها أحد منذ ساعات. افتح أحدها لقبوله أو مراجعته أو نشره، أو اسأل من يتولاه.",
   "Corrections asked for": "طلبات التصحيح",
   "These are online. Send each back to its writer to correct, or answer why not.": "هذه منشورة الآن. أعد كلًّا منها إلى كاتبه ليصححه، أو اكتب سبب الرفض.",
   "Answer": "الرد",
@@ -593,5 +597,11 @@
   "returned for correction": "أُعيد للتصحيح",
   "correction declined": "رُفض التصحيح",
   "Share": "مشاركة",
-  "See where this post was shared on social networks, and share it": "اعرض أين شُورِكت هذه المادة على الشبكات الاجتماعية، وشاركها"
+  "See where this post was shared on social networks, and share it": "اعرض أين شُورِكت هذه المادة على الشبكات الاجتماعية، وشاركها",
+  "Readers of this language get this translation now.": "قرّاء هذه اللغة يحصلون على هذه الترجمة الآن.",
+  "Saved, not published": "محفوظة، غير منشورة",
+  "Saved. It goes live when the post is published.": "محفوظة. تنشر مع نشر المادة.",
+  "{0} live": "{0} منشورة",
+  "{0} waiting for the publish checks": "{0} بانتظار فحوص النشر",
+  "{0} saved, not published": "{0} محفوظة غير منشورة"
 }
