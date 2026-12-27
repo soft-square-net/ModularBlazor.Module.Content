@@ -620,6 +620,8 @@
   "The preview link has ended.": "انتهى رابط المعاينة.",
   "preview link created": "أُنشئ رابط معاينة",
   "preview link revoked": "أُنهي رابط المعاينة",
+  "Share": "مشاركة",
+  "See where this post was shared on social networks, and share it": "اعرض أين شُورِكت هذه المادة على الشبكات الاجتماعية، وشاركها",
   "Workflow settings": "إعدادات سير العمل",
   "How posts that run through a workflow are handled: whether only the workflow moves them, how long a task may take, and how to free a locked content.": "كيف تُعالَج المنشورات التي يديرها سير عمل: هل يحرّكها سير العمل وحده، وكم من الوقت تستغرق المهمة، وكيف يُفكّ قفل محتوى.",
   "Workflow commands": "أوامر سير العمل",

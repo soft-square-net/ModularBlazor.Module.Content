@@ -15,6 +15,9 @@ When a field gets a new version with a migration spec in DynamicFields, the tena
 dry run first and a revision per change: see [docs/field-migrations.md](docs/field-migrations.md).
 Each post kind is a **content type** with a list page, names and presses: see [docs/content-types.md](docs/content-types.md).
 
+**Share.** A published post's page has a "Share" button when Module.Social's `Module.Social/share` dialog is installed
+(`IModuleDialogs.IsAvailable`): it opens that dialog on the post's public id, which lists the post's social posts and offers to post it.
+
 **Translation status.** The post page's Translations card says where each language stands: *Live* (the post is published and the language passed
 its checks), *Waiting for the publish checks* (held), or *Saved, not published* (the post is not online yet), with a one-line count above the list.
 It is read from what the post already reports; nothing new is stored. Whether the source text changed after a translation is not shown:
