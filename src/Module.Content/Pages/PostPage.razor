@@ -46,6 +46,11 @@
       {
         <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" aria-haspopup="dialog" title="@L["See the post as readers will see it, without the changes you have not saved"]"
                 @ref="_previewButton" @onclick="() => PreviewPostAsync(_post.Id, _previewButton)">@L["Preview"]</button>
+        @if (CanShare)
+        {
+          <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" aria-haspopup="dialog" data-share
+                  title="@L["See where this post was shared on social networks, and share it"]" @onclick="ShareAsync">@L["Share"]</button>
+        }
       }
       <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="LoadAsync" disabled="@Busy">@L["Refresh"]</button>
     </div>
@@ -1373,6 +1378,17 @@
       Note = string.IsNullOrWhiteSpace(_removalNote) ? null : _removalNote.Trim(),
     }), "Unpublished.");
     if (!Actions.Unpublish) CloseUnpublish(); // done; after a refusal the form stays, with why
+  }
+
+  private const string ShareDialog = "Module.Social/share";
+
+  /// <summary>Published (online) and Social's share dialog is installed: the dialog lists the post's social posts and offers to share it.</summary>
+  private bool CanShare => _post is { State: PostState.Published } && ModuleDialogs.IsAvailable(ShareDialog);
+
+  private async Task ShareAsync()
+  {
+    if (_post is null) return;
+    await ModuleDialogs.ShowAsync(ShareDialog, new { storyId = _post.PublicId });
   }
 
   private const string TranslateDialog = "Module.DynamicFields/translate-content";

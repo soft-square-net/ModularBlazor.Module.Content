@@ -461,7 +461,6 @@
   "a sample": "عيّنة",
   "before migration": "قبل الترحيل",
   "values migrated": "رُحّلت القيم",
-
   "Values the field no longer has": "قيم لم تعد في الحقل",
   "Content does not send this content for review, or publish its post, while it holds a value its field no longer has. Saving the values keeps them.": "لا يرسل المحتوى هذا المحتوى للمراجعة، ولا ينشر منشوره، ما دام يحمل قيمة لم تعد في حقله. حفظ المحتوى يُبقيها.",
   "Content does not approve, schedule or publish this post while it holds a value its field no longer has. Saving the values keeps them.": "لا يعتمد المحتوى هذا المنشور ولا يجدوله ولا ينشره ما دام يحمل قيمة لم تعد في حقله. حفظ المحتوى يُبقيها.",
@@ -592,5 +591,7 @@
   "The correction was declined: {0}": "رُفض التصحيح: {0}",
   "correction asked for": "طلب تصحيح",
   "returned for correction": "أُعيد للتصحيح",
-  "correction declined": "رُفض التصحيح"
+  "correction declined": "رُفض التصحيح",
+  "Share": "مشاركة",
+  "See where this post was shared on social networks, and share it": "اعرض أين شُورِكت هذه المادة على الشبكات الاجتماعية، وشاركها"
 }
