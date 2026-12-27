@@ -10,6 +10,7 @@ using Microsoft.Extensions.Localization;
 using soft.square.net.Module.Content.Pages;
 using soft.square.net.ModularBlazor.Abstractions;
 using soft.square.net.ModularBlazor.Abstractions.MudTail;
+using soft.square.net.ModularBlazor.Abstractions.Shell;
 using soft.square.net.ModularBlazor.Abstractions.Users;
 using soft.square.net.WebApi.Modules.Content.Client;
 
@@ -36,6 +37,10 @@ public abstract class ContentPageBase : ComponentBase
     [Inject] protected IStringLocalizerFactory Texts { get; set; } = default!;
     [Inject] protected IModuleDialogs ModuleDialogs { get; set; } = default!;
     [Inject] private IUserNameService UserNames { get; set; } = default!;
+    [Inject] protected IUserPermissions Permissions { get; set; } = default!;
+
+    /// <summary>Whether the user sets the module up (content.manage): writers do not see its setup pages.</summary>
+    protected bool CanSetUp => Permissions.Has("content.manage");
     [CascadingParameter] private Task<AuthenticationState>? Authentication { get; set; }
 
     private IStringLocalizer? _l;

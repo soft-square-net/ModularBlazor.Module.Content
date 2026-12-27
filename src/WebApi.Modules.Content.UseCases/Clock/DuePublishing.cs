@@ -2,6 +2,7 @@ using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate.Specifications;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts;
+using soft.square.net.WebApi.Modules.Content.UseCases.Publishing;
 
 namespace soft.square.net.WebApi.Modules.Content.UseCases.Clock;
 
@@ -9,9 +10,11 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Clock;
 /// The clock publishes due scheduled posts. It has no caller's token, so it asks DynamicFields nothing: each post goes out
 /// with its contents at the revisions pinned when it was scheduled, under the URL prefix kept then. A post scheduled before
 /// the prefix was kept stays scheduled until someone publishes it, schedules it again or calls <c>publish-due</c>.
+/// Just before it publishes, it asks the publish checks again (<see cref="PublishGate.BlockedAtDueTimeAsync"/>): a post they
+/// now block stays scheduled with a note in its history.
 /// </summary>
 public sealed class DuePublishing(IReadRepository<Post> reads, IRepository<Post> posts, PostAccess access, PostContents contents,
-    WorkflowSwitch workflow, IContentStore store)
+    WorkflowSwitch workflow, IContentStore store, PublishGate? gate = null)
 {
     public const int BatchSize = 200;
 
@@ -46,6 +49,12 @@ public sealed class DuePublishing(IReadRepository<Post> reads, IRepository<Post>
         var post = await posts.FirstOrDefaultAsync(new PostByIdSpec(postId), ct);
         if (post is not { ScheduledUrlPrefix: { } prefix } || !post.IsDue(access.Now)) return false;
         if (await workflow.OwnsAsync(post, ct)) return false; // its workflow run publishes it
+        if (gate is not null && await gate.BlockedAtDueTimeAsync(post, ct) is { } held)
+        {
+            // The checks block it now: it stays scheduled, and the history says why (once).
+            if (post.NoteHeldByChecks(ReviewHandover.ClockActor, access.Now, held)) await posts.UpdateAsync(post, ct);
+            return false;
+        }
         var document = await contents.DueDocumentAsync(post, ct);
         // The pattern kept when it was scheduled; one scheduled before patterns were kept gets its kind's pattern in the
         // tenant now (its own row, e.g. the slug pattern kept for a tenant that already had news, else the default).

@@ -128,8 +128,8 @@ public static class ContentNames
         "created", "edited", "edited in review", "edited; schedule cancelled", "edited after publication; live version retained",
         "edited by desk", "translated", "translation published", "translation removed", "categories changed", "unit removed",
         "unit set", "workflow run bound", "processed", "submitted", "accepted", "assigned", "approved", "returned", "transferred",
-        "handed over", "scheduled", "unscheduled", "published", "published (scheduled)", "publish checks overridden",
-        "unpublish time set", "unpublish time cleared", "preview link created", "preview link revoked", "taken down", "unpublished", "asset withdrawn", "asset put back",
+        "handed over", "scheduled", "unscheduled", "published", "published (scheduled)", "publish checks overridden", "unpublish time set", "unpublish time cleared", "preview link created", "preview link revoked", "publication held by checks",
+        "taken down", "unpublished", "asset withdrawn", "asset put back",
         "correction asked for", "returned for correction", "correction declined",
         // Contents (ContentItem)
         "migrated", "locked", "unlocked", "deadline set", "archived",

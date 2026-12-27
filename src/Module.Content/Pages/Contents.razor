@@ -29,11 +29,14 @@
           </select>
         </div>
       </div>
-      <a href="contents/taxonomy" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium">@L["Presses & categories"]</a>
-      <a href="contents/authors" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium">@L["Authors"]</a>
-      <a href="contents/types" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium">@L["Content types"]</a>
-      <a href="contents/kinds" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium">@L["Post kinds & addresses"]</a>
-      <a href="contents/field-migrations" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium">@L["Field migrations"]</a>
+      @if (CanSetUp)
+      {
+        <a href="contents/taxonomy" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium">@L["Presses & categories"]</a>
+        <a href="contents/authors" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium">@L["Authors"]</a>
+        <a href="contents/types" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium">@L["Content types"]</a>
+        <a href="contents/kinds" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium">@L["Post kinds & addresses"]</a>
+        <a href="contents/field-migrations" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium">@L["Field migrations"]</a>
+      }
       <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="LoadAsync" disabled="@Busy">@L["Refresh"]</button>
       <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" @onclick="OpenCreate" disabled="@Busy">@L["New post"]</button>
     </div>
@@ -165,6 +168,7 @@
     new { key = "kind", title = L["Kind"].Value, type = "enum", options = PickerKinds.Concat(_posts.Select(p => p.PostKind)).Distinct().Select(KindName).ToArray(), width = "130px" },
     new { key = "category", title = L["Category"].Value },
     new { key = "state", title = L["State"].Value, type = "enum", options = Enum.GetValues<PostState>().Select(s => Words(s)).ToArray(), width = "170px" },
+    new { key = "online", title = L["Online"].Value, width = "90px" },
     new { key = "scheduled", title = L["Scheduled for"].Value },
     new { key = "updated", title = L["Updated"].Value },
   ];
@@ -268,6 +272,7 @@
     kind = KindName(p.PostKind),
     category = $"{PressName(p.PressId)} / {CategoryLabel(p.CategoryId)}",
     state = Words(p.State),
+    online = p.Live == true ? L["Online"].Value : "",
     scheduled = When(p.ScheduledFor),
     updated = When(p.UpdatedAt),
   };

@@ -443,7 +443,7 @@ namespace soft.square.net.WebApi.Modules.Content.Client
 
         /// <param name="cancellationToken">A cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
         /// <summary>
-        /// Posts by post kind: article, news, video, reportage, and more. ?view=Mine | Queue | Review | Desk | Corrections.
+        /// Posts by post kind: article, news, video, reportage, and more. ?view=Mine | Queue | Review | Desk | Corrections | Stuck.
         /// </summary>
         /// <returns>OK</returns>
         /// <exception cref="ContentApiException">A server side error occurred.</exception>
@@ -5645,7 +5645,7 @@ namespace soft.square.net.WebApi.Modules.Content.Client
 
         /// <param name="cancellationToken">A cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
         /// <summary>
-        /// Posts by post kind: article, news, video, reportage, and more. ?view=Mine | Queue | Review | Desk | Corrections.
+        /// Posts by post kind: article, news, video, reportage, and more. ?view=Mine | Queue | Review | Desk | Corrections | Stuck.
         /// </summary>
         /// <returns>OK</returns>
         /// <exception cref="ContentApiException">A server side error occurred.</exception>
@@ -12011,6 +12011,9 @@ namespace soft.square.net.WebApi.Modules.Content.Client
         [System.Text.Json.Serialization.JsonPropertyName("correction")]
         public PostCorrectionDto? Correction { get; set; } = default!;
 
+        [System.Text.Json.Serialization.JsonPropertyName("live")]
+        public bool? Live { get; set; } = default!;
+
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 
         [System.Text.Json.Serialization.JsonExtensionData]
@@ -12093,6 +12096,9 @@ namespace soft.square.net.WebApi.Modules.Content.Client
 
         [System.Runtime.Serialization.EnumMember(Value = @"Corrections")]
         Corrections = 4,
+
+        [System.Runtime.Serialization.EnumMember(Value = @"Stuck")]
+        Stuck = 5,
 
     }
 

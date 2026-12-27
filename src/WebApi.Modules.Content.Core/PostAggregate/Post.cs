@@ -1157,6 +1157,23 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     /// <summary>Whether the clock should take the live version down now.</summary>
     public bool IsUnpublishDue(DateTimeOffset now) => PublishedAt is not null && UnpublishAt is { } at && at <= now;
 
+    /// <summary>The history action of a due scheduled post the clock held back because publish checks now block it.</summary>
+    public const string HeldByChecksAction = "publication held by checks";
+
+    /// <summary>
+    /// Records, in the history only, that the clock did not publish this due post because publish checks block its version
+    /// now (<paramref name="detail"/>: what they found). It stays scheduled and is asked again on the next run; the note is
+    /// written once for the same finding, so a held post does not fill its history. False when it was already noted.
+    /// </summary>
+    public bool NoteHeldByChecks(string actor, DateTimeOffset now, string detail)
+    {
+        var text = detail.Length > MaxHistoryDetail ? detail[..MaxHistoryDetail] : detail;
+        var last = _history.LastOrDefault(e => e.Action == HeldByChecksAction);
+        if (last is not null && last.Detail == text && _history.Last() == last) return false;
+        Record(Require(actor, "an actor"), HeldByChecksAction, now, text);
+        return true;
+    }
+
     /// <summary>The longest <see cref="PostEvent.Detail"/> the store keeps.</summary>
     public const int MaxHistoryDetail = 500;
 

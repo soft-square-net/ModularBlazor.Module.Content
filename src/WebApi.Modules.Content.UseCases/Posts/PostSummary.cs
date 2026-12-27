@@ -9,6 +9,12 @@ public sealed record PostSummary(int Id, string PostKind, string PressId, string
 {
     /// <summary>The correction its owner asked for, waiting or declined; null when none is.</summary>
     public PostCorrectionDto? Correction { get; init; }
+
+    /// <summary>
+    /// A published version is online now. <see cref="State"/> alone does not say: a desk edit of a live post and an unpublished
+    /// post are both "awaiting desk reapproval", but only the first is still on the site.
+    /// </summary>
+    public bool Live { get; init; }
 }
 
 /// <summary>
