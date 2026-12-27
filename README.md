@@ -218,6 +218,12 @@ Readers keep the published version all the while, until the corrected one is pub
 its answer on My desk; the desk has the group **Corrections asked for** (`GET /posts?view=Corrections`). Publishing the
 post again, sending it back or taking it down closes the request. A post whose workflow is running has no such request.
 
+**Workflow settings page** (`/contents/workflow`, linked from Contents). The tenant's switch for the workflow commands
+(`GET/PUT /api/content/workflow-settings`, turning it on or off needs `access.grants.manage`; the page warns while it is off,
+because a workflow run then waits and assigns nothing), the processing time of each press and of the sections that have their own
+(`content.manage` for a press, the unit's manager for a section), and freeing a locked content with a reason
+(`POST /api/content/contents/{id}/lock/force`). The page only shows the API's answer: every right is checked on the server.
+
 A kind goes by the name the tenant gave it on the **Content types** page in the user's language, else by its field's title.
 
 A new post also starts with what the module knows: a kind with an `author` value gets the display name of the person who
