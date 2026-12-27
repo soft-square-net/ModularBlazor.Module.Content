@@ -11706,6 +11706,9 @@ namespace soft.square.net.WebApi.Modules.Content.Client
         [System.Runtime.Serialization.EnumMember(Value = @"Corrections")]
         Corrections = 4,
 
+        [System.Runtime.Serialization.EnumMember(Value = @"Stuck")]
+        Stuck = 5,
+
     }
 
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
