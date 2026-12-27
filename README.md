@@ -176,6 +176,15 @@ To translate posts in the playground, load the DynamicFields module beside Conte
 dotnet run --project playground -- --Playground:DynamicFields=../Module.DynamicFields
 ```
 
+## Editorial calendar
+
+`/contents/calendar` (the "Calendar" button on Contents Management) shows one month, each day listing the posts that came out
+(green) and the posts due out (amber, state Scheduled or Awaiting desk re-approval, at their set time). A mark opens its post.
+`GET /posts/calendar?from=&to=` (62 days at most; a later end is cut) returns `{ id, title, postKind, categoryId, state, at, event }`
+with `event` = `published` | `scheduled`. A caller sees their own posts and every post in the places where they may accept, assign or publish.
+A post that is published wins over a leftover schedule time. Times are shown in the viewer's time zone. Not on it yet: project
+deadlines (NewsRoom), shifts, and scheduled unpublish times (PR for `unpublish-at`); drag-to-reschedule.
+
 ## My desk
 
 `/contents/desk` (menu "My desk", for `content.author`) is the simple editor's start page: the user's posts and tasks

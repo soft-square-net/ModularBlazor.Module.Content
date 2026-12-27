@@ -301,5 +301,6 @@
   "Say what is wrong.": "اكتب ما الخطأ.",
   "Say why the correction is declined.": "اكتب سبب رفض التصحيح.",
   "No correction is asked for on this Post.": "لا يوجد طلب تصحيح لهذا المنشور.",
-  "answer a correction in this category now": "الرد على طلب تصحيح في هذا التصنيف الآن"
+  "answer a correction in this category now": "الرد على طلب تصحيح في هذا التصنيف الآن",
+  "The end of the range must come after its start.": "يجب أن تأتي نهاية الفترة بعد بدايتها."
 }

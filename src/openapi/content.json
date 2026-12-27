@@ -2346,6 +2346,50 @@
         }
       }
     },
+    "/api/content/posts/calendar": {
+      "get": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "The editorial calendar: posts scheduled or published between from and to (at most 62 days). Own posts, and every post in the caller's accept, assign or publish scope.",
+        "operationId": "Content_GetPostCalendar",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CalendarEntry"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/content/posts/{id}": {
       "get": {
         "tags": [
@@ -8695,6 +8739,44 @@
         "properties": {
           "commandsOnly": {
             "type": "boolean"
+          }
+        }
+      },
+      "CalendarEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "postKind",
+          "categoryId",
+          "state",
+          "at",
+          "event"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "postKind": {
+            "type": "string"
+          },
+          "categoryId": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/PostState"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "event": {
+            "type": "string"
           }
         }
       }

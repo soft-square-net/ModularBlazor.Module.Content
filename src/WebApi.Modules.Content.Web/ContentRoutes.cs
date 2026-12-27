@@ -90,6 +90,7 @@ public sealed class ContentRoutes : ICarterModule
     private static void MapPosts(RouteGroupBuilder posts, string segment, bool documented)
     {
         Post<Posts.List>(posts, segment, documented);
+        Post<Posts.Calendar>(posts, segment, documented);
         Post<Posts.GetById>(posts, segment, documented);
         Post<Posts.RenderPost>(posts, segment, documented);
         Post<Posts.Create>(posts, segment, documented);
