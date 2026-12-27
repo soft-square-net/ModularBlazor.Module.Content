@@ -20,7 +20,11 @@ public sealed record ResolveAddressQuery(string Prefix, string Slug, string? Cul
 /// <c>gone</c> (it was published here and is not any more).
 /// </summary>
 public sealed record ResolvedAddress(string Status, string PublicId, string? Location = null, PublishedPost? Post = null,
-    string? Language = null);
+    string? Language = null)
+{
+    /// <summary>Why a gone post is gone: <see cref="PostRemovalReasons.Unpublished"/> or <see cref="PostRemovalReasons.Takedown"/>; null when not known.</summary>
+    public string? GoneReason { get; init; }
+}
 
 /// <summary>The values of <see cref="ResolvedAddress.Status"/>.</summary>
 public static class AddressStatus
@@ -46,7 +50,7 @@ public static class AddressStatus
 /// unavailable without them), with its concepts and the keyword-link settings (<see cref="PublicPostLinking"/>) and its authors (<see cref="PublicBylines"/>).
 /// </summary>
 public sealed class ResolveAddressHandler(IReadRepository<Post> reader, IContentStore store, PublishedFieldRules rules,
-    PublicPostLinking? linking = null, PublicBylines? authors = null)
+    PublicPostLinking? linking = null, PublicBylines? authors = null, PublicCorrections? corrections = null)
     : IQueryHandler<ResolveAddressQuery, Result<ResolvedAddress>>
 {
     public async ValueTask<Result<ResolvedAddress>> Handle(ResolveAddressQuery query, CancellationToken ct)
@@ -69,7 +73,11 @@ public sealed class ResolveAddressHandler(IReadRepository<Post> reader, IContent
 
         if (PostAddress.Holder(at, PublishedSnapshot.CultureChain(language ?? asked)) is not { } holder) return NotFound();
         if (await reader.FirstOrDefaultAsync(new PostByIdReadSpec(holder.PostId), ct) is not { } post) return NotFound();
-        if (post.PublishedAt is null) return new ResolvedAddress(AddressStatus.Gone, post.StablePublicId);
+        if (post.PublishedAt is null)
+            return new ResolvedAddress(AddressStatus.Gone, post.StablePublicId)
+            {
+                GoneReason = corrections is null ? null : await corrections.GoneReasonAsync(post.Id, ct)
+            };
 
         var original = SitePaths.Original(post);
         var languages = SitePaths.Languages(post, original);
@@ -97,6 +105,7 @@ public sealed class ResolveAddressHandler(IReadRepository<Post> reader, IContent
                 if (!read.IsSuccess) return read.As<ResolvedAddress>();
                 published = linking is null ? read.Value : await linking.AddAsync(read.Value, ct);
                 if (authors is not null) published = await authors.AddAsync(published, ct);
+                if (corrections is not null) published = await corrections.AddAsync(published, ct);
             }
             return new ResolvedAddress(AddressStatus.Found, post.StablePublicId, Post: published, Language: target);
         }

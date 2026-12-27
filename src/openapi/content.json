@@ -8259,6 +8259,13 @@
             ],
             "format": "int32"
           },
+          "correctedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
           "addresses": {
             "type": "array",
             "items": {
@@ -8396,6 +8403,12 @@
             ]
           },
           "language": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "goneReason": {
             "type": [
               "null",
               "string"

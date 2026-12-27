@@ -10,7 +10,7 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.GetPublished;
 /// <see cref="PublicPostLinking"/> and <see cref="PublicBylines"/> (it always does; tests may leave them out).
 /// </summary>
 public sealed class GetPublishedPostHandler(IReadRepository<Post> reader, PublishedFieldRules rules, PublicPostLinking? linking = null,
-    PublicBylines? authors = null)
+    PublicBylines? authors = null, PublicCorrections? corrections = null)
     : IQueryHandler<GetPublishedPostQuery, Result<PublishedPost>>
 {
     private const string Legacy = "legacy-";
@@ -27,6 +27,7 @@ public sealed class GetPublishedPostHandler(IReadRepository<Post> reader, Publis
         var read = await rules.ReadAsync(snapshot, ct);
         if (!read.IsSuccess) return read;
         var published = linking is null ? read.Value : await linking.AddAsync(read.Value, ct);
-        return authors is null ? published : await authors.AddAsync(published, ct);
+        if (authors is not null) published = await authors.AddAsync(published, ct);
+        return corrections is null ? published : await corrections.AddAsync(published, ct);
     }
 }

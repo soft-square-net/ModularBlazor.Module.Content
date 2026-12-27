@@ -39,6 +39,12 @@ public sealed record PublishedPost(int Id, string PublicId, string Permalink, st
     /// <summary>The Taxonomies term of its primary category: its section on the site; null when the category has none.</summary>
     public int? CategoryTermId { get; init; }
 
+    /// <summary>
+    /// When the desk first put the post out again after taking a correction (<see cref="PublicCorrections"/>): readers get a
+    /// "Corrected on" note with it. Null: the post was never corrected (or the history could not be read).
+    /// </summary>
+    public DateTimeOffset? CorrectedAt { get; init; }
+
     /// <summary>The post's site path in each of its languages (<c>hreflang</c>), its own language first.</summary>
     public IReadOnlyList<ListPublished.PublishedAddress> Addresses { get; init; } = [];
 }
