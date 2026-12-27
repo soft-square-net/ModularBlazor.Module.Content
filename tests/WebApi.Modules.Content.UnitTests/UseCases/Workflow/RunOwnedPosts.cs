@@ -2,6 +2,7 @@ using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UnitTests.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts;
+using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Edit;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Submit;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Unpublish;
 using soft.square.net.WebApi.Modules.Content.UseCases.Workflow;
@@ -70,6 +71,43 @@ public class RunOwnedPosts
 
         result.IsSuccess.ShouldBeTrue();
         post.PublishedAt.ShouldBeNull();
+    }
+
+    private Task<Result<PostDetail>> DeskEditsAsync(Post post) =>
+        new EditPostHandler(_run.Posts.Changes, _run.Posts.PostAccess, _run.Posts.Editors, _run.Posts.Split, _run.Posts.PostContents,
+                _run.Posts.RichText, _run.Posts.Guard, _run.Posts.Workflow)
+            .Handle(new EditPostCommand(post.Id, post.Version, "A new title", post.Body, null), Ct).AsTask();
+
+    [Fact]
+    public async Task TheDeskCannotEditAPublishedPostWhileItsRunOwnsIt()
+    {
+        var post = _run.Bound();
+        _run.Grant(PostBuilder.Desk, ContentPermissions.Publish);
+        await _run.DoAsync(post, _run.Command(post, WorkflowCommandTypes.Publish, PostBuilder.Desk));
+        _run.Posts.SignIn(PostBuilder.Desk);
+        _run.Posts.Allow(ContentPermissions.Publish);
+        var title = post.Title;
+
+        var result = await DeskEditsAsync(post);
+
+        result.Status.ShouldBe(ResultStatus.Conflict);
+        post.Title.ShouldBe(title);
+        post.State.ShouldBe(PostState.Published);
+    }
+
+    [Fact]
+    public async Task TheDeskEditsThePublishedPostOnceTheRunIsOver()
+    {
+        var post = _run.Bound();
+        _run.Grant(PostBuilder.Desk, ContentPermissions.Publish);
+        await _run.DoAsync(post, _run.Command(post, WorkflowCommandTypes.Publish, PostBuilder.Desk));
+        post.NoteRunKilled(_run.Now); // the run is over: the manual rules apply again
+        _run.Posts.SignIn(PostBuilder.Desk);
+        _run.Posts.Allow(ContentPermissions.Publish);
+
+        var result = await DeskEditsAsync(post);
+
+        result.IsSuccess.ShouldBeTrue(string.Join(" ", result.Errors));
     }
 
     [Fact]

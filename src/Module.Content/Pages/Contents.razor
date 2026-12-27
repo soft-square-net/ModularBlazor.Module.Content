@@ -165,6 +165,7 @@
     new { key = "kind", title = L["Kind"].Value, type = "enum", options = PickerKinds.Concat(_posts.Select(p => p.PostKind)).Distinct().Select(KindName).ToArray(), width = "130px" },
     new { key = "category", title = L["Category"].Value },
     new { key = "state", title = L["State"].Value, type = "enum", options = Enum.GetValues<PostState>().Select(s => Words(s)).ToArray(), width = "170px" },
+    new { key = "online", title = L["Online"].Value, width = "90px" },
     new { key = "scheduled", title = L["Scheduled for"].Value },
     new { key = "updated", title = L["Updated"].Value },
   ];
@@ -268,6 +269,7 @@
     kind = KindName(p.PostKind),
     category = $"{PressName(p.PressId)} / {CategoryLabel(p.CategoryId)}",
     state = Words(p.State),
+    online = p.Live == true ? L["Online"].Value : "",
     scheduled = When(p.ScheduledFor),
     updated = When(p.UpdatedAt),
   };

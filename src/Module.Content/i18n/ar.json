@@ -260,6 +260,8 @@
   "published": "نُشر",
   "published (scheduled)": "نُشر (مجدول)",
   "publish checks overridden": "تجاوز فحوص النشر",
+  "publication held by checks": "أُوقف النشر بسبب الفحوص",
+  "Online": "على الموقع",
   "taken down": "سُحب",
   "unpublished": "أُلغي نشره",
   "migrated": "نُقل من النظام القديم",
