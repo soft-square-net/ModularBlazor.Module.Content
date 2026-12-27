@@ -15,6 +15,11 @@ When a field gets a new version with a migration spec in DynamicFields, the tena
 dry run first and a revision per change: see [docs/field-migrations.md](docs/field-migrations.md).
 Each post kind is a **content type** with a list page, names and presses: see [docs/content-types.md](docs/content-types.md).
 
+**Translation status.** The post page's Translations card says where each language stands: *Live* (the post is published and the language passed
+its checks), *Waiting for the publish checks* (held), or *Saved, not published* (the post is not online yet), with a one-line count above the list.
+It is read from what the post already reports; nothing new is stored. Whether the source text changed after a translation is not shown:
+only DynamicFields can compare the source hashes.
+
 ## Layout
 
 The server part follows [Ardalis Clean Architecture](https://github.com/ardalis/CleanArchitecture), adapted to a
