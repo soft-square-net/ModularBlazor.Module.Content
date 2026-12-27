@@ -203,3 +203,19 @@
 .ct-correction { border-inline-start: 4px solid var(--mud-palette-warning); padding: 4px 12px; margin: 8px 0 16px; display: grid; gap: 6px; }
 .ct-correction p { margin: 0; overflow-wrap: anywhere; }
 .ct-ask-correction { margin: 8px 0 16px; }
+/* The editorial calendar: a month of days, each listing the posts that came out or are due out. */
+.ct-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: 1px solid var(--mud-palette-lines-default); border-radius: var(--mud-default-borderradius, 8px); overflow: hidden; }
+.ct-cal-head { padding: 6px 8px; font-weight: 600; font-size: .8125rem; background: var(--mud-palette-background-gray, var(--mud-palette-surface)); border-bottom: 1px solid var(--mud-palette-lines-default); }
+.ct-cal-day { min-height: 110px; padding: 4px 6px; display: flex; flex-direction: column; gap: 3px; border-inline-end: 1px solid var(--mud-palette-lines-default); border-bottom: 1px solid var(--mud-palette-lines-default); min-width: 0; }
+.ct-cal-day:nth-child(7n + 8) { border-inline-end: 0; }
+.ct-cal-other { opacity: .55; }
+.ct-cal-today { background: color-mix(in srgb, var(--mud-palette-primary) 8%, transparent); }
+.ct-cal-num { font-size: .75rem; color: var(--mud-palette-text-secondary); }
+.ct-cal-today .ct-cal-num { color: var(--mud-palette-primary); font-weight: 700; }
+.ct-cal-entry { display: block; font-size: .75rem; line-height: 1.3; padding: 2px 6px; border-radius: 4px; text-decoration: none; color: var(--mud-palette-text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-inline-start: 3px solid transparent; }
+.ct-cal-entry.ct-cal-published, .ct-chip.ct-cal-published { border-color: var(--mud-palette-success); background: color-mix(in srgb, var(--mud-palette-success) 12%, transparent); }
+.ct-cal-entry.ct-cal-scheduled, .ct-chip.ct-cal-scheduled { border-color: var(--mud-palette-warning); background: color-mix(in srgb, var(--mud-palette-warning) 14%, transparent); }
+.ct-cal-time { color: var(--mud-palette-text-secondary); }
+.ct-cal-title { margin: 0; min-width: 9em; text-align: center; }
+.ct-cal-legend { display: flex; gap: 8px; align-items: center; }
+@media (max-width: 640px) { .ct-cal-day { min-height: 70px; } .ct-cal-entry .ct-cal-time { display: none; } }

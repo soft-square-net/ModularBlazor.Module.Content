@@ -2398,6 +2398,50 @@
         }
       }
     },
+    "/api/content/posts/calendar": {
+      "get": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "The editorial calendar: posts scheduled or published between from and to (at most 62 days). Own posts, and every post in the caller's accept, assign or publish scope.",
+        "operationId": "Content_GetPostCalendar",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CalendarEntry"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/content/posts/{id}": {
       "get": {
         "tags": [
@@ -4364,6 +4408,43 @@
           }
         }
       },
+      "CalendarEntry": {
+        "required": [
+          "id",
+          "title",
+          "postKind",
+          "categoryId",
+          "state",
+          "at",
+          "event"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "postKind": {
+            "type": "string"
+          },
+          "categoryId": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/PostState"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "event": {
+            "type": "string"
+          }
+        }
+      },
       "CategoryDto": {
         "required": [
           "id",
@@ -5200,6 +5281,26 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "CreatePreviewLinkRequest": {
+        "required": [
+          "version",
+          "hours"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "hours": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -6904,6 +7005,20 @@
               "string"
             ]
           },
+          "unpublishAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "previewLinkExpiresAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
           "correction": {
             "oneOf": [
               {
@@ -6914,13 +7029,6 @@
               }
             ]
           },
-          "unpublishAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
           "plannedPaths": {
             "type": "object",
             "additionalProperties": {
@@ -6929,13 +7037,6 @@
           },
           "language": {
             "type": "string"
-          },
-          "previewLinkExpiresAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
           }
         }
       },
@@ -7569,6 +7670,30 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "PreviewLinkMade": {
+        "required": [
+          "url",
+          "token",
+          "expiresAt",
+          "post"
+        ],
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "post": {
+            "$ref": "#/components/schemas/PostDetail"
           }
         }
       },
@@ -8436,6 +8561,26 @@
           }
         }
       },
+      "SetUnpublishAtRequest": {
+        "required": [
+          "version",
+          "unpublishAt"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unpublishAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "StageKind": {
         "enum": [
           "Work",
@@ -8575,25 +8720,6 @@
               "string"
             ],
             "format": "uuid"
-          }
-        }
-      },
-      "SetUnpublishAtRequest": {
-        "required": [
-          "version"
-        ],
-        "type": "object",
-        "properties": {
-          "version": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "unpublishAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
           }
         }
       },
@@ -8913,49 +9039,6 @@
         "properties": {
           "commandsOnly": {
             "type": "boolean"
-          }
-        }
-      },
-      "CreatePreviewLinkRequest": {
-        "required": [
-          "version"
-        ],
-        "type": "object",
-        "properties": {
-          "version": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "hours": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32"
-          }
-        }
-      },
-      "PreviewLinkMade": {
-        "required": [
-          "url",
-          "token",
-          "expiresAt",
-          "post"
-        ],
-        "type": "object",
-        "properties": {
-          "url": {
-            "type": "string"
-          },
-          "token": {
-            "type": "string"
-          },
-          "expiresAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "post": {
-            "$ref": "#/components/schemas/PostDetail"
           }
         }
       }

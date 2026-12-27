@@ -1,0 +1,121 @@
+@page "/contents/calendar"
+@using System.Globalization
+@inherits ContentPageBase
+
+@*
+  The editorial calendar (GET /api/content/posts/calendar): one month, each day with the posts that came out or are
+  due out on it. Own posts, and every post in the places the user may accept, assign or publish. A mark opens its post.
+*@
+
+<PageHeader Title="@L["Editorial calendar"]" />
+
+<div class="mud-container ct-page">
+  <a href="contents" class="mud-button-root mud-button-text mud-button-primary mud-button-small ct-back">@L["← Contents Management"]</a>
+
+  <header class="ct-header">
+    <div>
+      <p class="mud-typography mud-typography-body1 ct-muted">
+        @L["Posts that came out and posts due out, by day. Times are in your time zone."]
+      </p>
+    </div>
+    <div class="ct-actions">
+      <button type="button" id="ct-cal-prev" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="() => MoveAsync(-1)" disabled="@Busy" aria-label="@L["Previous month"]">‹</button>
+      <h2 id="ct-cal-title" class="mud-typography mud-typography-h6 ct-cal-title" aria-live="polite">@_month.ToString("MMMM yyyy", CultureInfo.CurrentUICulture)</h2>
+      <button type="button" id="ct-cal-next" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="() => MoveAsync(1)" disabled="@Busy" aria-label="@L["Next month"]">›</button>
+      <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="TodayAsync" disabled="@Busy">@L["Today"]</button>
+    </div>
+  </header>
+
+  @if (Error is not null)
+  {
+    <p class="mud-typography mud-typography-body2 ct-error" role="alert">@Error</p>
+  }
+
+  <p class="mud-typography mud-typography-body2 ct-muted ct-cal-legend">
+    <span class="ct-chip ct-cal-published">@L["Published"]</span>
+    <span class="ct-chip ct-cal-scheduled">@L["Due out"]</span>
+  </p>
+
+  <div class="ct-cal" id="ct-cal" role="grid" aria-label="@_month.ToString("MMMM yyyy", CultureInfo.CurrentUICulture)">
+    @foreach (var name in DayNames())
+    {
+      <div class="ct-cal-head" role="columnheader">@name</div>
+    }
+    @foreach (var day in Days())
+    {
+      var entries = _byDay.TryGetValue(day, out var list) ? list : [];
+      var classes = "ct-cal-day" + (day.Month != _month.Month ? " ct-cal-other" : "") + (day == DateOnly.FromDateTime(DateTime.Today) ? " ct-cal-today" : "");
+      <div class="@classes" role="gridcell" data-day="@day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)">
+        <span class="ct-cal-num">@day.Day.ToString(CultureInfo.CurrentUICulture)</span>
+        @foreach (var e in entries)
+        {
+          var isPublished = e.Event == "published";
+          <a class="@("ct-cal-entry " + (isPublished ? "ct-cal-published" : "ct-cal-scheduled"))" href="@($"contents/posts/{e.Id}")"
+             title="@($"{e.Title} · {Words(e.State)} · {e.At.ToLocalTime().ToString("t", CultureInfo.CurrentUICulture)}")" data-event="@e.Event">
+            <span class="ct-cal-time">@e.At.ToLocalTime().ToString("t", CultureInfo.CurrentUICulture)</span> @e.Title
+          </a>
+        }
+      </div>
+    }
+  </div>
+</div>
+
+@code {
+  private DateOnly _month = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+  private Dictionary<DateOnly, List<CalendarEntry>> _byDay = [];
+
+  protected override Task OnInitializedAsync() => LoadAsync();
+
+  private Task MoveAsync(int months)
+  {
+    _month = _month.AddMonths(months);
+    return LoadAsync();
+  }
+
+  private Task TodayAsync()
+  {
+    _month = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1);
+    return LoadAsync();
+  }
+
+  /// <summary>The first day of the grid: the start of the week the month begins in.</summary>
+  private DateOnly GridStart()
+  {
+    var back = ((int)_month.DayOfWeek - (int)FirstDay() + 7) % 7;
+    return _month.AddDays(-back);
+  }
+
+  /// <summary>The first day of the week: Saturday in Arabic (the newsroom's week), else the culture's own.</summary>
+  private static DayOfWeek FirstDay() =>
+      CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ar" ? DayOfWeek.Saturday : CultureInfo.CurrentUICulture.DateTimeFormat.FirstDayOfWeek;
+
+  private IEnumerable<DateOnly> Days()
+  {
+    var start = GridStart();
+    var weeks = (int)Math.Ceiling(((_month.AddMonths(1).DayNumber - start.DayNumber)) / 7.0);
+    return Enumerable.Range(0, weeks * 7).Select(start.AddDays);
+  }
+
+  private IEnumerable<string> DayNames()
+  {
+    var format = CultureInfo.CurrentUICulture.DateTimeFormat;
+    var first = (int)FirstDay();
+    return Enumerable.Range(0, 7).Select(i => format.DayNames[(first + i) % 7]);
+  }
+
+  private static DateTimeOffset Local(DateOnly day) =>
+      new(day.ToDateTime(TimeOnly.MinValue), TimeZoneInfo.Local.GetUtcOffset(day.ToDateTime(TimeOnly.MinValue)));
+
+  private async Task LoadAsync()
+  {
+    var days = Days().ToList();
+    var from = Local(days[0]);
+    var to = Local(days[^1].AddDays(1));
+    await RunAsync(async () =>
+    {
+      var entries = await Content.GetPostCalendarAsync(from, to);
+      _byDay = entries.GroupBy(e => DateOnly.FromDateTime(e.At.ToLocalTime().DateTime))
+          .ToDictionary(g => g.Key, g => g.OrderBy(e => e.At).ToList());
+    }, toast: false);
+  }
+}
