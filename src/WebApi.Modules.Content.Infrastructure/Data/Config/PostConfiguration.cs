@@ -17,6 +17,8 @@ public sealed class PostConfiguration : IEntityTypeConfiguration<Post>
         post.Property(a => a.PrimaryCategoryId).HasColumnName("CategoryId").HasMaxLength(DataSchemaConstants.SlugLength);
         post.Property(a => a.UnitPath).HasMaxLength(UnitPathRules.MaxLength);
         post.Property(a => a.Title).HasMaxLength(300);
+        post.Property(a => a.PreviewTokenHash).HasMaxLength(64);
+        post.HasIndex(a => a.PreviewTokenHash);
         post.Property(a => a.OwnerId).HasMaxLength(DataSchemaConstants.UserIdLength);
         post.Property(a => a.State).HasConversion<string>().HasMaxLength(32);
         // The kind, a DynamicFields root field key (the enum names were migrated to keys by PostKindsAsFieldKeys).

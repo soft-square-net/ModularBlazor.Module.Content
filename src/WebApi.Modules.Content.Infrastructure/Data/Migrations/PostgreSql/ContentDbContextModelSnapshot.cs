@@ -677,6 +677,13 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Migrations.Postg
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<DateTimeOffset?>("PreviewExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PreviewTokenHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<string>("PrimaryCategoryId")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -838,6 +845,8 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Migrations.Postg
                     b.HasIndex("AssigneeId");
 
                     b.HasIndex("OwnerId");
+
+                    b.HasIndex("PreviewTokenHash");
 
                     b.HasIndex("PublicId")
                         .IsUnique();

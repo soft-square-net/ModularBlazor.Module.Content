@@ -42,6 +42,7 @@ public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<Co
             RichText = RichText.RichTextRights.Name(await richText.ForPostAsync(post, ct)),
             UrlPattern = pattern,
             UnpublishAt = post.UnpublishAt,
+            PreviewLinkExpiresAt = post.HasPreviewLink(access.Now) ? post.PreviewExpiresAt : null,
             PlannedPaths = post.PlannedPaths(prefix, pattern, access.Now),
             Language = SitePaths.Working(post, detail.Document, options.Value.LanguageOf(tenant?.TenantId))
         };

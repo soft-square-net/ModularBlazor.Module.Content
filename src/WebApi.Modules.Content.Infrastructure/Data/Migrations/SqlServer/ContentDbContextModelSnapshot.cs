@@ -677,6 +677,13 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Migrations.SqlSe
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<DateTimeOffset?>("PreviewExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("PreviewTokenHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
                     b.Property<string>("PrimaryCategoryId")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -838,6 +845,8 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Migrations.SqlSe
                     b.HasIndex("AssigneeId");
 
                     b.HasIndex("OwnerId");
+
+                    b.HasIndex("PreviewTokenHash");
 
                     b.HasIndex("PublicId")
                         .IsUnique();

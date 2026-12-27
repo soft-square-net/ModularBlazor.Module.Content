@@ -659,6 +659,13 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Migrations.MySql
                         .HasMaxLength(64)
                         .HasColumnType("varchar(64)");
 
+                    b.Property<DateTime?>("PreviewExpiresAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("PreviewTokenHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
                     b.Property<string>("PrimaryCategoryId")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -820,6 +827,8 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Migrations.MySql
                     b.HasIndex("AssigneeId");
 
                     b.HasIndex("OwnerId");
+
+                    b.HasIndex("PreviewTokenHash");
 
                     b.HasIndex("PublicId")
                         .IsUnique();

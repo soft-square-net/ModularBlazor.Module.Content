@@ -51,6 +51,7 @@ public sealed class ContentRoutes : ICarterModule
         Posts.Resolve.Map(content);
         Posts.GetPublished.Map(content);
         Posts.RenderPublishedPost.Map(content);
+        Posts.RenderPreview.Map(content);
 
         Posts.DecisionEndpoints.Map(content);
 
@@ -106,6 +107,8 @@ public sealed class ContentRoutes : ICarterModule
         Post<Posts.PublishAnyway>(posts, segment, documented);
         Post<Posts.Unpublish>(posts, segment, documented);
         Post<Posts.SetUnpublishAt>(posts, segment, documented);
+        Post<Posts.CreatePreviewLink>(posts, segment, documented);
+        Post<Posts.RevokePreviewLink>(posts, segment, documented);
         Post<Posts.AskCorrection>(posts, segment, documented);
         Post<Posts.AnswerCorrection>(posts, segment, documented);
         Post<Posts.PublishDue>(posts, segment, documented);
