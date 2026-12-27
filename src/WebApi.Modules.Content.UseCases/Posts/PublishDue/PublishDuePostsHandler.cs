@@ -1,7 +1,9 @@
 using soft.square.net.WebApi.Modules.Content.Core;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.PostAggregate.Specifications;
+using soft.square.net.WebApi.Modules.Content.UseCases.Clock;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
+using soft.square.net.WebApi.Modules.Content.UseCases.Publishing;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Kinds;
 
 namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.PublishDue;
@@ -13,7 +15,7 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.PublishDue;
 /// (<c>Clock.DuePublishing</c>). It remains for posts the clock can't publish.
 /// </summary>
 public sealed class PublishDuePostsHandler(IRepository<Post> posts, PostAccess access, PostContents contents, PostKindRules kinds,
-    WorkflowSwitch workflow)
+    WorkflowSwitch workflow, PublishGate? gate = null)
     : ICommandHandler<PublishDuePostsCommand, Result<IReadOnlyList<int>>>
 {
     public async ValueTask<Result<IReadOnlyList<int>>> Handle(PublishDuePostsCommand command, CancellationToken ct)
@@ -28,6 +30,11 @@ public sealed class PublishDuePostsHandler(IRepository<Post> posts, PostAccess a
             if (!post.IsDue(access.Now) || await workflow.OwnsAsync(post, ct)) continue; // a run publishes its own posts
             var kind = await kinds.ForPublishingAsync(post, ct);
             if (!kind.IsSuccess) continue; // logged by the rules when DynamicFields is down; retried by the next run
+            if (gate is not null && await gate.BlockedAtDueTimeAsync(post, ct) is { } held)
+            {
+                if (post.NoteHeldByChecks(ReviewHandover.ClockActor, access.Now, held)) await posts.UpdateAsync(post, ct);
+                continue; // the checks block it now: it stays scheduled
+            }
             var document = await contents.DueDocumentAsync(post, ct);
             if (!post.PublishIfDue(access.Me, access.Now, document, kind.Value.UrlPrefix, kind.Value.UrlPattern)) continue;
             await posts.UpdateAsync(post, ct);

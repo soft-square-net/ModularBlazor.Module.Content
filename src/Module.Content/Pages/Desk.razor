@@ -87,7 +87,7 @@
 
   @if (_loaded)
   {
-    @if (_tasks.Count + _posts.Count + _toReview.Count + _toPublish.Count + _toCorrect.Count == 0)
+    @if (_tasks.Count + _posts.Count + _toReview.Count + _toPublish.Count + _toCorrect.Count + _stuck.Count == 0)
     {
       <section class="mud-paper mud-elevation-1 ct-card ct-desk-empty">
         <p class="mud-typography mud-typography-body1">@L["Nothing waits for you. Start with a new post."]</p>
@@ -98,6 +98,7 @@
 
     @Group("review", L["Waiting for your review"], L["Read it, then approve it or send it back with a reason."], _toReview, WriterNote, L["Review"])
     @Group("corrections", L["Corrections asked for"], L["These are online. Send each back to its writer to correct, or answer why not."], _toCorrect, CorrectionAsked, L["Answer"])
+    @Group("stuck", L["Waiting too long"], L["Nobody has touched these for hours. Open one to accept, review or publish it, or ask who should."], _stuck, WriterNote, L["Open"])
     @Group("publish", L["Ready to publish"], L["Approved. Publish it now or give it a time."], _toPublish, WriterNote, L["Open"])
 
     @if (_tasks.Count > 0)
@@ -156,7 +157,7 @@
   private const int ReasonsRead = 5;
 
   private List<PostSummary> _posts = [];
-  private List<PostSummary> _toReview = [], _toPublish = [], _toCorrect = [];
+  private List<PostSummary> _toReview = [], _toPublish = [], _toCorrect = [], _stuck = [];
   private List<WorkItem> _tasks = [];
   private readonly Dictionary<int, string> _reasons = [];
   private List<PressDto> _presses = [];
@@ -181,6 +182,7 @@
   {
     var tasks = ReadTasksAsync();
     var (review, queue, desk, corrections) = (ReadListAsync(PostView.Review), ReadListAsync(PostView.Queue), ReadListAsync(PostView.Desk), ReadListAsync(PostView.Corrections));
+    var stuck = ReadListAsync(PostView.Stuck);
     _posts = (await Content.ListPostsAsync(PostView.Mine)).OrderByDescending(p => p.UpdatedAt).ToList();
     (_tasks, _otherWork) = await tasks;
     // What is already theirs first, then what nobody has yet, the longest waiting first. Their own posts are not in the queue
@@ -191,7 +193,9 @@
     _toPublish = (await desk).Where(p => p.State != PostState.Scheduled).OrderBy(p => p.UpdatedAt).ToList();
     // Their own waits for someone else: it says so under what they published.
     _toCorrect = (await corrections).Where(p => !own.Contains(p.Id)).OrderBy(p => p.Correction?.AskedAt).ToList();
-    await LoadNamesAsync(_posts.Select(p => p.AssigneeId).Concat(_toReview.Concat(_toPublish).Concat(_toCorrect).Select(p => p.OwnerId)));
+    // What is already in their hands shows in its own group; this one is what waits for someone else.
+    _stuck = (await stuck).Where(p => !InHand(p)).OrderBy(p => p.UpdatedAt).ToList();
+    await LoadNamesAsync(_posts.Select(p => p.AssigneeId).Concat(_stuck.Select(p => p.AssigneeId)).Concat(_toReview.Concat(_toPublish).Concat(_toCorrect).Concat(_stuck).Select(p => p.OwnerId)));
     await ReadReasonsAsync();
     _loaded = true;
   });
