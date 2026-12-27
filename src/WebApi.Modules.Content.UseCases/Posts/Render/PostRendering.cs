@@ -101,6 +101,22 @@ public sealed class PostRendering(DisplayPageRenderer renderer, IRenderCatalogSo
             served, post.PublishedTranslations.Select(t => t.Language).ToList(), read.Value, anonymous: false, working: true, ct, drafts);
     }
 
+    /// <summary>
+    /// The working copy as someone with a preview link sees it: the same page as <see cref="WorkingAsync"/>, with the lookups
+    /// answered by Content's service client (the visitor has no sign-in). Never cached.
+    /// </summary>
+    public Task<Result<RenderedPost>> PreviewAsync(Post post, PostRenderAsk ask, CancellationToken ct)
+    {
+        var read = ask.Read();
+        if (!read.IsSuccess) return Task.FromResult(read.As<RenderedPost>());
+        var document = PostDetails.ReadDocument(post.DocumentJson, post.Title, post.Body, $"Post {post.Id} has an invalid document.");
+        var translations = post.Translations;
+        var served = PostTranslationRules.Chain(ask.Culture?.Trim(), translations.Select(t => t.Language));
+        var chain = served.Select(language => translations.First(t => t.Language == language)).ToList();
+        return RenderAsync(post, PostTranslationRules.Apply(document, chain), PostTranslationRules.ApplyToPlainBody(document, post.Body, chain),
+            served, post.PublishedTranslations.Select(t => t.Language).ToList(), read.Value, anonymous: true, working: true, ct);
+    }
+
     /// <summary>Whether a list rendered for <paramref name="device"/> is AMP markup: the AMP device with the tenant's AMP on.</summary>
     public async Task<bool> ListAmpAsync(RenderDevice device, CancellationToken ct) =>
         device == RenderDevice.Amp && await ampSetting.OnAsync(tenant.TenantId ?? "", ct);

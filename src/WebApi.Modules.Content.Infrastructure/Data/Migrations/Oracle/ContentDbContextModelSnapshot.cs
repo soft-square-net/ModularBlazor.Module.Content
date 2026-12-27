@@ -8,7 +8,7 @@ using soft.square.net.WebApi.Modules.Content.Infrastructure.Data;
 
 #nullable disable
 
-namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.Oracle
+namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Migrations.Oracle
 {
     [DbContext(typeof(ContentDbContext))]
     partial class ContentDbContextModelSnapshot : ModelSnapshot
@@ -675,6 +675,13 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                         .HasMaxLength(64)
                         .HasColumnType("NVARCHAR2(64)");
 
+                    b.Property<DateTimeOffset?>("PreviewExpiresAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
+
+                    b.Property<string>("PreviewTokenHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)");
+
                     b.Property<string>("PrimaryCategoryId")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -815,6 +822,9 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                         .HasMaxLength(512)
                         .HasColumnType("NVARCHAR2(512)");
 
+                    b.Property<DateTimeOffset?>("UnpublishAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
 
@@ -833,6 +843,8 @@ namespace soft.square.net.WebApi.Modules.Content.Infrastructure.Data.Migrations.
                     b.HasIndex("AssigneeId");
 
                     b.HasIndex("OwnerId");
+
+                    b.HasIndex("PreviewTokenHash");
 
                     b.HasIndex("PublicId")
                         .IsUnique();

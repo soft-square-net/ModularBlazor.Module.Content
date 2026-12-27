@@ -105,6 +105,7 @@ public sealed class ContentClock(
             await using var held = await locks.TryAcquireAsync(tenant, ct);
             if (held is null) return; // another replica runs this tenant's tick
             await PublishDueAsync(tenant, ct);
+            await UnpublishDueAsync(tenant, ct);
             await WarnOfUnpublishableAsync(tenant, ct);
             await HandOverReviewsAsync(tenant, ct);
             await ReleaseExpiredLocksAsync(tenant, ct);
@@ -125,6 +126,19 @@ public sealed class ContentClock(
                     {
                         if (await provider.GetRequiredService<DuePublishing>().PublishAsync(id, ct))
                             log.LogInformation("Content clock, tenant {Tenant}: post {Post} was published as scheduled.", tenant.Id, id);
+                    }, ct);
+            }, ct);
+
+    private Task UnpublishDueAsync(TenantInfo tenant, CancellationToken ct) =>
+        ForBatchesAsync(tenant, DuePublishing.BatchSize,
+            (provider, after) => provider.GetRequiredService<DuePublishing>().UnpublishDueAsync(after, ct),
+            async ids =>
+            {
+                foreach (var id in ids)
+                    await ForPostAsync(tenant, id, "take down", async provider =>
+                    {
+                        if (await provider.GetRequiredService<DuePublishing>().UnpublishAsync(id, ct))
+                            log.LogInformation("Content clock, tenant {Tenant}: post {Post} was taken down at its set time.", tenant.Id, id);
                     }, ct);
             }, ct);
 

@@ -205,6 +205,21 @@
           <button type="button" class="mud-button-root mud-button-text mud-button-surface mud-button-medium" @onclick="CloseUnpublish">@L["Cancel"]</button>
         </form>
       }
+      @if ((Actions.Unpublish || Actions.Unschedule) && (_post.PublishedAt is not null || _post.ScheduledFor is not null))
+      {
+        <form class="ct-inline-form" id="ct-unpublish-at" @onsubmit="SetUnpublishAtAsync" @onsubmit:preventDefault>
+          <div class="mud-input-control ct-inline">
+            <label class="mud-input-label" for="ct-down-at">@L["Take it down at (local time)"]</label>
+            <div class="mud-input-wrapper"><input id="ct-down-at" type="datetime-local" class="mud-input-slot" @bind="_unpublishAt" required /></div>
+          </div>
+          <button type="submit" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" disabled="@Busy">@L["Set"]</button>
+          @if (_post.UnpublishAt is { } down)
+          {
+            <span class="mud-typography mud-typography-body2" data-unpublish-at="@down.ToString("o")">@L["Comes down on {0}", down.LocalDateTime.ToString("g", CultureInfo.CurrentCulture)]</span>
+            <button type="button" class="mud-button-root mud-button-text mud-button-surface mud-button-medium" @onclick="ClearUnpublishAtAsync" disabled="@Busy">@L["Clear"]</button>
+          }
+        </form>
+      }
       @if (Actions.Assign)
       {
         @* Not a <form>: Enter in the name box picks a person, it must not assign. *@
@@ -572,6 +587,43 @@
       else
       {
         <PostPreview PostId="_post.Id" Languages="_post.Translations.Select(t => t.Language)" @bind-Culture="_previewCulture" Disabled="@Busy" />
+      }
+      @if (!IsLegacy)
+      {
+        <div id="ct-preview-link" class="ct-preview-link">
+          <h3 class="mud-typography mud-typography-subtitle1">@L["Share a preview"]</h3>
+          <p class="mud-typography mud-typography-body2 ct-muted">
+            @L["Anyone who holds the link sees the working copy of the post, without signing in, until the link ends. Pictures kept private do not show to them."]
+          </p>
+          <form class="ct-inline-form" @onsubmit="CreatePreviewLinkAsync" @onsubmit:preventDefault>
+            <div class="mud-input-control ct-inline">
+              <label class="mud-input-label" for="ct-preview-hours">@L["The link works for"]</label>
+              <div class="mud-input-wrapper mud-input-wrapper--select mud-input-wrapper--dense">
+                <select id="ct-preview-hours" class="mud-input-slot" @bind="_previewHours">
+                  <option value="24">@L["1 day"]</option>
+                  <option value="72">@L["3 days"]</option>
+                  <option value="168">@L["7 days"]</option>
+                  <option value="336">@L["14 days"]</option>
+                </select>
+              </div>
+            </div>
+            <button type="submit" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" disabled="@Busy">
+              @(_post.PreviewLinkExpiresAt is null ? L["Make a link"] : L["Make a new link"])
+            </button>
+            @if (_post.PreviewLinkExpiresAt is { } end)
+            {
+              <span class="mud-typography mud-typography-body2" data-preview-expires="@end.ToString("o")">@L["The link ends on {0}", end.LocalDateTime.ToString("g", CultureInfo.CurrentCulture)]</span>
+              <button type="button" class="mud-button-root mud-button-text mud-button-surface mud-button-medium" @onclick="RevokePreviewLinkAsync" disabled="@Busy">@L["End the link now"]</button>
+            }
+          </form>
+          @if (_madeLink is { } made)
+          {
+            <div class="mud-input-control ct-wide">
+              <label class="mud-input-label" for="ct-preview-url">@L["The link (shown once: copy it now)"]</label>
+              <div class="mud-input-wrapper"><input id="ct-preview-url" class="mud-input-slot" dir="ltr" readonly value="@made.Url" onfocus="this.select()" /></div>
+            </div>
+          }
+        </div>
       }
     </section>
 
@@ -1144,6 +1196,7 @@
     _primary = post.CategoryId;
     _others = [.. post.Categories.Where(c => c != post.CategoryId)];
     _publishAt ??= post.ScheduledFor?.LocalDateTime ?? DateTime.Now.AddHours(1);
+    _unpublishAt ??= post.UnpublishAt?.LocalDateTime ?? DateTime.Now.AddDays(1);
     ShowBodyTranslation();
     _ = LoadFileNamesAsync(post);
   }
@@ -1388,6 +1441,41 @@
     }), "Unpublished.");
     if (!Actions.Unpublish) CloseUnpublish(); // done; after a refusal the form stays, with why
   }
+
+  private DateTime? _unpublishAt;
+
+  /// <summary>Sets when the clock takes the live version down (PUT /posts/{id}/unpublish-at).</summary>
+  private Task SetUnpublishAtAsync() => StepAsync((c, v) => c.SetPostUnpublishAtAsync(Id, new SetUnpublishAtRequest
+  {
+    Version = v,
+    UnpublishAt = new DateTimeOffset(_unpublishAt ?? DateTime.Now.AddDays(1)),
+  }), "It will come down at that time.");
+
+  private int _previewHours = 72;
+  private PreviewLinkMade? _madeLink;
+
+  /// <summary>Makes the post's shareable preview link (POST /posts/{id}/preview-link); its address is shown once.</summary>
+  private async Task CreatePreviewLinkAsync()
+  {
+    if (_post is null) return;
+    var version = _post.Version;
+    await RunAsync(async () =>
+    {
+      var made = await Content.CreatePostPreviewLinkAsync(Id, new CreatePreviewLinkRequest { Version = version, Hours = _previewHours });
+      _madeLink = made;
+      Show(made.Post);
+      await MudTail.ToastAsync(L["The preview link is made."], "success");
+    });
+  }
+
+  private Task RevokePreviewLinkAsync()
+  {
+    _madeLink = null;
+    return StepAsync((c, v) => c.RevokePostPreviewLinkAsync(Id, new VersionRequest { Version = v }), "The preview link has ended.");
+  }
+
+  private Task ClearUnpublishAtAsync() => StepAsync((c, v) => c.SetPostUnpublishAtAsync(Id, new SetUnpublishAtRequest { Version = v, UnpublishAt = null }),
+    "It stays online until someone takes it down.");
 
   private const string ShareDialog = "Module.Social/share";
 
