@@ -8,6 +8,7 @@ using soft.square.net.WebApi.Modules.Content.UseCases;
 using soft.square.net.WebApi.Modules.Content.UseCases.Clock;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Publish;
+using soft.square.net.WebApi.Modules.Content.UseCases.Posts.PublishDue;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Schedule;
 using soft.square.net.WebApi.Modules.Content.UseCases.Publishing;
 using soft.square.net.WebApi.Modules.Content.Web.Extensions;
@@ -291,6 +292,75 @@ public class PublishGateTests
 
         post.State.ShouldBe(PostState.Published);
         _fixture.Checks.Requests.Count.ShouldBe(asked);
+    }
+
+    private DuePublishing Clock => new(_fixture.Reader, _fixture.Posts, _fixture.PostAccess, _fixture.PostContents, _fixture.Workflow,
+        _fixture.Store, _fixture.Gate);
+
+    /// <summary>A post scheduled with the checks clean, whose time has come.</summary>
+    private async Task<Post> ScheduledAndDueAsync()
+    {
+        var post = Approved();
+        (await ScheduleAsync(post)).IsSuccess.ShouldBeTrue();
+        _fixture.Access.UserId.Returns((string?)null); // the clock acts for no user
+        _fixture.Clock.Advance(TimeSpan.FromMinutes(10));
+        return post;
+    }
+
+    [Fact]
+    public async Task AnImageThatTurnedPrivateAfterSchedulingHoldsThePostAtDueTimeAndSaysWhyOnce()
+    {
+        var post = await ScheduledAndDueAsync();
+        _fixture.Checks.Answers.Add(FakePublishChecks.Blocking("image-private"));
+
+        (await Clock.PublishAsync(post.Id, Ct)).ShouldBeFalse();
+        (await Clock.PublishAsync(post.Id, Ct)).ShouldBeFalse(); // the next tick asks again, and says nothing more
+
+        post.State.ShouldBe(PostState.Scheduled);
+        post.History.Count(e => e.Action == Post.HeldByChecksAction).ShouldBe(1);
+        post.History.Last(e => e.Action == Post.HeldByChecksAction).Detail.ShouldContain("seo:image-private");
+    }
+
+    [Fact]
+    public async Task AHeldPostGoesOutOnTheNextTickOnceTheFindingIsFixed()
+    {
+        var post = await ScheduledAndDueAsync();
+        _fixture.Checks.Answers.Add(FakePublishChecks.Blocking());
+        (await Clock.PublishAsync(post.Id, Ct)).ShouldBeFalse();
+
+        _fixture.Checks.Answers.Clear();
+
+        (await Clock.PublishAsync(post.Id, Ct)).ShouldBeTrue();
+        post.State.ShouldBe(PostState.Published);
+    }
+
+    [Fact]
+    public async Task ACheckThatCannotAnswerForTheClockDoesNotHoldAScheduledPost()
+    {
+        var post = await ScheduledAndDueAsync();
+        _fixture.Checks.Answers.Add(FakePublishChecks.Silent()); // no user to ask as: it was checked when it was scheduled
+
+        (await Clock.PublishAsync(post.Id, Ct)).ShouldBeTrue();
+
+        post.State.ShouldBe(PostState.Published);
+        post.History.ShouldNotContain(e => e.Action == Post.HeldByChecksAction);
+    }
+
+    [Fact]
+    public async Task TheDueRunOfPublishDueHoldsAPostThePublishChecksBlockToo()
+    {
+        var post = await ScheduledAndDueAsync();
+        _fixture.Checks.Answers.Add(FakePublishChecks.Blocking());
+        _fixture.Posts.ListAsync(Arg.Any<Ardalis.Specification.ISpecification<Post>>(), Arg.Any<CancellationToken>())
+            .Returns(call => call.Arg<Ardalis.Specification.ISpecification<Post>>().Evaluate([post]).ToList());
+        _fixture.Access.ScopesAsync(ContentPermissions.Publish, Arg.Any<CancellationToken>()).Returns([AccessScope.Tenant]);
+
+        var due = await new PublishDuePostsHandler(_fixture.Posts, _fixture.PostAccess, _fixture.PostContents, _fixture.Kinds, _fixture.Workflow,
+            _fixture.Gate).Handle(new PublishDuePostsCommand(), Ct);
+
+        due.Value.ShouldBeEmpty();
+        post.State.ShouldBe(PostState.Scheduled);
+        post.History.ShouldContain(e => e.Action == Post.HeldByChecksAction);
     }
 
     [Fact]

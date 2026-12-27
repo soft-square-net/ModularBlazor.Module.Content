@@ -15,6 +15,11 @@ When a field gets a new version with a migration spec in DynamicFields, the tena
 dry run first and a revision per change: see [docs/field-migrations.md](docs/field-migrations.md).
 Each post kind is a **content type** with a list page, names and presses: see [docs/content-types.md](docs/content-types.md).
 
+**Translation status.** The post page's Translations card says where each language stands: *Live* (the post is published and the language passed
+its checks), *Waiting for the publish checks* (held), or *Saved, not published* (the post is not online yet), with a one-line count above the list.
+It is read from what the post already reports; nothing new is stored. Whether the source text changed after a translation is not shown:
+only DynamicFields can compare the source hashes.
+
 ## Layout
 
 The server part follows [Ardalis Clean Architecture](https://github.com/ardalis/CleanArchitecture), adapted to a
@@ -565,6 +570,13 @@ and ask nothing. The request is `{ postId, version, cultures: [] }` (every langu
   `published` / `scheduled`, its detail the reason, the blocking findings (`module/check:rule`) and the checks that did not
   answer (500 characters at most; the whole answer is in the log). Without anything stopping it, it is an ordinary
   publish and no override is recorded.
+- **At due time** the clock (and `publish-due`) asks the checks again before it publishes a scheduled post. A finding that
+  **blocks** holds the post: it stays scheduled, the history gets `publication held by checks` (once per finding) and the
+  next tick asks again, so fixing the problem lets it go out. A check that cannot answer for the clock (it has no user to ask
+  as) does not hold it: it was checked when it was scheduled, and the log says so.
+- A desk edit of a post a workflow run owns is refused (409) like every other manual step; once the run is over the desk may
+  edit it. The posts list says which posts are `live` (a published version is online), since a post waiting for desk
+  reapproval may be either still on the site or taken down.
 - The post page lists what stopped it and, for holders of the override (`actions.publishOverride`), "Publish anyway" or
   "Schedule anyway" with a reason box.
 - **Translations of a live post.** A translation saved on a published post whose live version is the current one would

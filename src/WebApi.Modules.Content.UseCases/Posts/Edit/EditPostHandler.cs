@@ -1,4 +1,6 @@
+using soft.square.net.WebApi.Modules.Content.Core.PostAggregate;
 using soft.square.net.WebApi.Modules.Content.UseCases.Contents;
+using soft.square.net.WebApi.Modules.Content.UseCases.Workflow;
 using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Kinds;
 using soft.square.net.WebApi.Modules.Content.UseCases.RichText;
 
@@ -9,7 +11,7 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.Edit;
 /// The document is split into the post's root values and its shared contents (<see cref="PostDocumentSplit"/>).
 /// </summary>
 public sealed class EditPostHandler(PostChanges changes, PostAccess access, PostEditors editors, PostDocumentSplit split,
-    PostContents postContents, RichTextRights richText, RichTextGuard guard)
+    PostContents postContents, RichTextRights richText, RichTextGuard guard, WorkflowSwitch? workflow = null)
     : ICommandHandler<EditPostCommand, Result<PostDetail>>
 {
     public async ValueTask<Result<PostDetail>> Handle(EditPostCommand edit, CancellationToken ct) =>
@@ -17,6 +19,13 @@ public sealed class EditPostHandler(PostChanges changes, PostAccess access, Post
         {
             var role = await editors.RoleAsync(post, ct);
             if (!role.IsSuccess) return role.Status == ResultStatus.Forbidden ? Result.Forbidden([.. role.Errors]) : Result.Conflict([.. role.Errors]);
+            // The desk's edit of an approved, scheduled or live post moves it (a scheduled one loses its schedule, a live one
+            // waits for reapproval): while a run owns the post, only the run does that.
+            if (role.Value == PostEditor.Desk && workflow is not null)
+            {
+                var manual = await workflow.RequireManualAsync(post, "edit as the desk", ct);
+                if (!manual.IsSuccess) return manual;
+            }
             var document = edit.Document;
             if (document is not null)
             {

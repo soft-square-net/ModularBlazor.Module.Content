@@ -2290,7 +2290,7 @@
         "tags": [
           "Content"
         ],
-        "summary": "Posts by post kind: article, news, video, reportage, and more. ?view=Mine | Queue | Review | Desk | Corrections.",
+        "summary": "Posts by post kind: article, news, video, reportage, and more. ?view=Mine | Queue | Review | Desk | Corrections | Stuck.",
         "operationId": "Content_ListPosts",
         "parameters": [
           {
@@ -7337,6 +7337,9 @@
                 "$ref": "#/components/schemas/PostCorrectionDto"
               }
             ]
+          },
+          "live": {
+            "type": "boolean"
           }
         }
       },
@@ -7399,6 +7402,7 @@
           "Review",
           "Desk",
           "Corrections",
+          "Stuck",
           null
         ]
       },
