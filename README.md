@@ -23,6 +23,10 @@ its checks), *Waiting for the publish checks* (held), or *Saved, not published* 
 It is read from what the post already reports; nothing new is stored. Whether the source text changed after a translation is not shown:
 only DynamicFields can compare the source hashes.
 
+**Missing languages.** Set `Content:TranslateInto` to the languages a tenant wants its posts translated into (`alfajr=en|fr, *=en`: `*` is every
+tenant not named; empty asks for nothing). The post page's Translations card then lists the ones the post is not written in and has no translation
+of, each with a Translate button that opens the translate dialog for that language. It is a list on the page, not a task: nothing is assigned.
+
 ## Layout
 
 The server part follows [Ardalis Clean Architecture](https://github.com/ardalis/CleanArchitecture), adapted to a

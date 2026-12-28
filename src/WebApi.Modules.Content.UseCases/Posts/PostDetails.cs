@@ -44,8 +44,18 @@ public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<Co
             UnpublishAt = post.UnpublishAt,
             PreviewLinkExpiresAt = post.HasPreviewLink(access.Now) ? post.PreviewExpiresAt : null,
             PlannedPaths = post.PlannedPaths(prefix, pattern, access.Now),
-            Language = SitePaths.Working(post, detail.Document, options.Value.LanguageOf(tenant?.TenantId))
+            Language = SitePaths.Working(post, detail.Document, options.Value.LanguageOf(tenant?.TenantId)),
+            MissingLanguages = Missing(options.Value.TranslateIntoOf(tenant?.TenantId),
+                SitePaths.Working(post, detail.Document, options.Value.LanguageOf(tenant?.TenantId)), post.Translations.Select(t => t.Language))
         };
+    }
+
+    /// <summary>The wanted languages the post is neither written in nor translated into (compared by their first tag, as the site does).</summary>
+    public static IReadOnlyList<string> Missing(IReadOnlyList<string> wanted, string written, IEnumerable<string> translated)
+    {
+        static string Base(string tag) => tag.Split('-')[0].ToLowerInvariant();
+        var have = new HashSet<string>(translated.Select(Base)) { Base(written) };
+        return [.. wanted.Where(w => !have.Contains(Base(w)))];
     }
 
     /// <summary>

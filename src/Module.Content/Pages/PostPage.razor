@@ -488,6 +488,22 @@
       <p class="mud-typography mud-typography-body2 ct-muted">
         @L["The content's text in other languages. Readers get the translation of their language, else the content as written. A published post shows a new translation at once."]
       </p>
+      @if (_post.MissingLanguages is { Count: > 0 } missing)
+      {
+        <div class="ct-missing" data-missing-languages>
+          <span class="mud-typography mud-typography-body2">@L["Not translated yet:"]</span>
+          @foreach (var language in missing)
+          {
+            var tag = language;
+            <span class="ct-chip ct-held" data-missing-language="@tag">@LanguageName(tag)</span>
+            @if (Actions.Translate && CanTranslate)
+            {
+              <button type="button" class="mud-button-root mud-button-text mud-button-primary mud-button-small" disabled="@Busy"
+                      @onclick="() => EditTranslationAsync(tag)">@L["Translate"]</button>
+            }
+          }
+        </div>
+      }
       @if (_post.Translations.Count == 0)
       {
         <p class="mud-typography mud-typography-body2 ct-muted">@L["No translations yet."]</p>

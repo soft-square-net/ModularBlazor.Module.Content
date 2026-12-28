@@ -11695,6 +11695,9 @@ namespace soft.square.net.WebApi.Modules.Content.Client
         [System.Text.Json.Serialization.JsonPropertyName("heldTranslations")]
         public System.Collections.Generic.IReadOnlyList<string>? HeldTranslations { get; set; } = default!;
 
+        [System.Text.Json.Serialization.JsonPropertyName("missingLanguages")]
+        public System.Collections.Generic.IReadOnlyList<string>? MissingLanguages { get; set; } = default!;
+
         [System.Text.Json.Serialization.JsonPropertyName("richText")]
         public string? RichText { get; set; } = default!;
 
@@ -12836,6 +12839,9 @@ namespace soft.square.net.WebApi.Modules.Content.Client
         [System.Text.Json.Serialization.JsonPropertyName("categoryTermId")]
         public int? CategoryTermId { get; set; } = default!;
 
+        [System.Text.Json.Serialization.JsonPropertyName("correctedAt")]
+        public System.DateTimeOffset? CorrectedAt { get; set; } = default!;
+
         [System.Text.Json.Serialization.JsonPropertyName("addresses")]
         public System.Collections.Generic.IReadOnlyList<PublishedAddress>? Addresses { get; set; } = default!;
 
@@ -12931,6 +12937,9 @@ namespace soft.square.net.WebApi.Modules.Content.Client
 
         [System.Text.Json.Serialization.JsonPropertyName("language")]
         public string? Language { get; set; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("goneReason")]
+        public string? GoneReason { get; set; } = default!;
 
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 
