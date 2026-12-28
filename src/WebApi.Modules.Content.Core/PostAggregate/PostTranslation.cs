@@ -17,13 +17,15 @@ public sealed record TranslatedText(JsonElement Value, string SourceHash);
 /// body, is the root's <see cref="PostTranslationRules.BodyKey"/> when the root has no <c>body</c> text of its own.
 /// Everything else (shape, ids, numbers, choices,
 /// style) is always the document's own. DynamicFields owns the format and its schema rules; Contents keeps one per
-/// language next to the document and serves readers the merge.
+/// language next to the document and serves readers the merge. <c>ReleaseAt</c> is an embargo: a translation saved on a
+/// live post is held until then (the clock releases it, its publish checks permitting).
 /// </summary>
 public sealed record PostTranslation(
     string Language,
     IReadOnlyDictionary<string, IReadOnlyDictionary<string, TranslatedText>> Nodes,
     DateTimeOffset UpdatedAt,
-    string UpdatedBy);
+    string UpdatedBy,
+    DateTimeOffset? ReleaseAt = null);
 
 /// <summary>
 /// The structural rules of translation overlays: what Contents can check without the field definitions (which only

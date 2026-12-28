@@ -106,6 +106,7 @@ public sealed class ContentClock(
             if (held is null) return; // another replica runs this tenant's tick
             await PublishDueAsync(tenant, ct);
             await UnpublishDueAsync(tenant, ct);
+            await ReleaseTranslationsDueAsync(tenant, ct);
             await WarnOfUnpublishableAsync(tenant, ct);
             await HandOverReviewsAsync(tenant, ct);
             await ReleaseExpiredLocksAsync(tenant, ct);
@@ -139,6 +140,21 @@ public sealed class ContentClock(
                     {
                         if (await provider.GetRequiredService<DuePublishing>().UnpublishAsync(id, ct))
                             log.LogInformation("Content clock, tenant {Tenant}: post {Post} was taken down at its set time.", tenant.Id, id);
+                    }, ct);
+            }, ct);
+
+    private Task ReleaseTranslationsDueAsync(TenantInfo tenant, CancellationToken ct) =>
+        ForBatchesAsync(tenant, DuePublishing.BatchSize,
+            (provider, after) => provider.GetRequiredService<DuePublishing>().TranslationReleaseIdsAsync(after, ct),
+            async ids =>
+            {
+                foreach (var id in ids)
+                    await ForPostAsync(tenant, id, "release the translations of", async provider =>
+                    {
+                        var released = await provider.GetRequiredService<DuePublishing>().ReleaseTranslationsAsync(id, ct);
+                        if (released.Count > 0)
+                            log.LogInformation("Content clock, tenant {Tenant}: post {Post} released its held translation(s) {Languages} at the set time.",
+                                tenant.Id, id, string.Join(", ", released));
                     }, ct);
             }, ct);
 

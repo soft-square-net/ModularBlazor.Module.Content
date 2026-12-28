@@ -14,11 +14,13 @@ namespace soft.square.net.WebApi.Modules.Content.UseCases.Posts.Translate;
 /// saved <b>held</b> and the publish checks are asked about that language at the version saved
 /// (<see cref="ReleasePostTranslationHandler"/>): it goes live when they pass; when they stop it, only that language
 /// waits (<c>heldTranslations</c>) and readers keep what they had in it. <c>POST .../translations/{language}/publish</c>
-/// asks again, says what stops it, and takes an override.
+/// asks again, says what stops it, and takes an override. With <c>HoldUntil</c> (an embargo) it is held on purpose until
+/// that time: the clock releases it then, its checks permitting; whoever may translate can release it earlier.
 /// </para>
 /// </summary>
 public sealed record TranslatePostCommand(int Id, int Version, string Language,
-    IReadOnlyDictionary<string, IReadOnlyDictionary<string, TranslatedText>> Nodes) : ICommand<Result<PostDetail>>;
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, TranslatedText>> Nodes, DateTimeOffset? HoldUntil = null)
+    : ICommand<Result<PostDetail>>;
 
 /// <summary>Remove a Post's translation into one language; the same people as <see cref="TranslatePostCommand"/>.</summary>
 public sealed record RemovePostTranslationCommand(int Id, int Version, string Language) : ICommand<Result<PostDetail>>;
@@ -36,12 +38,13 @@ public sealed class TranslatePostHandler(PostChanges changes, PostTranslators tr
             if (!allowed.IsSuccess) return allowed;
             var nodes = await guard.TranslationAsync(post, command.Language ?? "", command.Nodes, await richText.ForPostAsync(post, ct), ct);
             if (!nodes.IsSuccess) return nodes.AsResult();
-            held = post.TranslationsGoLive && gate.Active;
-            post.Translate(translators.Me, command.Language ?? "", nodes.Value, translators.Now, hold: held);
+            held = post.TranslationsGoLive && (gate.Active || command.HoldUntil is not null);
+            post.Translate(translators.Me, command.Language ?? "", nodes.Value, translators.Now, hold: held, releaseAt: command.HoldUntil);
             return Result.Success();
         }, ct);
         if (!saved.IsSuccess || !held || !saved.Value.HeldTranslations.Contains(command.Language!.Trim(), StringComparer.OrdinalIgnoreCase))
             return saved;
+        if (command.HoldUntil is not null) return saved; // an embargo: the clock releases it at that time
         // Saved and held: it goes live if its checks pass now. Whatever stops it, the translation stays saved and held.
         var live = await release.Handle(new ReleasePostTranslationCommand(command.Id, saved.Value.Version, command.Language!), ct);
         return live.IsSuccess ? live : saved;
