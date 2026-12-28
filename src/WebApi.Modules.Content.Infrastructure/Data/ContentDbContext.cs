@@ -6,6 +6,7 @@ using soft.square.net.WebApi.Contracts.Tenancy;
 using soft.square.net.WebApi.Data;
 using soft.square.net.WebApi.Modules.Content.Core.AuthorAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.CategoryAggregate;
+using soft.square.net.WebApi.Modules.Content.Core.CommentAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.ContentAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.FeedAggregate;
 using soft.square.net.WebApi.Modules.Content.Core.MigrationAggregate;
@@ -96,6 +97,7 @@ public sealed class ContentDbContext : TenantDbContext
     public DbSet<SectionProcessingTime> SectionProcessingTimes => Set<SectionProcessingTime>();
     public DbSet<AssetWithdrawal> AssetWithdrawals => Set<AssetWithdrawal>();
     public DbSet<FieldMigrationRun> FieldMigrationRuns => Set<FieldMigrationRun>();
+    public DbSet<PostComment> PostComments => Set<PostComment>();
 
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {

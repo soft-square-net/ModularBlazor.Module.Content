@@ -1,0 +1,208 @@
+@inherits ContentPageBase
+@using System.Text.Json
+
+@*
+  Comments on a post's blocks (GET/POST /posts/{id}/comments, POST /posts/{id}/comments/{commentId}/resolve): a thread starts on
+  one block (the post's own values, or a block of its document), others reply, anyone who sees the post may resolve or reopen
+  it. Resolved threads fold away. Comments are for the people who work on the post: readers never get them, and commenting does
+  not change the post or its version.
+*@
+
+<section class="mud-paper mud-elevation-1 ct-card ct-comments" aria-labelledby="ct-comments-title">
+  <h2 id="ct-comments-title" class="mud-typography mud-typography-h6">
+    @L["Comments on blocks"]
+    @if (_comments is not null && OpenThreads > 0)
+    {
+      <span class="ct-chip ct-held" data-open-comments>@L["{0} open", OpenThreads]</span>
+    }
+  </h2>
+  <p class="mud-typography mud-typography-body2 ct-muted">@L["For the people who work on this post. Readers never see them, and a comment does not change the post."]</p>
+
+  @if (_comments is null)
+  {
+    <p class="mud-typography mud-typography-body2 ct-muted">@L["Loading..."]</p>
+  }
+  else
+  {
+    @foreach (var start in Open)
+    {
+      @Thread(start)
+    }
+    @if (_comments.Count == 0)
+    {
+      <p class="mud-typography mud-typography-body2 ct-muted">@L["No comments yet."]</p>
+    }
+    @if (Resolved.Count > 0)
+    {
+      <details class="ct-comments-resolved">
+        <summary>@L["Resolved ({0})", Resolved.Count]</summary>
+        @foreach (var start in Resolved)
+        {
+          @Thread(start)
+        }
+      </details>
+    }
+
+    <form class="ct-form ct-comment-new" @onsubmit="StartAsync" @onsubmit:preventDefault>
+      <div class="mud-input-control ct-wide">
+        <label class="mud-input-label" for="ct-comment-block">@L["Block"]</label>
+        <div class="mud-input-wrapper mud-input-wrapper--select">
+          <select id="ct-comment-block" class="mud-input-slot" @bind="_block">
+            @foreach (var (id, label) in Blocks)
+            {
+              <option value="@id">@label</option>
+            }
+          </select>
+        </div>
+      </div>
+      <div class="mud-input-control ct-wide">
+        <label class="mud-input-label" for="ct-comment-text">@L["Comment"]</label>
+        <div class="mud-input-wrapper">
+          <textarea id="ct-comment-text" class="mud-input-slot" rows="3" maxlength="2000" @bind="_text" @bind:event="oninput"></textarea>
+        </div>
+      </div>
+      <div class="ct-row-actions">
+        <button type="submit" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" disabled="@(Busy || string.IsNullOrWhiteSpace(_text))">@L["Add comment"]</button>
+      </div>
+    </form>
+  }
+</section>
+
+@code {
+  /// <summary>The post's document: its blocks are what a comment can be on.</summary>
+  [Parameter, EditorRequired] public PostDocument Document { get; set; } = default!;
+  [Parameter, EditorRequired] public int PostId { get; set; }
+
+  private const string Root = "$root";
+
+  private List<PostCommentDto>? _comments;
+  private bool _asked;
+  private string _block = Root;
+  private string _text = "";
+  private readonly Dictionary<Guid, string> _replies = [];
+
+  private List<PostCommentDto> Starts => _comments?.Where(c => c.ParentId is null).ToList() ?? [];
+  private List<PostCommentDto> Open => Starts.Where(c => c.ResolvedAt is null).ToList();
+  private List<PostCommentDto> Resolved => Starts.Where(c => c.ResolvedAt is not null).ToList();
+  private int OpenThreads => Open.Count;
+
+  /// <summary>The post's own values first, then each block of its document, with a short name made from what it holds.</summary>
+  private IEnumerable<(string Id, string Label)> Blocks
+  {
+    get
+    {
+      yield return (Root, L["The post's own values"]);
+      foreach (var node in Flatten(Document.Children)) yield return (node.NodeId, Label(node));
+    }
+  }
+
+  private static IEnumerable<PostNode> Flatten(IEnumerable<PostNode>? nodes)
+  {
+    foreach (var node in nodes ?? [])
+    {
+      yield return node;
+      foreach (var child in Flatten(node.Children)) yield return child;
+    }
+  }
+
+  private static string Label(PostNode node)
+  {
+    var text = node.Content.ValueKind == JsonValueKind.Object
+        ? node.Content.EnumerateObject().Where(p => p.Value.ValueKind == JsonValueKind.String).Select(p => p.Value.GetString()).FirstOrDefault(s => !string.IsNullOrWhiteSpace(s))
+        : null;
+    var kind = string.IsNullOrWhiteSpace(node.SchemaId) ? node.NodeId : node.SchemaId;
+    return text is null ? kind : $"{kind}: {(text.Length > 40 ? text[..40] + "…" : text)}";
+  }
+
+  private string BlockName(string nodeId) => Blocks.FirstOrDefault(b => b.Id == nodeId).Label ?? nodeId;
+
+  protected override async Task OnParametersSetAsync()
+  {
+    if (_asked) return;
+    _asked = true;
+    await LoadAsync();
+  }
+
+  private async Task LoadAsync() =>
+    await RunAsync(async () =>
+    {
+      _comments = [.. await Content.ListPostCommentsAsync(PostId)];
+      await LoadNamesAsync(_comments.Select(c => c.Author).Concat(_comments.Select(c => c.ResolvedBy)));
+    }, toast: false);
+
+  private async Task StartAsync()
+  {
+    var text = _text;
+    await RunAsync(async () =>
+    {
+      var made = await Content.AddPostCommentAsync(PostId, new AddPostCommentRequest { NodeId = _block, Text = text });
+      _comments = [.. _comments ?? [], made];
+      await LoadNamesAsync([made.Author]);
+      _text = "";
+    });
+  }
+
+  private async Task ReplyAsync(PostCommentDto start)
+  {
+    var text = _replies.GetValueOrDefault(start.Id) ?? "";
+    await RunAsync(async () =>
+    {
+      var made = await Content.AddPostCommentAsync(PostId, new AddPostCommentRequest { NodeId = start.NodeId, Text = text, ParentId = start.Id });
+      _comments = [.. _comments ?? [], made];
+      await LoadNamesAsync([made.Author]);
+      _replies.Remove(start.Id);
+    });
+  }
+
+  private async Task ResolveAsync(PostCommentDto start, bool resolved) =>
+    await RunAsync(async () =>
+    {
+      var changed = await Content.ResolvePostCommentAsync(PostId, start.Id, new ResolvePostCommentRequest { Resolved = resolved });
+      _comments = [.. _comments!.Select(c => c.Id == changed.Id ? changed : c)];
+      await LoadNamesAsync([changed.ResolvedBy]);
+    });
+
+  private void SetReply(Guid id, string? text) => _replies[id] = text ?? "";
+
+  private static string When(DateTimeOffset at) => at.ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+
+  private RenderFragment Thread(PostCommentDto start) => __builder =>
+  {
+    var replies = _comments!.Where(c => c.ParentId == start.Id).ToList();
+    var done = start.ResolvedAt is not null;
+    <article class="ct-comment-thread" data-comment-thread="@start.Id" data-resolved="@(done ? "true" : "false")">
+      <div class="ct-muted"><strong>@BlockName(start.NodeId)</strong></div>
+      @foreach (var c in new[] { start }.Concat(replies))
+      {
+        <div class="ct-comment" data-comment>
+          <span class="ct-comment-who">@Person(c.Author)</span>
+          <span class="ct-muted">@When(c.CreatedAt)</span>
+          <p class="mud-typography mud-typography-body2 ct-comment-text">@c.Text</p>
+        </div>
+      }
+      @if (done)
+      {
+        <p class="mud-typography mud-typography-body2 ct-muted">@L["Resolved by {0}", Person(start.ResolvedBy)]</p>
+      }
+      else
+      {
+        <div class="mud-input-control ct-wide">
+          <label class="mud-input-label" for="ct-reply-@start.Id">@L["Reply"]</label>
+          <div class="mud-input-wrapper">
+            <input id="ct-reply-@start.Id" class="mud-input-slot" maxlength="2000" value="@(_replies.GetValueOrDefault(start.Id) ?? "")"
+                   @oninput="e => SetReply(start.Id, e.Value?.ToString())" />
+          </div>
+        </div>
+      }
+      <div class="ct-row-actions">
+        @if (!done)
+        {
+          <button type="button" class="mud-button-root mud-button-text mud-button-primary mud-button-small" disabled="@(Busy || string.IsNullOrWhiteSpace(_replies.GetValueOrDefault(start.Id)))"
+                  @onclick="() => ReplyAsync(start)">@L["Reply"]</button>
+        }
+        <button type="button" class="mud-button-root mud-button-text mud-button-small" disabled="@Busy"
+                @onclick="() => ResolveAsync(start, !done)">@(done ? L["Reopen"] : L["Resolve"])</button>
+      </div>
+    </article>
+  };
+}
