@@ -1,5 +1,6 @@
 using soft.square.net.WebApi.SharedKernel;
 using soft.square.net.WebApi.Modules.Content.Core.AuthorAggregate;
+using soft.square.net.WebApi.Modules.Content.Core.CategoryAggregate;
 using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -54,8 +55,8 @@ public sealed class GatewayPublishedFields(RenderGateway gateway) : IPublishedFi
 /// <c>GET /api/storage/items/{id}/image</c>; an anonymous reader: the public <c>GET /api/storage/images/{tenant}/{id}</c>),
 /// the names of Keywords concepts and Taxonomies terms in the page's language (their <c>lookup</c> routes) with the
 /// tenant's pages for them (<see cref="RenderOptions.KeywordUrlTemplate"/>, <see cref="RenderOptions.TermUrlTemplate"/>;
-/// a term has one name, in its scheme's language, so on a page in another language a term linked to a concept takes the
-/// concept's name in that language, when it has one),
+/// a term has one name, in its scheme's language, so on a page in another language it takes the name of the tenant's
+/// category of that term, else of the concept it is linked to, when that has one in the language),
 /// members' public names (the platform's <see cref="IUserNames"/>, for signed-in callers only), files that are not
 /// images, author pages for bylines (<see cref="RenderOptions.AuthorUrlTemplate"/>) and the public origin Storage's paths
 /// are under. Whatever fails is left out.
@@ -248,7 +249,8 @@ public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider
 
     /// <summary>
     /// The terms as the page names them: by their own name, or, on a page in another language than their scheme's, by the
-    /// name of the concept they stand for, when Keywords has one in the page's language (one request for them all).
+    /// name of the tenant's category of the term (as the section's own list page is), else by the name of the concept they
+    /// stand for, when Keywords has one in the page's language (one request for them all).
     /// </summary>
     private async Task<List<(string Id, RenderConcept Concept)>> TermsAsync(HttpClient http, IReadOnlySet<string> ids, string culture,
         CancellationToken ct)
@@ -257,7 +259,9 @@ public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider
             .OfType<int>().Distinct().ToList();
         var terms = await LookupAsync<TermWire>(http, "Taxonomies", "api/taxonomies/terms/lookup", numbers, "", ct);
         // Without the scheme's language (an older Taxonomies) the term's own name stays.
-        var foreign = terms.Where(t => t.ConceptId is not null && t.Language is { Length: > 0 } language && !SameLanguage(language, culture))
+        var others = terms.Where(t => t.Language is { Length: > 0 } language && !SameLanguage(language, culture)).ToList();
+        var sections = others.Count == 0 ? [] : await SectionNamesAsync(culture, ct);
+        var foreign = others.Where(t => t.ConceptId is not null && !sections.ContainsKey(t.Id))
             .Select(t => t.ConceptId!.Value).Distinct().ToList();
         var translated = foreign.Count == 0 ? []
             : (await LookupAsync<ConceptWire>(http, "Keywords", "api/keywords/concepts/lookup", foreign,
@@ -266,10 +270,26 @@ public sealed class GatewayRenderLookups(RenderGateway gateway, IServiceProvider
                 .ToDictionary(c => c.Id, c => c.Name);
 
         var o = options.Value.Render;
+        string NameOf(TermWire t) => !others.Contains(t) ? t.Name
+            : sections.TryGetValue(t.Id, out var section) ? section
+            : t.ConceptId is { } concept && translated.TryGetValue(concept, out var name) ? name : t.Name;
         return [.. terms
-            .Select(t => (Id(t.Id), new RenderConcept(t.ConceptId is { } concept && translated.TryGetValue(concept, out var name) ? name : t.Name,
-                Url: Page(o.TermUrlTemplate, t.Id, t.Slug, t.SchemeKey, culture))))
+            .Select(t => (Id(t.Id), new RenderConcept(NameOf(t), Url: Page(o.TermUrlTemplate, t.Id, t.Slug, t.SchemeKey, culture))))
             .Where(found => found is ({ Length: > 0 }, { Name.Length: > 0 }))];
+    }
+
+    /// <summary>
+    /// The names of the tenant's categories in the page's language, by their term. Categories are named in English and
+    /// Arabic; one that nobody named in Arabic (its Arabic name is then the English one) has no name for an Arabic page.
+    /// </summary>
+    private async Task<Dictionary<int, string>> SectionNamesAsync(string culture, CancellationToken ct)
+    {
+        var arabic = SameLanguage(culture, "ar");
+        if ((!arabic && !SameLanguage(culture, "en"))
+            || services.GetService(typeof(IReadRepository<Category>)) is not IReadRepository<Category> categories) return [];
+        return (await categories.ListAsync(ct)).Where(c => c.TermId is not null && (!arabic || c.NameAr != c.NameEn))
+            .GroupBy(c => c.TermId!.Value)
+            .ToDictionary(g => g.Key, g => g.OrderBy(c => c.Id, StringComparer.Ordinal).First().NameIn(culture));
     }
 
     /// <summary>Whether two language tags name one language ("ar" and "ar-EG" do).</summary>
