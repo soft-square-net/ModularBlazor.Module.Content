@@ -47,6 +47,25 @@ public sealed class TranslationStatusTests : ContentPageHost
     }
 
     [Fact]
+    public void A_translation_made_from_text_that_changed_says_so()
+    {
+        ServePost(Post(p =>
+        {
+            p.State = PostState.Published;
+            p.Translations = [new PostTranslation { Language = "en" }, new PostTranslation { Language = "fr" }];
+            p.StaleTranslations = ["fr"];
+        }));
+
+        var page = Open();
+
+        var items = page.FindAll(".ct-translations li");
+        items.Count.ShouldBe(2);
+        items[0].QuerySelector("[data-translation-status=stale]").ShouldBeNull();
+        items[1].QuerySelector("[data-translation-status=stale]")!.TextContent.ShouldBe("Source changed");
+        page.Find("[data-translation-summary]").TextContent.ShouldBe("2 live · 1 to check: the text changed after they were made");
+    }
+
+    [Fact]
     public void Languages_the_tenant_wants_and_the_post_lacks_are_listed_with_a_translate_button()
     {
         ServePost(Post(p =>

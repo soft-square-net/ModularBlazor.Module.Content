@@ -7032,6 +7032,12 @@
               "type": "string"
             }
           },
+          "staleTranslations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "missingLanguages": {
             "type": "array",
             "items": {

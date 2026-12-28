@@ -98,6 +98,28 @@ public static partial class PostTranslationRules
     }
 
     /// <summary>
+    /// The languages with a translated value whose source text has changed since: its saved source hash is not the hash of
+    /// the text now (the hash DynamicFields computes for a value: a text as <c>s:</c> and the text, a list as <c>j:</c> and
+    /// its JSON). Readers still get such a translation; this only tells the editors that it needs a look. A value whose
+    /// source is gone is not stale, it is pruned when the document changes.
+    /// </summary>
+    public static IReadOnlyList<string> StaleLanguages(PostDocument document, string? plainBody, IEnumerable<PostTranslation> translations)
+    {
+        var contents = Contents(document, plainBody);
+        return [.. translations
+            .Where(t => t.Nodes.Any(node => contents.TryGetValue(node.Key, out var content)
+                && node.Value.Any(v => v.Value is not null && TextSource(content, v.Key, out var source) && v.Value.SourceHash != SourceHash(source))))
+            .Select(t => t.Language)];
+    }
+
+    /// <summary>The hash DynamicFields keeps with a translated value (16 hex digits of SHA-256 of its canonical form).</summary>
+    public static string SourceHash(JsonElement value)
+    {
+        var canonical = value.ValueKind == JsonValueKind.String ? "s:" + value.GetString() : "j:" + JsonSerializer.Serialize(value);
+        return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(canonical)))[..16];
+    }
+
+    /// <summary>
     /// The languages to read in, best first: the culture, then its parents (ar-EG, then ar), each when a translation
     /// has it (ignoring case). The document's own language needs no entry: it is what is left.
     /// </summary>
