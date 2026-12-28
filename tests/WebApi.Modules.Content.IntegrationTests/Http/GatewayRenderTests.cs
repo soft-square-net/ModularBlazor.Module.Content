@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using soft.square.net.WebApi.Contracts.Security;
 using soft.square.net.WebApi.Contracts.Tenancy;
 using soft.square.net.WebApi.Modules.Content.Core.AuthorAggregate;
+using soft.square.net.WebApi.Modules.Content.Core.CategoryAggregate;
 using soft.square.net.WebApi.SharedKernel;
 using soft.square.net.WebApi.Modules.Content.Infrastructure.Http;
 using soft.square.net.WebApi.Modules.Content.UseCases;
@@ -23,6 +24,7 @@ public sealed class GatewayRenderTests
     private readonly ContentOptions _options = new() { ApiBaseUrl = "http://gateway:5080" };
     private readonly IUserNames _names = Substitute.For<IUserNames>();
     private readonly List<AuthorProfile> _authors = [];
+    private readonly List<Category> _categories = [];
     private CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public GatewayRenderTests()
@@ -55,6 +57,9 @@ public sealed class GatewayRenderTests
         var authors = Substitute.For<IReadRepository<AuthorProfile>>();
         authors.ListAsync(Arg.Any<CancellationToken>()).Returns(_authors);
         services.GetService(typeof(IReadRepository<AuthorProfile>)).Returns(authors);
+        var categories = Substitute.For<IReadRepository<Category>>();
+        categories.ListAsync(Arg.Any<CancellationToken>()).Returns(_categories);
+        services.GetService(typeof(IReadRepository<Category>)).Returns(categories);
         return new GatewayRenderLookups(gateway, services, Options.Create(_options), NullLogger<GatewayRenderLookups>.Instance);
     }
 
@@ -101,6 +106,29 @@ public sealed class GatewayRenderTests
 
         sources.Concept("5")!.Name.ShouldBe("Cairo");
         sources.Term("5")!.Name.ShouldBe("Politics");
+    }
+
+    [Fact]
+    public async Task APageInAnotherLanguageNamesASectionAsItsCategoryIsNamedInThatLanguage()
+    {
+        _gateway.Terms = """
+            [{ "id": 11, "schemeKey": "sections", "name": "Sport", "slug": "sport", "conceptId": 21, "language": "en" },
+             { "id": 12, "schemeKey": "sections", "name": "Economy", "slug": "economy", "conceptId": 22, "language": "en" },
+             { "id": 13, "schemeKey": "sections", "name": "Football", "slug": "football", "language": "en" }]
+            """;
+        _gateway.Concepts = """[{ "id": 22, "slug": "economy", "name": "اقتصاد", "languages": ["en", "ar"] }]""";
+        // Nobody named the economy's category in Arabic: the concept does. Football is no category.
+        _categories.AddRange([Category.Create("b-sport", "daily", "Sports desk", "رياضة أخرى", 11), Category.Create("a-sport", "daily", "Sports", "رياضة", 11),
+            Category.Create("economy", "daily", "Business", null, 12), Category.Create("misc", "daily", "Misc", "منوعات")]);
+        var needs = new RenderLookupNeeds(new HashSet<string>(), new HashSet<string>(), new HashSet<string> { "11", "12", "13" }, new HashSet<string>());
+
+        var arabic = (await Lookups(Gateway("Bearer editor")).SourcesAsync(needs, "ar", anonymous: true, Ct)).Terms!;
+        arabic["11"].Name.ShouldBe("رياضة");
+        arabic["12"].Name.ShouldBe("اقتصاد");
+        arabic["13"].Name.ShouldBe("Football");
+
+        // In the scheme's language the term's own name stays.
+        (await Lookups(Gateway("Bearer editor")).SourcesAsync(needs, "en", anonymous: true, Ct)).Terms!["11"].Name.ShouldBe("Sport");
     }
 
     [Fact]
