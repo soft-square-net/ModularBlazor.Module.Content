@@ -163,6 +163,7 @@
   private List<PressDto> _presses = [];
   private List<CategoryDto> _categories = [];
   private int _otherWork;
+  private HashSet<Guid>? _staffed;
   private bool _loaded;
   private NewPostForm? _form;
   private ElementReference _titleRef;
@@ -183,8 +184,10 @@
     var tasks = ReadTasksAsync();
     var (review, queue, desk, corrections) = (ReadListAsync(PostView.Review), ReadListAsync(PostView.Queue), ReadListAsync(PostView.Desk), ReadListAsync(PostView.Corrections));
     var stuck = ReadListAsync(PostView.Stuck);
+    var staffed = ReadStaffedAsync();
     _posts = (await Content.ListPostsAsync(PostView.Mine)).OrderByDescending(p => p.UpdatedAt).ToList();
     (_tasks, _otherWork) = await tasks;
+    _staffed = await staffed;
     // What is already theirs first, then what nobody has yet, the longest waiting first. Their own posts are not in the queue
     // they see here: someone else reviews them.
     var own = _posts.Select(p => p.Id).ToHashSet();
@@ -219,6 +222,20 @@
     catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
     {
       return ([], 0);
+    }
+  }
+
+  /// <summary>The units that have someone on shift now (GET api/shifts/shifts/staffed-units); null when Shifts does not say.</summary>
+  private async Task<HashSet<Guid>?> ReadStaffedAsync()
+  {
+    try
+    {
+      var ids = await HttpClients.CreateClient(HttpClientNames.WebApi).GetFromJsonAsync<List<Guid>>("api/shifts/shifts/staffed-units", WorkJson);
+      return ids is null ? null : [.. ids];
+    }
+    catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+    {
+      return null;
     }
   }
 
@@ -324,6 +341,7 @@
   /// <summary>Who has a sent post now, in words.</summary>
   private string Holder(PostSummary post) => post.State switch
   {
+    PostState.Submitted when NobodyOnShift(post) => L["Waits for a reviewer. No shift is running in its unit now, so nobody can take it yet."],
     PostState.Submitted => L["Waits for a reviewer. Reviewers take posts while they are on a shift."],
     PostState.Accepted => L["Accepted. It waits to be given to a reviewer."],
     PostState.InReview when post.AssigneeId is { } id && Person(id) is { } name && name != id => L["{0} is reviewing it", name],
@@ -331,6 +349,12 @@
     PostState.Scheduled when post.ScheduledFor is { } at => L["Will be published {0}", When(at)],
     _ => L["Approved. It waits for the desk to publish it."],
   };
+
+  /// <summary>
+  /// True only when Shifts said which units have someone on shift and this post's unit is not one of them. Without an answer
+  /// (Shifts not installed, or the user may not ask), or for a post with no unit, nothing is claimed.
+  /// </summary>
+  private bool NobodyOnShift(PostSummary post) => _staffed is { } staffed && post.UnitId is { } unit && !staffed.Contains(unit);
 
   private static bool Writing(PostSummary post) => post.State is PostState.Draft or PostState.Returned;
 

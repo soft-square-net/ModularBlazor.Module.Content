@@ -81,6 +81,49 @@ public sealed class DeskPageTests : ContentPageHost
         GroupText(desk, "returned").ShouldBeNull();
     }
 
+    private static readonly Guid Sport = Guid.NewGuid(), News = Guid.NewGuid();
+
+    private PostSummary Sent(Guid? unit, int id = 2) { var p = Summary(id, PostState.Submitted); p.UnitId = unit; return p; }
+
+    [Fact]
+    public void A_post_waiting_for_a_reviewer_says_so_when_no_shift_runs_in_its_unit()
+    {
+        Posts(Sent(Sport));
+        Api.Answer(HttpMethod.Get, "api/shifts/shifts/staffed-units", _ => FakeContentApi.Ok(new[] { News }));
+
+        var desk = Render<Desk>();
+
+        desk.WaitForAssertion(() => GroupText(desk, "waiting").ShouldNotBeNull().ShouldContain("No shift is running in its unit now"));
+    }
+
+    [Fact]
+    public void A_post_keeps_the_usual_text_when_its_unit_has_someone_on_shift()
+    {
+        Posts(Sent(Sport));
+        Api.Answer(HttpMethod.Get, "api/shifts/shifts/staffed-units", _ => FakeContentApi.Ok(new[] { Sport }));
+
+        var desk = Render<Desk>();
+
+        desk.WaitForAssertion(() => GroupText(desk, "waiting").ShouldNotBeNull().ShouldContain("while they are on a shift"));
+        GroupText(desk, "waiting")!.ShouldNotContain("No shift is running");
+    }
+
+    [Fact]
+    public void Nothing_is_claimed_when_shifts_does_not_answer_or_the_post_has_no_unit()
+    {
+        Posts(Sent(Sport), Sent(null, 3));
+        Api.Answer(HttpMethod.Get, "api/shifts/shifts/staffed-units", _ => new HttpResponseMessage(System.Net.HttpStatusCode.Forbidden));
+
+        var desk = Render<Desk>();
+        desk.WaitForAssertion(() => GroupText(desk, "waiting").ShouldNotBeNull().ShouldContain("while they are on a shift"));
+        GroupText(desk, "waiting")!.ShouldNotContain("No shift is running");
+
+        Api.Answer(HttpMethod.Get, "api/shifts/shifts/staffed-units", _ => FakeContentApi.Ok(new[] { News }));
+        desk.Find("button.mud-button-text").Click(); // Refresh: now Shifts answers, but the second post has no unit
+        desk.WaitForAssertion(() => GroupText(desk, "waiting")!.ShouldContain("No shift is running in its unit now"));
+        System.Text.RegularExpressions.Regex.Matches(GroupText(desk, "waiting")!, "No shift is running").Count.ShouldBe(1);
+    }
+
     [Fact]
     public void An_editor_sees_what_waits_for_their_review_and_what_is_ready_to_publish()
     {
