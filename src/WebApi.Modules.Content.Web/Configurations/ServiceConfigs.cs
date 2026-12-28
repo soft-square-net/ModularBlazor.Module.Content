@@ -40,6 +40,7 @@ public static partial class ServiceConfigs
         services.AddScoped<AssignmentRights>(); // the manual desk flow, or the workflow only (Content:Newsroom)
         services.AddScoped<ReviewShifts>(); // which shift gives a reviewer the review (the platform's grants)
         services.AddScoped<PostDetails>();
+        services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Comments.PostCommentRules>();
         services.AddScoped<PostChanges>();
         services.AddScoped<soft.square.net.WebApi.Modules.Content.UseCases.Posts.Translate.PostTranslators>();
         services.AddScoped<PostEditors>();
