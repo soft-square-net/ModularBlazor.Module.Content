@@ -5,7 +5,7 @@ using soft.square.net.WebApi.Modules.Content.UseCases.Posts.Translate;
 namespace soft.square.net.WebApi.Modules.Content.Web.Posts;
 
 /// <summary>The body of <see cref="Translate"/>. Its name is the OpenAPI schema name: keep it stable.</summary>
-public sealed record PostTranslationEdit(int Version, IReadOnlyDictionary<string, IReadOnlyDictionary<string, TranslatedText>> Nodes);
+public sealed record PostTranslationEdit(int Version, IReadOnlyDictionary<string, IReadOnlyDictionary<string, TranslatedText>> Nodes, DateTimeOffset? HoldUntil = null);
 
 /// <summary>
 /// PUT /posts/{id}/translations/{language}: add or replace the document's translation into one language (the
@@ -20,7 +20,7 @@ public sealed class Translate : IPostEndpoint
 
     private static async Task<Results<Ok<PostDetail>, ProblemHttpResult>> HandleAsync(int id, string language, PostTranslationEdit edit,
         ISender sender, CancellationToken ct) =>
-        (await sender.Send(new TranslatePostCommand(id, edit.Version, language, edit.Nodes), ct)).ToOkResult();
+        (await sender.Send(new TranslatePostCommand(id, edit.Version, language, edit.Nodes, edit.HoldUntil), ct)).ToOkResult();
 }
 
 /// <summary>DELETE /posts/{id}/translations/{language}?version=: remove the document's translation into one language.</summary>

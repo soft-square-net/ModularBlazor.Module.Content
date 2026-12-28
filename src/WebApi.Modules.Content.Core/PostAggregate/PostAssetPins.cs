@@ -56,24 +56,34 @@ public static class PostAssetPins
     }
 
     /// <summary>
-    /// Whether two stored documents are the same but for pins: a post published without contents goes live with its
-    /// working document plus pins, and is still "the working version".
+    /// Whether two stored documents are the same but for pins and the publish date: a post published without contents goes
+    /// live with its working document plus pins, and is still "the working version"; and the first publication puts the real
+    /// publish date into the live copy only (<see cref="PostDocument.WithPublishDate"/>), which is no change of the text.
     /// </summary>
     public static bool SameIgnoringPins(string? published, string? working)
     {
         if (published == working) return true;
-        if (published is null || working is null || !published.Contains(Key, StringComparison.Ordinal)) return false;
+        if (published is null || working is null) return false;
         try
         {
             var a = JsonSerializer.Deserialize<PostDocument>(published, PostJson.Options);
             var b = JsonSerializer.Deserialize<PostDocument>(working, PostJson.Options);
             return a is not null && b is not null
-                && JsonSerializer.Serialize(Strip(a), PostJson.Options) == JsonSerializer.Serialize(b, PostJson.Options);
+                && JsonSerializer.Serialize(WithoutPublishDate(Strip(a)), PostJson.Options)
+                    == JsonSerializer.Serialize(WithoutPublishDate(b), PostJson.Options);
         }
         catch (JsonException)
         {
             return false;
         }
+    }
+
+    private static PostDocument WithoutPublishDate(PostDocument document)
+    {
+        if (document.Content.ValueKind != JsonValueKind.Object || !document.Content.TryGetProperty(PostDocument.DatePublishedKey, out _)) return document;
+        var copy = JsonNode.Parse(document.Content.GetRawText())!.AsObject();
+        copy.Remove(PostDocument.DatePublishedKey);
+        return document with { Content = JsonSerializer.SerializeToElement(copy) };
     }
 
     private static bool HasPins(JsonElement content) => content.ValueKind == JsonValueKind.Object && content.TryGetProperty(Key, out _);

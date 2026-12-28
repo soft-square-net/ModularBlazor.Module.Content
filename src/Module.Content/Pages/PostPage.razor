@@ -488,6 +488,14 @@
       <p class="mud-typography mud-typography-body2 ct-muted">
         @L["The content's text in other languages. Readers get the translation of their language, else the content as written. A published post shows a new translation at once."]
       </p>
+      @if (_post.State == PostState.Published && Actions.Translate && CanTranslate)
+      {
+        <div class="mud-input-control ct-inline">
+          <label class="mud-input-label" for="ct-hold-until">@L["Hold the next saved translation until (local time, optional)"]</label>
+          <div class="mud-input-wrapper"><input id="ct-hold-until" type="datetime-local" class="mud-input-slot" @bind="_holdUntil" /></div>
+          <span class="mud-typography mud-typography-caption ct-muted">@L["Readers keep what they had in that language until then. Leave it empty to publish at once."]</span>
+        </div>
+      }
       @if (_post.MissingLanguages is { Count: > 0 } missing)
       {
         <div class="ct-missing" data-missing-languages>
@@ -520,7 +528,14 @@
               <span class="ct-muted">@L["{0} values · {1} by {2}", t.Nodes.Sum(n => n.Value.Count), When(t.UpdatedAt), t.UpdatedBy]</span>
               @if (_post.HeldTranslations.Contains(language))
               {
-                <span class="ct-chip ct-held" data-translation-status="held" title="@L["Saved, not live yet: the publish checks of this language stopped it."]">@L["Waiting for the publish checks"]</span>
+                @if (t.ReleaseAt is { } releaseAt)
+                {
+                  <span class="ct-chip ct-held" data-translation-status="embargo" title="@L["Saved and held on purpose. It goes live at that time, if its publish checks pass."]">@L["Goes live at {0}", When(releaseAt)]</span>
+                }
+                else
+                {
+                  <span class="ct-chip ct-held" data-translation-status="held" title="@L["Saved, not live yet: the publish checks of this language stopped it."]">@L["Waiting for the publish checks"]</span>
+                }
               }
               else if (_post.State == PostState.Published)
               {
@@ -696,6 +711,10 @@
   private string? _returnReason;
   private string? _correction, _correctionAnswer;
   private DateTime? _publishAt;
+  private DateTime? _holdUntil;
+
+  /// <summary>The embargo set in the translations card, if any (a time that has passed counts as none).</summary>
+  private DateTimeOffset? HoldUntil => _post?.State == PostState.Published && _holdUntil is { } at ? new DateTimeOffset(at) : null;
   private List<CategoryDto> _categories = [];
   private string? _primary;
   private HashSet<string> _others = [];
@@ -1553,7 +1572,9 @@
       var saved = rest - live;
       var parts = new List<string>();
       if (live > 0) parts.Add(L["{0} live", live]);
-      if (held > 0) parts.Add(L["{0} waiting for the publish checks", held]);
+      var embargoed = _post.Translations.Count(t => t.ReleaseAt is not null && _post.HeldTranslations.Contains(t.Language));
+      if (embargoed > 0) parts.Add(L["{0} held until their time", embargoed]);
+      if (held - embargoed > 0) parts.Add(L["{0} waiting for the publish checks", held - embargoed]);
       if (saved > 0) parts.Add(L["{0} saved, not published", saved]);
       var stale = _post.Translations.Count(t => IsStale(t.Language));
       if (stale > 0) parts.Add(L["{0} to check: the text changed after they were made", stale]);
@@ -1601,7 +1622,8 @@
     if (keptBody is not null) nodes = BodyTranslation.With(nodes, keptBody);
     await RunAsync(async () =>
     {
-      Show(await Content.TranslatePostAsync(Id, overlay.Language ?? language, new PostTranslationEdit { Version = version, Nodes = nodes }));
+      Show(await Content.TranslatePostAsync(Id, overlay.Language ?? language, new PostTranslationEdit { Version = version, Nodes = nodes, HoldUntil = HoldUntil }));
+      _holdUntil = null;
       await MudTail.ToastAsync(L["Translation into {0} saved.", LanguageName(overlay.Language ?? language)], "success");
     });
   }
@@ -1653,7 +1675,8 @@
     var version = _post.Version;
     await RunAsync(async () =>
     {
-      Show(await Content.TranslatePostAsync(Id, tag, new PostTranslationEdit { Version = version, Nodes = nodes }));
+      Show(await Content.TranslatePostAsync(Id, tag, new PostTranslationEdit { Version = version, Nodes = nodes, HoldUntil = HoldUntil }));
+      _holdUntil = null;
       await MudTail.ToastAsync(L["Translation into {0} saved.", LanguageName(tag)], "success");
     });
   }

@@ -12649,6 +12649,9 @@ namespace soft.square.net.WebApi.Modules.Content.Client
         [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
         public string UpdatedBy { get; set; } = default!;
 
+        [System.Text.Json.Serialization.JsonPropertyName("releaseAt")]
+        public System.DateTimeOffset? ReleaseAt { get; set; } = default!;
+
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 
         [System.Text.Json.Serialization.JsonExtensionData]
@@ -12670,6 +12673,9 @@ namespace soft.square.net.WebApi.Modules.Content.Client
         [System.Text.Json.Serialization.JsonPropertyName("nodes")]
         [System.ComponentModel.DataAnnotations.Required]
         public System.Collections.Generic.IDictionary<string, System.Collections.Generic.IDictionary<string, TranslatedText>> Nodes { get; set; } = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.IDictionary<string, TranslatedText>>();
+
+        [System.Text.Json.Serialization.JsonPropertyName("holdUntil")]
+        public System.DateTimeOffset? HoldUntil { get; set; } = default!;
 
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 

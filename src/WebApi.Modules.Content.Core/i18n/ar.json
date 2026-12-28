@@ -321,5 +321,7 @@
   "A comment belongs to a block of the post.": "التعليق يخصّ كتلة من المنشور.",
   "A comment needs its author.": "التعليق يحتاج إلى كاتبه.",
   "The comment was not found.": "لم يوجد التعليق.",
-  "The post has no block '{0}'.": "ليس في المنشور كتلة «{0}»."
+  "The post has no block '{0}'.": "ليس في المنشور كتلة «{0}».",
+  "A release time needs a published post whose live version is the current one.": "وقت الإطلاق يحتاج إلى منشور منشور نسختُه الحيّة هي الحالية.",
+  "The release time must be in the future.": "يجب أن يكون وقت الإطلاق في المستقبل."
 }

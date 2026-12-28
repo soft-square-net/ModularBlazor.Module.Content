@@ -89,4 +89,35 @@ public sealed class TranslationStatusTests : ContentPageHost
 
         Open().FindAll("[data-missing-languages]").ShouldBeEmpty();
     }
+
+    [Fact]
+    public void A_translation_held_for_a_time_says_when_it_goes_live_and_is_counted_apart()
+    {
+        ServePost(Post(p =>
+        {
+            p.State = PostState.Published;
+            p.Translations = [new PostTranslation { Language = "en" }, new PostTranslation { Language = "fr", ReleaseAt = DateTimeOffset.Parse("2026-12-30T09:00:00Z") }];
+            p.HeldTranslations = ["fr"];
+        }));
+
+        var page = Open();
+
+        page.FindAll("[data-translation-status]").Select(e => e.GetAttribute("data-translation-status")).ShouldBe(["live", "embargo"]);
+        page.Find("[data-translation-status=embargo]").TextContent.ShouldStartWith("Goes live at 2026-12-30");
+        page.Find("[data-translation-summary]").TextContent.ShouldBe("1 live · 1 held until their time");
+    }
+
+    [Fact]
+    public void The_hold_time_is_offered_on_a_published_post_only()
+    {
+        ServePost(Post(p => { p.State = PostState.Published; p.Actions.Translate = true; }));
+        Open().FindAll("#ct-hold-until").Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void The_hold_time_is_not_offered_before_publication()
+    {
+        ServePost(Post(p => p.State = PostState.Draft));
+        Open().FindAll("#ct-hold-until").ShouldBeEmpty();
+    }
 }

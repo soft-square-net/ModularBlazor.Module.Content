@@ -26,6 +26,29 @@ public sealed class DuePublishing(IReadRepository<Post> reads, IRepository<Post>
     public async Task<IReadOnlyList<int>> DueWithoutPrefixAsync(int afterId, CancellationToken ct) =>
         await reads.ListAsync(new DuePostIdsSpec(access.Now, withPrefix: false, afterId, BatchSize), ct);
 
+    /// <summary>The next batch of live posts with a held translation that has a release time, after this id.</summary>
+    public async Task<IReadOnlyList<int>> TranslationReleaseIdsAsync(int afterId, CancellationToken ct) =>
+        await reads.ListAsync(new DueTranslationIdsSpec(afterId, BatchSize), ct);
+
+    /// <summary>
+    /// Releases the held translations of one post whose release time has come, each only if its publish checks pass now (a
+    /// language they stop stays held and is asked again at the next tick). Returns the languages released.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> ReleaseTranslationsAsync(int postId, CancellationToken ct)
+    {
+        var post = await posts.FirstOrDefaultAsync(new PostByIdSpec(postId), ct);
+        if (post is null) return [];
+        var released = new List<string>();
+        foreach (var language in post.TranslationsDueForRelease(access.Now))
+        {
+            if (gate is not null && (await gate.CheckAsync(post, ReviewHandover.ClockActor, null, ct, [language])) is { IsSuccess: false }) continue;
+            post.ReleaseTranslation(ReviewHandover.ClockActor, language, access.Now);
+            released.Add(language);
+        }
+        if (post.TidyReleaseTimes() || released.Count > 0) await posts.UpdateAsync(post, ct);
+        return released;
+    }
+
     /// <summary>The next batch of live posts whose set time to come down has come, after this id.</summary>
     public async Task<IReadOnlyList<int>> UnpublishDueAsync(int afterId, CancellationToken ct) =>
         await reads.ListAsync(new DueUnpublishIdsSpec(access.Now, afterId, BatchSize), ct);

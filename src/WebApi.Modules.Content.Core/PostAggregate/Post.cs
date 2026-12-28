@@ -567,15 +567,23 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
     /// the next publication.
     /// </summary>
     public void Translate(string actor, string language,
-        IReadOnlyDictionary<string, IReadOnlyDictionary<string, TranslatedText>> nodes, DateTimeOffset now, bool hold = false)
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, TranslatedText>> nodes, DateTimeOffset now, bool hold = false,
+        DateTimeOffset? releaseAt = null)
     {
+        if (releaseAt is { } at)
+        {
+            if (!TranslationsGoLive)
+                throw new DomainException(Texts.T("A release time needs a published post whose live version is the current one."));
+            if (at <= now) throw new DomainException(Texts.T("The release time must be in the future."));
+            hold = true;
+        }
         var document = ReadDocument();
         PostTranslationRules.Validate(document, language, nodes, Body);
         var tag = language.Trim();
         var others = Translations.Where(t => !string.Equals(t.Language, tag, StringComparison.OrdinalIgnoreCase)).ToList();
         if (others.Count >= PostTranslationRules.MaxLanguages)
             throw new DomainException(Texts.T("A Post has at most {0} translations.", PostTranslationRules.MaxLanguages));
-        var translation = new PostTranslation(tag, nodes, now, actor);
+        var translation = new PostTranslation(tag, nodes, now, actor, releaseAt);
         Change(actor, "translated", now, () => SetTranslations([.. others, translation], actor, now, hold ? tag : null), tag);
     }
 
@@ -596,6 +604,29 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
 
     private static string Serialized(PostTranslation translation) => JsonSerializer.Serialize(translation, PostJson.Options);
 
+    /// <summary>The held languages whose release time has come.</summary>
+    public IReadOnlyList<string> TranslationsDueForRelease(DateTimeOffset now)
+    {
+        var held = HeldTranslations;
+        return [.. Translations.Where(t => t.ReleaseAt is { } at && at <= now && held.Contains(t.Language, StringComparer.OrdinalIgnoreCase))
+            .Select(t => t.Language)];
+    }
+
+    /// <summary>
+    /// Drops a release time that no longer holds anything back (the translation went live with a publication, or the live
+    /// version moved on). Quietly: nothing readers get changes. Whether it changed anything.
+    /// </summary>
+    public bool TidyReleaseTimes()
+    {
+        var held = HeldTranslations;
+        var all = Translations;
+        if (!all.Any(t => t.ReleaseAt is not null && !held.Contains(t.Language, StringComparer.OrdinalIgnoreCase))) return false;
+        TranslationsJson = JsonSerializer.Serialize<List<PostTranslation>>(
+            [.. all.Select(t => t.ReleaseAt is not null && !held.Contains(t.Language, StringComparer.OrdinalIgnoreCase) ? t with { ReleaseAt = null } : t)],
+            PostJson.Options);
+        return true;
+    }
+
     /// <summary>A held translation goes live (its publish checks passed, or the desk overrode them).</summary>
     public void ReleaseTranslation(string actor, string language, DateTimeOffset now)
     {
@@ -603,9 +634,11 @@ public sealed class Post : AggregateRoot<int>, ITenantOwned
         if (!TranslationsGoLive) throw new DomainException(Texts.T("Only a published Post whose live version is the current one releases a translation."));
         if (!HeldTranslations.Contains(tag, StringComparer.OrdinalIgnoreCase))
             throw new DomainException(Texts.T("The Post's '{0}' translation is not waiting to go live.", tag));
-        var working = Translations.First(t => string.Equals(t.Language, tag, StringComparison.OrdinalIgnoreCase));
+        var working = Translations.First(t => string.Equals(t.Language, tag, StringComparison.OrdinalIgnoreCase)) with { ReleaseAt = null };
         Change(actor, "translation published", now, () =>
         {
+            TranslationsJson = JsonSerializer.Serialize<List<PostTranslation>>(
+                [.. Translations.Select(t => string.Equals(t.Language, tag, StringComparison.OrdinalIgnoreCase) ? working : t)], PostJson.Options);
             PublishedTranslationsJson = JsonSerializer.Serialize<List<PostTranslation>>(
                 [.. PublishedTranslations.Where(t => !string.Equals(t.Language, tag, StringComparison.OrdinalIgnoreCase)), working], PostJson.Options);
             LiveChanged(PostLiveChange.Translations, actor, now);

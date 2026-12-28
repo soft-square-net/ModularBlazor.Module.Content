@@ -171,4 +171,78 @@ public class PostTranslations
     [Fact]
     public void RemovingAMissingTranslationIsRefused() =>
         Should.Throw<DomainException>(() => Draft().RemoveTranslation(PostBuilder.Owner, "en", Now));
+
+    private static Post Live()
+    {
+        var post = Draft();
+        post.Submit(PostBuilder.Owner, Now);
+        post.Accept(PostBuilder.Manager, PostBuilder.Shift, Now);
+        post.Assign(PostBuilder.Manager, PostBuilder.Reviewer, Now);
+        post.Approve(PostBuilder.Reviewer, Now);
+        post.Publish(PostBuilder.Desk, Now);
+        return post;
+    }
+
+    [Fact]
+    public void ATranslationWithAReleaseTimeIsHeldUntilThenAndReadersKeepWhatTheyHad()
+    {
+        var post = Live();
+        post.Translate(PostBuilder.Desk, "fr", Arabic(("$root", "headline", "\"Ancien\"")), Now);
+
+        post.Translate(PostBuilder.Desk, "fr", Arabic(("$root", "headline", "\"Dernier jour\"")), Now, releaseAt: Now.AddHours(2));
+
+        post.HeldTranslations.ShouldBe(["fr"]);
+        post.PublishedTranslations.ShouldHaveSingleItem().Nodes["$root"]["headline"].Value.GetString().ShouldBe("Ancien");
+        post.TranslationsDueForRelease(Now.AddHours(1)).ShouldBeEmpty();
+        post.TranslationsDueForRelease(Now.AddHours(2)).ShouldBe(["fr"]);
+    }
+
+    [Fact]
+    public void ReleasingClearsTheTimeAndPutsTheTranslationLive()
+    {
+        var post = Live();
+        post.Translate(PostBuilder.Desk, "fr", Arabic(("$root", "headline", "\"Dernier jour\"")), Now, releaseAt: Now.AddHours(2));
+
+        post.ReleaseTranslation(PostBuilder.Desk, "fr", Now.AddHours(2));
+
+        post.HeldTranslations.ShouldBeEmpty();
+        post.Translations.ShouldHaveSingleItem().ReleaseAt.ShouldBeNull();
+        post.PublishedTranslations.ShouldHaveSingleItem().Nodes["$root"]["headline"].Value.GetString().ShouldBe("Dernier jour");
+        post.TranslationsDueForRelease(Now.AddDays(9)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void AReleaseTimeNeedsALivePostAndTheFuture()
+    {
+        Should.Throw<DomainException>(() => Draft().Translate(PostBuilder.Owner, "fr", Arabic(("$root", "headline", "\"x\"")), Now, releaseAt: Now.AddHours(1)));
+        Should.Throw<DomainException>(() => Live().Translate(PostBuilder.Desk, "fr", Arabic(("$root", "headline", "\"x\"")), Now, releaseAt: Now));
+    }
+
+    [Fact]
+    public void ATimeLeftOnATranslationThatIsNoLongerHeldIsTidiedAway()
+    {
+        var post = Live();
+        post.Translate(PostBuilder.Desk, "fr", Arabic(("$root", "headline", "\"Dernier jour\"")), Now, releaseAt: Now.AddHours(2));
+        post.Translate(PostBuilder.Desk, "fr", Arabic(("$root", "headline", "\"Encore\"")), Now); // replaced, no time: nothing left
+
+        post.TidyReleaseTimes().ShouldBeFalse();
+        post.Translations.ShouldHaveSingleItem().ReleaseAt.ShouldBeNull();
+    }
+
+    [Fact]
+    public void TheDateTheFirstPublicationPutsOnTheLiveCopyDoesNotStopTranslationsGoingLive()
+    {
+        // The post is made with the date Content fills in; publishing later gives the live copy the real date.
+        var post = Post.Create(PostBuilder.Owner, PostBuilder.Category(), "A title", "A body", Now,
+            document: Document().WithDefaults(null, false, Now));
+        post.Submit(PostBuilder.Owner, Now);
+        post.Accept(PostBuilder.Manager, PostBuilder.Shift, Now);
+        post.Assign(PostBuilder.Manager, PostBuilder.Reviewer, Now);
+        post.Approve(PostBuilder.Reviewer, Now);
+        post.Publish(PostBuilder.Desk, Now.AddHours(3));
+
+        post.TranslationsGoLive.ShouldBeTrue();
+        post.Translate(PostBuilder.Desk, "fr", Arabic(("$root", "headline", "\"Dernier jour\"")), Now.AddHours(3), releaseAt: Now.AddHours(5));
+        post.HeldTranslations.ShouldBe(["fr"]);
+    }
 }

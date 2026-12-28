@@ -7879,6 +7879,13 @@
           },
           "updatedBy": {
             "type": "string"
+          },
+          "releaseAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -7901,6 +7908,13 @@
                 "$ref": "#/components/schemas/TranslatedText"
               }
             }
+          },
+          "holdUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
