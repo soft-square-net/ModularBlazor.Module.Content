@@ -36,6 +36,12 @@ public sealed record PostDetail(int Id, string PostKind, string PressId, string 
     public IReadOnlyList<string> HeldTranslations { get; init; } = [];
 
     /// <summary>
+    /// The languages with a translation made from text that has changed since (its saved source hash is not the text's hash
+    /// now). Readers still get them; the post page tells the editors to check them.
+    /// </summary>
+    public IReadOnlyList<string> StaleTranslations { get; init; } = [];
+
+    /// <summary>
     /// The languages the tenant wants posts translated into (<c>Content:TranslateInto</c>) that this post has no translation
     /// of, and is not written in. Empty when the tenant asks for none.
     /// </summary>

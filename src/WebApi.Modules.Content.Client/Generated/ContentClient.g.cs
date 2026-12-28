@@ -11695,6 +11695,9 @@ namespace soft.square.net.WebApi.Modules.Content.Client
         [System.Text.Json.Serialization.JsonPropertyName("heldTranslations")]
         public System.Collections.Generic.IReadOnlyList<string>? HeldTranslations { get; set; } = default!;
 
+        [System.Text.Json.Serialization.JsonPropertyName("staleTranslations")]
+        public System.Collections.Generic.IReadOnlyList<string>? StaleTranslations { get; set; } = default!;
+
         [System.Text.Json.Serialization.JsonPropertyName("missingLanguages")]
         public System.Collections.Generic.IReadOnlyList<string>? MissingLanguages { get; set; } = default!;
 

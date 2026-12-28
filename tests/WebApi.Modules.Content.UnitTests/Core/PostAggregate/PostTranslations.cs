@@ -116,6 +116,58 @@ public class PostTranslations
         PostTranslationRules.Apply(document, []).ShouldBeSameAs(document);
     }
 
+    private static PostTranslation Made(string language, PostDocument from, params (string Node, string Key, string Json)[] values)
+    {
+        var nodes = values.GroupBy(v => v.Node).ToDictionary(g => g.Key, g => (IReadOnlyDictionary<string, TranslatedText>)g.ToDictionary(v => v.Key, v =>
+        {
+            var source = v.Node == "$root" ? from.Content.GetProperty(v.Key) : from.Children[0].Content.GetProperty(v.Key);
+            return new TranslatedText(Json(v.Json), PostTranslationRules.SourceHash(source));
+        }));
+        return new PostTranslation(language, nodes, Now, "someone");
+    }
+
+    [Fact]
+    public void ATranslationIsStaleOnceItsSourceTextChanged()
+    {
+        var before = Document();
+        var arabic = Made("ar", before, ("$root", "headline", "\"اليوم الأخير\""), ("img1", "tags", "[\"أ\", \"ب\"]"));
+        var english = Made("en", before, ("$root", "headline", "\"Last day\""));
+
+        PostTranslationRules.StaleLanguages(before, null, [arabic, english]).ShouldBeEmpty();
+
+        var after = Document(headline: "Final day, rescheduled");
+        PostTranslationRules.StaleLanguages(after, null, [arabic, english]).ShouldBe(["ar", "en"]);
+    }
+
+    [Fact]
+    public void OnlyTheLanguagesWithAChangedValueAreStale()
+    {
+        var before = Document();
+        var headline = Made("ar", before, ("$root", "headline", "\"س\""));
+        var caption = Made("en", before, ("img1", "caption", "\"Venue\""));
+
+        PostTranslationRules.StaleLanguages(Document(caption: "The stadium"), null, [headline, caption]).ShouldBe(["en"]);
+    }
+
+    [Fact]
+    public void AChangedListIsStaleAndAValueWhoseSourceIsGoneIsNot()
+    {
+        var before = Document();
+        var tags = Made("ar", before, ("img1", "tags", "[\"أ\", \"ب\"]"));
+        var changedTags = before with { Children = [before.Children[0] with { Content = Json("""{ "asset": "asset_21", "caption": "The venue", "tags": ["final"] }""") }] };
+
+        PostTranslationRules.StaleLanguages(changedTags, null, [tags]).ShouldBe(["ar"]);
+        PostTranslationRules.StaleLanguages(before with { Children = [] }, null, [tags]).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void TheHashIsTheOneDynamicFieldsKeeps()
+    {
+        // DynamicFields: a text is "s:" + text, anything else "j:" + its JSON, 16 hex digits of SHA-256.
+        PostTranslationRules.SourceHash(Json("\"abc\"")).ShouldBe(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("s:abc"u8.ToArray()))[..16]);
+        PostTranslationRules.SourceHash(Json("[\"a\"]")).ShouldBe(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("j:[\"a\"]"u8.ToArray()))[..16]);
+    }
+
     [Fact]
     public void RemovingAMissingTranslationIsRefused() =>
         Should.Throw<DomainException>(() => Draft().RemoveTranslation(PostBuilder.Owner, "en", Now));

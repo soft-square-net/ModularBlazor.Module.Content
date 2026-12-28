@@ -162,20 +162,25 @@ public sealed class PostDetails(IReadRepository<Post> reader, IReadRepository<Co
         };
 
     private PostDetail ToDetail(Post a, IReadOnlyDictionary<Guid, ContentItem> items, IReadOnlyDictionary<Guid, ContentLockDto> held,
-        string? urlPrefix, PostActions actions) => new(a.Id, a.PostKind, a.PressId, a.PrimaryCategoryId, a.Title, a.Body, a.OwnerId, a.State, a.Version,
+        string? urlPrefix, PostActions actions)
+    {
+        var document = ReadDocument(a.DocumentJson, a.Title, a.Body, $"Post {a.Id} has an invalid document.");
+        return new PostDetail(a.Id, a.PostKind, a.PressId, a.PrimaryCategoryId, a.Title, a.Body, a.OwnerId, a.State, a.Version,
         a.CreatedAt, a.UpdatedAt, a.SubmittedAt, a.OwnerMayEdit(access.Now, options.Value.OwnerEditWindow), a.AcceptedBy,
         a.AcceptedAt, a.AcceptedShiftId, a.AssigneeId,
         a.ReviewerId, a.ScheduledFor, a.ScheduledBy, a.PublishedAt, a.PublishedBy,
         a.PublishedTitle, a.PublishedTitle is null ? a.PublishedBody : a.PublishedBody ?? "", a.TransferredFromShift, // Oracle: '' is NULL
         a.History.OrderBy(e => e.At).ThenBy(e => e.Id).Select(e => new PostEventDto(e.At, e.Actor, e.Action, e.State, e.Detail) { ActedBy = e.ActedBy }).ToArray(),
         a.StablePublicId, Permalink(a.StablePublicId), a.SchemaId, a.SchemaVersion,
-        ReadDocument(a.DocumentJson, a.Title, a.Body, $"Post {a.Id} has an invalid document."),
+        document,
         a.Translations,
         a.Contents.Select(link => ToDto(link, items.GetValueOrDefault(link.ContentId), held.GetValueOrDefault(link.ContentId))).ToList(),
         a.Slugs.OrderBy(s => s.Culture).ToDictionary(s => s.Culture, s => s.Slug),
         urlPrefix, a.CanonicalPath(), a.Categories, a.UnitId, a.UnitPath, actions, a.RunId)
     {
         HeldTranslations = a.HeldTranslations,
+        StaleTranslations = PostTranslationRules.StaleLanguages(document, a.Body, a.Translations),
         Correction = a.CorrectionAskedAt is { } asked ? new PostCorrectionDto(asked, a.CorrectionNote ?? "", a.CorrectionDeclinedAt, a.CorrectionAnswer) : null
     };
+    }
 }

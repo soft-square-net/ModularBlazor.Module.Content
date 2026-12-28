@@ -530,6 +530,10 @@
               {
                 <span class="ct-chip" data-translation-status="saved" title="@L["Saved. It goes live when the post is published."]">@L["Saved, not published"]</span>
               }
+              @if (IsStale(language))
+              {
+                <span class="ct-chip ct-held" data-translation-status="stale" title="@L["The text this was translated from has changed since. Readers still get this translation. Open it, check it, then save."]">@L["Source changed"]</span>
+              }
               @if (Actions.Translate)
               {
                 @if (_post.HeldTranslations.Contains(language))
@@ -1532,6 +1536,9 @@
     await ModuleDialogs.ShowAsync(ShareDialog, new { storyId = _post.PublicId });
   }
 
+  /// <summary>Whether the language was made from text that has changed since; false from a server that does not say.</summary>
+  private bool IsStale(string language) => _post?.StaleTranslations?.Contains(language) == true;
+
   /// <summary>One line over the languages: how many are live, waiting for the checks, or saved before publication.</summary>
   private string TranslationSummary
   {
@@ -1546,6 +1553,8 @@
       if (live > 0) parts.Add(L["{0} live", live]);
       if (held > 0) parts.Add(L["{0} waiting for the publish checks", held]);
       if (saved > 0) parts.Add(L["{0} saved, not published", saved]);
+      var stale = _post.Translations.Count(t => IsStale(t.Language));
+      if (stale > 0) parts.Add(L["{0} to check: the text changed after they were made", stale]);
       return string.Join(" · ", parts);
     }
   }
