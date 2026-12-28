@@ -228,4 +228,21 @@ public class PostTranslations
         post.TidyReleaseTimes().ShouldBeFalse();
         post.Translations.ShouldHaveSingleItem().ReleaseAt.ShouldBeNull();
     }
+
+    [Fact]
+    public void TheDateTheFirstPublicationPutsOnTheLiveCopyDoesNotStopTranslationsGoingLive()
+    {
+        // The post is made with the date Content fills in; publishing later gives the live copy the real date.
+        var post = Post.Create(PostBuilder.Owner, PostBuilder.Category(), "A title", "A body", Now,
+            document: Document().WithDefaults(null, false, Now));
+        post.Submit(PostBuilder.Owner, Now);
+        post.Accept(PostBuilder.Manager, PostBuilder.Shift, Now);
+        post.Assign(PostBuilder.Manager, PostBuilder.Reviewer, Now);
+        post.Approve(PostBuilder.Reviewer, Now);
+        post.Publish(PostBuilder.Desk, Now.AddHours(3));
+
+        post.TranslationsGoLive.ShouldBeTrue();
+        post.Translate(PostBuilder.Desk, "fr", Arabic(("$root", "headline", "\"Dernier jour\"")), Now.AddHours(3), releaseAt: Now.AddHours(5));
+        post.HeldTranslations.ShouldBe(["fr"]);
+    }
 }
