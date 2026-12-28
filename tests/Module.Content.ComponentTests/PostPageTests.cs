@@ -39,7 +39,7 @@ public sealed class PostPageTests : ContentPageHost
 
         // Plus the field version of its values, to tell the ones the field no longer has.
         page.WaitForAssertion(() => Api.Calls.Select(c => c.Path).ShouldBe(
-            ["api/content/kinds", "api/content/kinds/settings", "api/content/categories", "api/content/presses", $"api/content/posts/{PostId}",
+            ["api/content/kinds", "api/content/kinds/settings", "api/content/categories", "api/content/presses", $"api/content/posts/{PostId}", $"api/content/posts/{PostId}/comments",
                 "api/dynamicfields/fields/news.article/versions/2"], ignoreOrder: true));
     }
 

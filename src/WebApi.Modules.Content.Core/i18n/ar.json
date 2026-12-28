@@ -311,5 +311,15 @@
   "A preview link can last 14 days at most.": "أقصى مدة لرابط المعاينة 14 يومًا.",
   "A preview link lasts from 1 hour to 14 days.": "مدة رابط المعاينة من ساعة إلى 14 يومًا.",
   "This preview link does not work: it may have ended.": "رابط المعاينة هذا لا يعمل: ربما انتهت صلاحيته.",
-  "Only a draft that was never published can be deleted.": "لا تُحذف إلا مسودة لم تُنشر قط."
+  "Only a draft that was never published can be deleted.": "لا تُحذف إلا مسودة لم تُنشر قط.",
+  "A reply goes to the first comment of a thread.": "يُوجَّه الردّ إلى أول تعليق في السلسلة.",
+  "This thread is resolved: reopen it to reply.": "هذه السلسلة محلولة: أعد فتحها لتردّ.",
+  "Only a whole thread is resolved.": "لا تُحلّ إلا السلسلة كاملة.",
+  "Only a whole thread is reopened.": "لا يُعاد فتح إلا السلسلة كاملةً.",
+  "A comment needs a text.": "التعليق يحتاج إلى نص.",
+  "A comment is {0} characters at most.": "التعليق {0} حرفًا على الأكثر.",
+  "A comment belongs to a block of the post.": "التعليق يخصّ كتلة من المنشور.",
+  "A comment needs its author.": "التعليق يحتاج إلى كاتبه.",
+  "The comment was not found.": "لم يوجد التعليق.",
+  "The post has no block '{0}'.": "ليس في المنشور كتلة «{0}»."
 }

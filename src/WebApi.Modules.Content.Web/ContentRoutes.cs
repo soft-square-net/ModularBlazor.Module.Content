@@ -129,6 +129,9 @@ public sealed class ContentRoutes : ICarterModule
         Post<Posts.RevisionTreeEndpoint>(posts, segment, documented);
         Post<Posts.RestoreRevision>(posts, segment, documented);
         Post<Posts.Events>(posts, segment, documented);
+        Post<Posts.ListPostComments>(posts, segment, documented);
+        Post<Posts.AddPostComment>(posts, segment, documented);
+        Post<Posts.ResolvePostComment>(posts, segment, documented);
     }
 
     private static void Post<TEndpoint>(RouteGroupBuilder posts, string segment, bool documented) where TEndpoint : IPostEndpoint

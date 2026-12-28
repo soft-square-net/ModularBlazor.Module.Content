@@ -219,3 +219,8 @@
 .ct-cal-title { margin: 0; min-width: 9em; text-align: center; }
 .ct-cal-legend { display: flex; gap: 8px; align-items: center; }
 @media (max-width: 640px) { .ct-cal-day { min-height: 70px; } .ct-cal-entry .ct-cal-time { display: none; } }
+.ct-comment-thread { border: 1px solid var(--mud-palette-lines-default); border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+.ct-comment { margin: 8px 0; }
+.ct-comment-who { font-weight: 600; margin-inline-end: 8px; }
+.ct-comment-text { white-space: pre-wrap; margin: 2px 0 0; }
+.ct-comments-resolved { margin: 8px 0 16px; }

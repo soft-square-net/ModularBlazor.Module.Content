@@ -657,6 +657,8 @@
       }
     </section>
 
+    <PostComments PostId="@Id" Document="@_post.Document" />
+
     <RevisionHistory PostId="@Id" PostVersion="@_post.Version" Restored="@(_ => LoadAsync())" />
 
     <section class="mud-paper mud-elevation-1 ct-card">
