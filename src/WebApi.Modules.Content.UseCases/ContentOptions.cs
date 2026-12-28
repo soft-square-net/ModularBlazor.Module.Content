@@ -42,6 +42,26 @@ public sealed class ContentOptions
     /// </summary>
     public string TenantLanguages { get; set; } = "";
 
+    /// <summary>
+    /// The languages each tenant wants its posts translated into: <c>alfajr=en|fr, *=en</c> (<c>*</c>: every tenant not named).
+    /// A post's page lists the ones it has no translation of yet. Empty (the default): nothing is asked for.
+    /// </summary>
+    public string TranslateInto { get; set; } = "";
+
+    /// <summary>The languages the tenant wants posts translated into (<see cref="TranslateInto"/>); empty when none is set.</summary>
+    public IReadOnlyList<string> TranslateIntoOf(string? tenant)
+    {
+        string? own = null, all = null;
+        foreach (var entry in TranslateInto.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            if (entry.Split('=', 2, StringSplitOptions.TrimEntries) is [var id, var list])
+            {
+                if (id == "*") all = list;
+                else if (string.Equals(id, tenant, StringComparison.OrdinalIgnoreCase)) own = list;
+            }
+        return [.. (own ?? all ?? "").Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Where(PostTranslationRules.IsLanguage).Distinct(StringComparer.OrdinalIgnoreCase)];
+    }
+
     /// <summary>The tenant's default language, or null when none is set (or it is not a language tag).</summary>
     public string? LanguageOf(string? tenant)
     {

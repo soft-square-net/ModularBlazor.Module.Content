@@ -45,4 +45,29 @@ public sealed class TranslationStatusTests : ContentPageHost
         page.Find("[data-translation-status]").GetAttribute("data-translation-status").ShouldBe("saved");
         page.Find("[data-translation-summary]").TextContent.ShouldBe("1 saved, not published");
     }
+
+    [Fact]
+    public void Languages_the_tenant_wants_and_the_post_lacks_are_listed_with_a_translate_button()
+    {
+        ServePost(Post(p =>
+        {
+            p.State = PostState.Draft;
+            p.Translations = [new PostTranslation { Language = "en" }];
+            p.MissingLanguages = ["fr", "de"];
+            p.Actions.Translate = true;
+        }));
+
+        var page = Open();
+
+        page.FindAll("[data-missing-language]").Select(e => e.GetAttribute("data-missing-language")).ShouldBe(["fr", "de"]);
+        page.Find("[data-missing-languages]").QuerySelectorAll("button").Length.ShouldBe(2);
+    }
+
+    [Fact]
+    public void Nothing_is_listed_when_no_language_is_missing()
+    {
+        ServePost(Post(p => p.Translations = [new PostTranslation { Language = "en" }]));
+
+        Open().FindAll("[data-missing-languages]").ShouldBeEmpty();
+    }
 }

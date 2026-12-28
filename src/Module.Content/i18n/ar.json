@@ -111,6 +111,7 @@
   "Translations": "الترجمات",
   "The content's text in other languages. Readers get the translation of their language, else the content as written. A published post shows a new translation at once.": "نص المحتوى بلغات أخرى. يرى القرّاء ترجمة لغتهم، وإلا فالمحتوى كما كُتب. وإذا كان المنشور منشورًا تظهر الترجمة الجديدة فورًا.",
   "No translations yet.": "لا توجد ترجمات بعد.",
+  "Not translated yet:": "لم تُترجم بعد إلى:",
   "{0} values · {1} by {2}": "{0} قيمة · {1} بواسطة {2}",
   "Edit": "تعديل",
   "Remove": "إزالة",

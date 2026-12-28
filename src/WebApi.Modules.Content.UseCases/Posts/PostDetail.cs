@@ -36,6 +36,12 @@ public sealed record PostDetail(int Id, string PostKind, string PressId, string 
     public IReadOnlyList<string> HeldTranslations { get; init; } = [];
 
     /// <summary>
+    /// The languages the tenant wants posts translated into (<c>Content:TranslateInto</c>) that this post has no translation
+    /// of, and is not written in. Empty when the tenant asks for none.
+    /// </summary>
+    public IReadOnlyList<string> MissingLanguages { get; init; } = [];
+
+    /// <summary>
     /// What the caller may do now to the rich text of the post's own values and translations: <c>none</c>, <c>basic</c> or
     /// <c>full</c> (<c>content.richtext.*</c>, or their own post while they may edit it). Each content says its own.
     /// </summary>
