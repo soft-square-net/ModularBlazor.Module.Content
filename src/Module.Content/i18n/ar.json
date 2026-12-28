@@ -562,6 +562,7 @@
   "Published this week": "نُشر هذا الأسبوع",
   "Other things assigned to you: {0}": "أشياء أخرى مسندة إليك: {0}",
   "Waits for a reviewer. Reviewers take posts while they are on a shift.": "ينتظر مراجعًا. يستلم المراجعون المنشورات أثناء ورديتهم.",
+  "Waits for a reviewer. No shift is running in its unit now, so nobody can take it yet.": "ينتظر مراجعًا. لا توجد وردية قائمة في وحدته الآن، فلا أحد يستطيع استلامه بعد.",
   "Accepted. It waits to be given to a reviewer.": "قُبل، وينتظر إسناده إلى مراجع.",
   "{0} is reviewing it": "يراجعه {0}",
   "A reviewer has it": "عند أحد المراجعين",
